@@ -64,6 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--fps", dest="video_fps", type=int)
     run.add_argument("--bitrate-kbps", dest="video_bitrate_kbps", type=int)
     run.add_argument("--encoder", dest="video_encoder", choices=ENCODERS)
+    run.add_argument("--source", dest="video_source", choices=("virtual", "test"))
     run.add_argument("--no-adb", action="store_true", help="do not manage adb reverse (testing)")
     run.add_argument("--no-display", action="store_true", help="do not create a virtual monitor")
     pair = sub.add_parser("pair", parents=[common], help="pair the connected tablet over ADB")

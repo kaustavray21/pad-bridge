@@ -65,3 +65,9 @@ make android-install            # install the debug app on the tablet
 ```
 
 While running, the host writes `~/.local/state/padbridge/status.json` (mode 0600; removed on exit) with transport, session (client app, model, Android API, RTT), and the display/capture/encoder/input components. The same components are sent to the tablet as protocol `status` messages and shown on its screen. Components not built yet report `unavailable` with the plan step that adds them.
+
+## Video
+
+`padbridge run` creates the virtual monitor and encodes it with the selected encoder (`video.encoder`, default `auto` = vah264enc > x264enc > openh264enc). `--source test` (or `video.source = "test"`) encodes a live test pattern instead and creates no monitor; `--no-display` disables video entirely.
+
+GNOME only sends frames when the virtual monitor's content changes, so `padbridge status` shows the encoder as `idle` on an unchanged screen. That is normal; pipeline failures are reported as `failed`.

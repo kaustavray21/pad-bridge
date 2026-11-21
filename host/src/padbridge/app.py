@@ -14,10 +14,10 @@ from pathlib import Path
 from typing import Any
 
 from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__
+from padbridge.capture.service import VideoService
 from padbridge.config import Config
 from padbridge.diagnostics.status import Component, StatusFile, initial_components
-from padbridge.display.manager import VirtualDisplay
-from padbridge.encode.probe import probe_encoders
+from padbridge.encode.probe import choose_encoder, probe_encoders
 from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.transport.adb import Adb, AdbError
 from padbridge.transport.server import HostServer
@@ -150,7 +150,10 @@ async def run_host(
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.remove_signal_handler(sig)
         raise
-    display = VirtualDisplay(config.video.width, config.video.height, config.video.fps)
+    v = config.video
+    video = VideoService(
+        v.source, choose_encoder(v.encoder, probed), v.width, v.height, v.fps, v.bitrate_kbps
+    )
     supervisor = (
         ReverseSupervisor(Adb(serial=config.adb_serial), config.port, server.port)
         if use_adb
@@ -172,24 +175,30 @@ async def run_host(
         publisher = asyncio.create_task(publish())
         if use_display:
             await server.set_component(
-                "display", Component("starting", "creating Mutter virtual monitor")
+                "display", Component("starting", f"starting {v.source} source")
             )
-            display_state = await asyncio.to_thread(display.start)
+            started = await asyncio.to_thread(video.start)
+            for key, component in started.items():
+                await server.set_component(key, component)
+            if any(c.state == "failed" for c in started.values()):
+                detail = next(c.detail for c in started.values() if c.state == "failed")
+                log.warning("video unavailable", extra={"fields": {"detail": detail}})
+            else:
+                log.info("video started", extra={"fields": {"source": v.source,
+                                                            "encoder": video.encoder}})  # fmt: skip
         else:
-            display_state = Component("unavailable", "virtual monitor disabled (--no-display)")
-        await server.set_component("display", display_state)
-        if display_state.state == "failed":
-            log.warning(
-                "virtual monitor unavailable", extra={"fields": {"detail": display_state.detail}}
+            await server.set_component(
+                "display", Component("unavailable", "video disabled (--no-display)")
             )
         while not stop.is_set():
             if supervisor:
                 await asyncio.to_thread(supervisor.check)
                 dirty.set()
-            broken = await asyncio.to_thread(display.check)
-            if broken is not None:
-                log.warning("virtual monitor lost", extra={"fields": {"detail": broken.detail}})
-                await server.set_component("display", broken)
+            if use_display:
+                for key, component in (await asyncio.to_thread(video.check)).items():
+                    if component.state == "failed" and server.components.get(key) != component:
+                        log.warning("video failed", extra={"fields": {key: component.detail}})
+                    await server.set_component(key, component)
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), ADB_POLL_SECONDS)
     finally:
@@ -199,7 +208,7 @@ async def run_host(
             with contextlib.suppress(asyncio.CancelledError):
                 await publisher
         status_file.remove()
-        await asyncio.to_thread(display.close)
+        await asyncio.to_thread(video.close)
         await server.close()
         if supervisor:
             await asyncio.to_thread(supervisor.remove)

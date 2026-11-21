@@ -17,6 +17,7 @@ DEFAULT_PORT = 27200
 LOG_LEVELS = ("debug", "info", "warning", "error")
 LOG_FORMATS = ("text", "json")
 ENCODERS = ("auto", "vah264enc", "x264enc", "openh264enc")
+SOURCES = ("virtual", "test")
 
 
 class ConfigError(ValueError):
@@ -35,6 +36,7 @@ class VideoConfig:
     fps: int = 30
     bitrate_kbps: int = 8000
     encoder: str = "auto"
+    source: str = "virtual"
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,8 @@ class Config:
         if self.log_format not in LOG_FORMATS:
             raise ConfigError(f"log_format must be one of {LOG_FORMATS}")
         v = self.video
+        if v.source not in SOURCES:
+            raise ConfigError(f"video.source must be one of {SOURCES}")
         if v.encoder not in ENCODERS:
             raise ConfigError(f"video.encoder must be one of {ENCODERS}")
         for name in ("width", "height"):

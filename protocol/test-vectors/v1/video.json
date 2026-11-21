@@ -1,0 +1,43 @@
+{
+  "description": "PROTOCOL.md \u00a77 video chunking vectors (small max_chunk to force splitting). Shared by host and Android tests.",
+  "access_units": [
+    {
+      "name": "key_single_chunk",
+      "stream_epoch": 1,
+      "pts_us": 1000000,
+      "keyframe": true,
+      "config_only": false,
+      "data_hex": "00000001674d0028000102030405060708090a0b0c0d0e0f",
+      "max_chunk": 64,
+      "frames_hex": [
+        "50420102030000000000002c0000000100000000000f4240010000000000001800000001674d0028000102030405060708090a0b0c0d0e0f"
+      ]
+    },
+    {
+      "name": "delta_three_chunks",
+      "stream_epoch": 2,
+      "pts_us": 1033333,
+      "keyframe": false,
+      "config_only": false,
+      "data_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60616263",
+      "max_chunk": 48,
+      "frames_hex": [
+        "5042010201000000000000300000000200000000000fc4750000000000000064000102030405060708090a0b0c0d0e0f101112131415161718191a1b",
+        "5042010200000000000000301c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b",
+        "5042010202000000000000184c4d4e4f505152535455565758595a5b5c5d5e5f60616263"
+      ]
+    },
+    {
+      "name": "config_only",
+      "stream_epoch": 3,
+      "pts_us": 5,
+      "keyframe": false,
+      "config_only": true,
+      "data_hex": "0000000167",
+      "max_chunk": 64,
+      "frames_hex": [
+        "50420102030000000000001900000003000000000000000502000000000000050000000167"
+      ]
+    }
+  ]
+}
