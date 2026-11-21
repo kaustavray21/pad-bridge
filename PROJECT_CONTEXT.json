@@ -1,5 +1,5 @@
 {
-  "context_version": "1.13",
+  "context_version": "1.14",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
@@ -354,6 +354,18 @@
       {
         "hash": "b0afe77",
         "message": "fix(video): never replay already-shown frames to the tablet"
+      },
+      {
+        "hash": "373730a",
+        "message": "docs(context): record drag-stutter root cause and fix"
+      },
+      {
+        "hash": "205ba9d",
+        "message": "fix(video): stop the keyframe storm that hid moving windows"
+      },
+      {
+        "hash": "65114b2",
+        "message": "feat(app): add the PadBridge control window and launcher"
       }
     ],
     "remote": "Not configured",
@@ -518,6 +530,10 @@
     {
       "id": "resolution-1792",
       "result": "525a709: 1792x1280@30, 16 Mbit/s; vapostproc needs 128-aligned width (1680 garbled); verified full screen, 0 dropped."
+    },
+    {
+      "id": "App-step-3",
+      "result": "65114b2: `padbridge gui` GTK4/libadwaita window (status, start/stop, start-at-login, pair, install tablet app, logs), `padbridge desktop install` launcher (installed in ~/.local/share/applications), `make install`."
     }
   ],
   "padbridge_runtime": {
@@ -543,11 +559,11 @@
     }
   ],
   "test_status": {
-    "host_unit": 238,
+    "host_unit": 240,
     "smoke": 11,
     "android_unit": 44,
     "all_passing": true,
-    "as_of_commit": "see git_state"
+    "as_of_commit": "65114b2"
   },
   "next_steps": {
     "before_p1_6": [
@@ -629,23 +645,18 @@
     "immediately_next": [
       {
         "id": "BUG-drag-stutter",
-        "action": "Confirm with the user that dragging is smooth after the replay fix",
-        "how": "If any stutter remains, record tablet frames during a drag and check for A-B-A flips; host feed stats (overflows) are in VideoFeed.stats."
+        "action": "Confirm with the user that dragging is smooth",
+        "how": "If not, check `padbridge status` for tablet catch-ups; record tablet frames during a drag."
       },
       {
-        "id": "App-step-3",
-        "action": "GTK4/libadwaita 'PadBridge' control window + .desktop launcher via `make install`",
-        "how": "Status from status.json; buttons for pair, install/update tablet app, start/stop service, resolution/encoder (config.toml), start at login, logs."
-      },
-      {
-        "id": "U1",
-        "action": "User checks",
-        "how": "Watch for any remaining flicker while dragging windows; unplug test (monitor gone after 10 s, back on replug); tap a real window's button."
+        "id": "App-polish",
+        "action": "Control window follow-ups",
+        "how": "Resolution/encoder settings editor (config.toml), tray icon (separate Ayatana GTK3 process), signed release APK, .deb packaging (Phase 7)."
       },
       {
         "id": "P1.10",
-        "action": "test(integration): verify walking skeleton",
-        "how": "Scripted end-to-end check plus manual checklist."
+        "action": "End-to-end verification script and checklist",
+        "how": "Pair, display, tap, stop, reconnect, cable replug."
       }
     ]
   },
@@ -727,7 +738,7 @@
       "finding": "Plausibly the same shared-PipeWire-buffer bug fixed in 876ba97; unconfirmed. Watch the journal for 'Removed virtual monitor' while windows move."
     }
   ],
-  "runtime_now": "padbridge.service active (1792x1280) with the replay fix",
+  "runtime_now": "padbridge.service active (1792x1280); launcher installed; tablet connected",
   "handoff": {
     "date": "2026-11-21",
     "reason": "User is continuing in a different Claude account; this section is the resume point.",
@@ -786,7 +797,8 @@
       "If raw frames are smooth, compare host encoded stream (decode the feed on the host) vs tablet to localize encoder vs decoder",
       "Quick experiment: a single-pipeline consumer (pipewiresrc ! queue ! encoder, as in P1.7) during a drag, to see whether the bridged appsink path changes buffer-pool behaviour"
     ],
-    "status": "fix deployed, awaiting user confirmation",
-    "root_cause": "Confirmed not GNOME: 2240 raw frames recorded during a real drag had 0 window-missing flips and no damage metadata. PadBridge's VideoFeed re-sent the cached GOP (from a possibly old keyframe) on overflow and keyframe_request, so the tablet replayed old frames. Fixed: drop backlog + force a fresh encoder keyframe + skip until it arrives; GOP replay only for new subscribers."
+    "status": "two fixes deployed (b0afe77 no replay of shown frames; 205ba9d backlog 15 units + forced keyframes max 1/s); awaiting user confirmation that dragging is smooth and the window stays visible",
+    "root_cause": "Confirmed not GNOME: 2240 raw frames recorded during a real drag had 0 window-missing flips and no damage metadata. PadBridge's VideoFeed re-sent the cached GOP (from a possibly old keyframe) on overflow and keyframe_request, so the tablet replayed old frames. Fixed: drop backlog + force a fresh encoder keyframe + skip until it arrives; GOP replay only for new subscribers.",
+    "note_205ba9d": "With a 3-unit backlog limit every large 1792x1280 keyframe looked like an overflow, causing a keyframe storm that made a dragged window nearly invisible."
   }
 }
