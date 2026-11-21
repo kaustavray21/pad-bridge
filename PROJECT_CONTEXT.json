@@ -1,11 +1,11 @@
 {
-  "context_version": "1.7",
+  "context_version": "1.8",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
     "workspace": "/home/ricky/VScode/projects/something-for-me",
     "stage": "phase_1_walking_skeleton",
-    "implementation_status": "Implemented and verified on the Pad Go / GNOME 49: protocol v1, ADB reverse transport, pairing, host/tablet status, GNOME virtual monitor (P1.6), H.264 capture/encoding (P1.7). P1.8 (tablet decoding and display) is implemented and playing video on the tablet; its 10-minute stability run is in progress and the code is not yet committed. Touch input (P1.9) is not implemented yet.",
+    "implementation_status": "Implemented and verified on the Pad Go / GNOME 49: protocol v1, ADB reverse transport, pairing, host/tablet status, GNOME virtual monitor (P1.6), H.264 capture/encoding (P1.7), tablet decoding and display (P1.8; 10 min 40 s test pattern at 30 fps, 25 drops all at start-up). Follow-up fix 7e7b564 (idle frame repeat + stale-picture cover) passes tests but is not yet checked end to end on the tablet. Touch input (P1.9) is not implemented yet.",
     "working_branch": "feature/padbridge-mvp",
     "remote_configured": false,
     "remote_push_performed": false
@@ -188,7 +188,7 @@
     {
       "phase": "1",
       "name": "Walking skeleton",
-      "status": "in_progress (P1.1-P1.7 done; P1.8 verifying)",
+      "status": "in_progress (P1.1-P1.8 done; P1.9-P1.10 remaining)",
       "focus": "ADB reverse, protocol handshake, GNOME virtual monitor, test stream, Android decoder, and one tap"
     },
     {
@@ -298,6 +298,18 @@
       {
         "hash": "aa9bb7b",
         "message": "feat(capture): stream a host test pattern"
+      },
+      {
+        "hash": "901e1df",
+        "message": "docs(context): record P1.7 results and P1.8 progress"
+      },
+      {
+        "hash": "170fccc",
+        "message": "feat(android): decode and display H264 test stream"
+      },
+      {
+        "hash": "7e7b564",
+        "message": "fix(capture): guarantee virtual-monitor frames and hide stale video"
       }
     ],
     "remote": "Not configured",
@@ -307,7 +319,7 @@
     "untracked_file_policy": "PROJECT_CONTEXT.json tracked; prompt.txt and git.txt listed in .gitignore",
     "commits_note": "Lists commits up to the one before the commit that last updated this file (a commit cannot contain its own hash).",
     "concurrent_editing_note": "On 2026-11-21 another agent (sandboxed, without socket, D-Bus, or Gradle access) started P1.6 in this working tree without committing. The work was reviewed, fixed, verified live, and committed in 5b96308. Avoid running two agents on this folder at once.",
-    "working_tree_changes": "P1.8 tablet video (host video feed, geometry handling, Android decoder and video activity) is uncommitted pending its 10-minute stability run"
+    "working_tree": "clean at handoff (all work committed; nothing pushed; no remote configured)"
   },
   "repository_files": {
     "CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md": "Main architecture, phased plan, commit sequence, and verification criteria",
@@ -430,6 +442,14 @@
     {
       "id": "P1.7",
       "result": "Capture pipeline (virtual monitor or --source test) -> vah264enc/x264enc/openh264enc -> Annex-B access units; §7 chunking with shared vectors; test pattern 30.0 fps ~8 Mbit/s on every encoder; real window motion on the virtual monitor raised the encoder from 1 to 493 frames (user check)"
+    },
+    {
+      "id": "P1.8",
+      "result": "Host GOP cache + geometry/stream_config/video; Android MediaCodec decoder, letterboxed fullscreen video, overlay, rotation in place. 10 min 40 s test pattern: 19082 frames decoded, 25 dropped at start-up, RTT 5-9 ms (170fccc)"
+    },
+    {
+      "id": "P1.8-fix",
+      "result": "Virtual source bridged through Python with 0.5 s idle frame repeat (5/5 fresh monitors produced a keyframe and 7-9 frames in 3 s); Android black cover hides stale pictures (7e7b564). Tablet end-to-end check of this fix pending."
     }
   ],
   "padbridge_runtime": {
@@ -460,7 +480,7 @@
     "android_unit": 38,
     "all_passing": true,
     "clean_clone_verified": true,
-    "note": "Counts include uncommitted P1.8 tests; clean-clone check will be repeated at the P1.8 commit"
+    "as_of_commit": "7e7b564"
   },
   "next_steps": {
     "before_p1_6": [
@@ -488,13 +508,6 @@
       }
     ],
     "phase_1_remaining": [
-      {
-        "id": "P1.8",
-        "message": "feat(android): decode and display H264 test stream",
-        "scope": "MediaCodec decoder on a SurfaceView, keyframe_request on decoder errors, and rotation handled without recreating the connection",
-        "verification": "Stable 10-minute test-pattern playback on the Pad Go",
-        "status": "implemented; 10-minute stability run in progress"
-      },
       {
         "id": "P1.9",
         "message": "feat(input): forward one calibrated tap",
@@ -552,6 +565,23 @@
       "Limit half-open handshakes and reconsider auth lockout DoS (Phase 7)",
       "Android Keystore wrapping of the pairing key (Phase 7)",
       "Expand tests/README.md and docs/README.md placeholders"
+    ],
+    "immediately_next": [
+      {
+        "id": "R1",
+        "action": "Check commit 7e7b564 on the tablet",
+        "how": "`.venv/bin/padbridge run` (virtual source), open the app: the tablet should show the virtual monitor's desktop within ~1 s even when idle, the overlay should show ~2 fps while idle and ~30 fps while a window moves on Meta-0, and after restarting the host the old picture must be hidden until the new stream's first frame."
+      },
+      {
+        "id": "P1.9",
+        "action": "feat(input): forward one calibrated tap",
+        "how": "Add a Mutter RemoteDesktop session linked to the ScreenCast session (CreateSession on org.gnome.Mutter.RemoteDesktop, then ScreenCast CreateSession with 'remote-desktop-session-id'), inject NotifyTouchDown/Up on the virtual stream path, map normalized coordinates via the stored geometry (content rect is already sent), send input_ack, and set the input component."
+      },
+      {
+        "id": "P1.10",
+        "action": "test(integration): verify walking skeleton",
+        "how": "Scripted pair/display/tap/stop/reconnect plus the physical cable replug test."
+      }
     ]
   },
   "findings": [
@@ -590,22 +620,59 @@
     {
       "topic": "Non-fatal dispatch errors (fixed in P1.8)",
       "finding": "A non-fatal error while handling a message (e.g. malformed geometry) used to end the session; it now returns an error and keeps the session, as §10 requires."
+    },
+    {
+      "topic": "Virtual monitor start-up frames",
+      "finding": "Mutter sends 2-3 frames within 0.2 s of stream start, then none while idle. Measured: 0-2 of them reached encoder output regardless of queue/convert layout, so the virtual source repeats the last raw frame itself."
+    },
+    {
+      "topic": "Encoder latency on variable-rate input",
+      "finding": "vah264enc outputs each frame within ~20 ms; x264enc holds one frame back when the input framerate is 0/1 (variable), as with Mutter. The idle repeat flushes it. vah264enc rejects a declared framerate of 1/2."
+    },
+    {
+      "topic": "Stale picture on tablet",
+      "finding": "A SurfaceView keeps its last image; after a host restart the tablet kept showing the previous stream. Fixed with a cover view until the new stream's first frame."
     }
   ],
-  "in_progress": {
-    "id": "P1.8",
-    "message": "feat(android): decode and display H264 test stream",
-    "done": [
-      "host GOP cache and video feed with bounded backlog",
-      "geometry -> geometry_ack -> stream_config -> GOP replay -> live video",
-      "keyframe_request handling rate-limited to one per 250 ms",
-      "Android reassembler (shared vectors), MediaCodec low-latency decoder, letterboxed fullscreen SurfaceView, status overlay, rotation without activity recreation, keep-screen-on"
+  "runtime_now": "Host stopped at handoff; tablet app installed and paired",
+  "handoff": {
+    "date": "2026-11-21",
+    "reason": "User is continuing in a different Claude account; this section is the resume point.",
+    "read_first": [
+      "PROJECT_CONTEXT.json (this file)",
+      "CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md (phase/commit plan)",
+      "protocol/PROTOCOL.md (wire contract)",
+      "host/README.md and android/README.md (commands)"
     ],
-    "live_result_so_far": "Test pattern plays at 30.0 fps on the Pad Go; after the replay-storm fix 1811 frames decoded with 25 dropped (start-up) and RTT 5.4 ms",
-    "remaining": [
-      "Finish the 10-minute stability run",
-      "Commit P1.8"
+    "environment": {
+      "python": "System /usr/bin/python3 3.13 with PyGObject/GStreamer; dev venv .venv built by `make venv` with uv and --system-site-packages (pyenv 3.12 lacks gi)",
+      "android_build": "JDK from ~/.jdks/jbr-21.0.9 via tools/find-jdk.sh (system openjdk packages are JRE-only); SDK ~/Android/Sdk (platform 35, build-tools 35); Gradle 8.11.1 wrapper",
+      "vaapi": "intel-media-va-driver-non-free installed; vah264enc is the default encoder",
+      "tablet": "Paired (key in ~/.local/state/padbridge/pairing-keys.json, never commit); debug app local.padbridge.client.debug installed",
+      "tandem": "Stopped; its stale adb reverse tcp:5000 rule remains and is left alone"
+    },
+    "runtime_at_handoff": "Host stopped. Restart with `.venv/bin/padbridge run` (add `--source test` for the test pattern); stop with `kill $(cat ~/.local/state/padbridge/host.lock)`; logs in ~/.local/state/padbridge/host.log when started detached.",
+    "verify_commands": [
+      "make check",
+      "make doctor",
+      "make android-test",
+      "make android-install",
+      "./.venv/bin/padbridge status"
+    ],
+    "working_rules": [
+      "One coherent purpose per commit, Conventional Commit messages, `make check` (and android tests) before each commit; nothing is pushed until repository ownership is confirmed",
+      "Do not run two agents in this folder at once (it happened once on 2026-11-21 and left half-finished code)",
+      "Never put pairing keys, the ADB serial, or other secrets in this file or in commits",
+      "PadBridge only adds/removes its own adb reverse tcp:27200 rule; never use --remove-all",
+      "Do not use `pkill -f` with a pattern that also appears in your own shell command line (it killed the agent's shell once)",
+      "Verify behaviour on the real tablet/desktop before claiming it works; several assumptions this session (keepalive-time, always-copy, encoder frame holding) were wrong until measured"
+    ],
+    "known_open_items": [
+      "Phase 0 Tandem baseline not taken (needs Tandem restarted and hands-on touch measurements)",
+      "Physical USB cable unplug/replug test not done",
+      "Tandem's -22 capture error root cause unknown (P2.1)",
+      "x264enc/openh264enc fallback selection when vah264enc fails is P2.2",
+      "Forcing a fresh encoder keyframe on keyframe_request (currently GOP replay only) is P2.4"
     ]
-  },
-  "runtime_now": "Host running with --source test for the P1.8 stability run; the tablet app is showing the test pattern"
+  }
 }
