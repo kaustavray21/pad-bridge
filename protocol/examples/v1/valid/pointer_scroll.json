@@ -1,0 +1,9 @@
+{
+  "type": "pointer",
+  "seq": 21,
+  "t_us": 81234613000,
+  "epoch": 1,
+  "event": "scroll",
+  "dx": 0,
+  "dy": -1.25
+}

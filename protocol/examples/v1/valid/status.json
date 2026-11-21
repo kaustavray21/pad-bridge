@@ -1,0 +1,19 @@
+{
+  "type": "status",
+  "components": {
+    "display": {
+      "state": "ok"
+    },
+    "capture": {
+      "state": "restarting",
+      "detail": "PipeWire format renegotiation"
+    },
+    "encoder": {
+      "state": "ok",
+      "name": "vah264enc"
+    },
+    "input": {
+      "state": "ok"
+    }
+  }
+}

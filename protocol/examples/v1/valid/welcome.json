@@ -1,0 +1,20 @@
+{
+  "type": "welcome",
+  "protocol": {
+    "major": 1,
+    "minor": 0
+  },
+  "session_id": "5f0c2a9e1b7d",
+  "host_version": "0.1.0",
+  "capabilities": [
+    "video.h264",
+    "input.touch",
+    "input.pointer",
+    "input.keyboard",
+    "input.text"
+  ],
+  "heartbeat_ms": 1000,
+  "auth": {
+    "proof": "3q2+796tvu/erb7v3q2+796tvu/erb7v3q2+796tvu8="
+  }
+}

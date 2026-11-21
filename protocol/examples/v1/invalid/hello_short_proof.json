@@ -1,0 +1,25 @@
+{
+  "type": "hello",
+  "protocol": {
+    "major": 1,
+    "minor": 0
+  },
+  "app_version": "0.1.0",
+  "device": {
+    "model": "OPD2305",
+    "android_sdk": 34
+  },
+  "capabilities": [
+    "video.h264",
+    "input.touch",
+    "input.pointer",
+    "input.keyboard",
+    "input.text",
+    "control.calibration"
+  ],
+  "auth": {
+    "key_id": "pad-01",
+    "client_nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+    "proof": "abc="
+  }
+}

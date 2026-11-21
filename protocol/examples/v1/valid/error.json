@@ -1,0 +1,7 @@
+{
+  "type": "error",
+  "code": "capability_missing",
+  "fatal": false,
+  "message": "input.stylus not granted",
+  "ref_seq": 42
+}

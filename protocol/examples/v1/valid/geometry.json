@@ -1,0 +1,31 @@
+{
+  "type": "geometry",
+  "epoch": 1,
+  "surface": {
+    "w": 2408,
+    "h": 1720
+  },
+  "content_rect": {
+    "x": 0,
+    "y": 183,
+    "w": 2408,
+    "h": 1354
+  },
+  "device_rotation": 90,
+  "video_rotation": 0,
+  "insets": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+  },
+  "density_dpi": 360,
+  "calibration": [
+    1,
+    0,
+    0,
+    0,
+    1,
+    0
+  ]
+}

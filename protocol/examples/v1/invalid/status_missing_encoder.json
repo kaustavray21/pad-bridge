@@ -1,0 +1,14 @@
+{
+  "type": "status",
+  "components": {
+    "display": {
+      "state": "ok"
+    },
+    "capture": {
+      "state": "ok"
+    },
+    "input": {
+      "state": "ok"
+    }
+  }
+}

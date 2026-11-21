@@ -1,3 +1,248 @@
-# PadBridge protocol
+# PadBridge protocol v1
 
-The protocol is not implemented yet. Phase G04 will define versioning, pairing, capabilities, geometry negotiation, video framing, input events, recovery, and error messages before host/client code is written.
+Status: **draft 1.0**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
+
+Machine-readable message definitions live in [`schemas/v1/messages.schema.json`](schemas/v1/messages.schema.json). Examples live in [`examples/v1/`](examples/v1/) and are validated by `make test`.
+
+The key words MUST, SHOULD, and MAY are used as in RFC 2119.
+
+## 1. Transport
+
+```text
+Android client ──TCP──▶ tablet 127.0.0.1:PORT ──adb reverse──▶ host 127.0.0.1:PORT
+```
+
+- v1 runs over one TCP connection created with `adb reverse tcp:PORT tcp:PORT`. The default port is **27200** (chosen to avoid scrcpy's 27183).
+- The host MUST listen on `127.0.0.1` only. v1 MUST NOT be exposed on any non-loopback interface (Wi-Fi, USB tethering, TV browser). Those transports require TLS and are out of scope for v1.
+- The host accepts **one** authenticated client at a time. Any extra connection receives `error{code:"busy"}` and is closed.
+- All multi-byte integers are **big-endian**.
+
+## 2. Framing
+
+Each message is one frame: a 12-byte header followed by `length` payload bytes.
+
+| Offset | Size | Field | Value |
+|---:|---:|---|---|
+| 0 | 2 | `magic` | ASCII `PB` (`0x50 0x42`) |
+| 2 | 1 | `version_major` | `1` |
+| 3 | 1 | `channel` | `0` control, `1` input, `2` video |
+| 4 | 1 | `flags` | channel-specific; must be `0` where none are defined |
+| 5 | 3 | `reserved` | `0`; receivers ignore |
+| 8 | 4 | `length` | payload length in bytes |
+
+Maximum payload length per channel:
+
+| Channel | Payload | Max `length` |
+|---|---|---:|
+| 0 control | UTF-8 JSON object | 65 536 |
+| 1 input | UTF-8 JSON object | 16 384 |
+| 2 video | binary chunk (§7) | 65 536 |
+
+A wrong `magic`, an unknown `version_major` or `channel`, or a `length` above the limit is a fatal protocol error (§10).
+
+### 2.1 Scheduling
+
+Logical channels share one socket, so the sender MUST schedule whole frames in priority order **input > control > video**. Video access units are split into chunks of at most 64 KiB, so an input frame never waits behind more than one video chunk. Senders MUST NOT block input on a full video queue; the video queue is bounded and drops non-key frames first (§7.2).
+
+## 3. JSON messages
+
+Control and input payloads are JSON objects with a `type` string. Each type belongs to exactly one channel; a type sent on the wrong channel is `invalid_message`.
+
+| Type | Channel | Direction | Purpose |
+|---|---|---|---|
+| `challenge` | control | host → client | Authentication nonce; first frame on every connection |
+| `hello` | control | client → host | Version, device, capabilities, authentication proof |
+| `welcome` | control | host → client | Accepted version, session, capabilities, host proof |
+| `geometry` | control | client → host | Surface, content rectangle, rotation, insets |
+| `geometry_ack` | control | host → client | Monitor size and scale applied to a geometry epoch |
+| `stream_config` | control | host → client | Codec and resolution for a video epoch |
+| `keyframe_request` | control | client → host | Ask for a new keyframe |
+| `mode` | control | client → host | Active input mode (informational) |
+| `status` | control | host → client | Health of each host component |
+| `ping` / `pong` | control | both | Liveness and clock-offset estimation |
+| `error` | control | both | Error report (§10) |
+| `bye` | control | both | Orderly shutdown |
+| `touch` | input | client → host | Direct-touch contacts |
+| `pointer` | input | client → host | Mouse-style motion, buttons, scroll |
+| `key` | input | client → host | Key press or release (X keysym) |
+| `text` | input | client → host | Committed IME text |
+| `input_ack` | input | host → client | Input acceptance and latency |
+
+## 4. Versioning and compatibility
+
+- `version_major` in the frame header and `protocol.major` in `hello` MUST match. If not, the host sends `error{code:"version_unsupported"}` with its supported major and closes.
+- Minor versions are backward compatible. The session uses `min(client.minor, host.minor)`, returned in `welcome`.
+- Receivers MUST ignore unknown JSON fields.
+- An unknown `type` on a known channel gets a non-fatal `error{code:"unknown_type"}` and is otherwise ignored.
+- A minor version may add optional fields, new message types, new capabilities, and new error codes. Anything else (removing or renaming fields, changing units or framing) requires a new major version.
+- Features are enabled only through capabilities (§5.3), never by checking version numbers.
+
+## 5. Session lifecycle
+
+```text
+connect ─▶ challenge ─▶ hello ─▶ welcome ─▶ geometry ─▶ geometry_ack ─▶ stream_config ─▶ video/input
+                                                  ▲                                   │
+                                                  └──────── geometry (rotation) ──────┘
+```
+
+1. On accept, the host sends `challenge`.
+2. The client MUST send `hello` within 5 s or the host closes the connection.
+3. The host verifies the proof and replies with `welcome`, or with `error{code:"auth_failed"}` and closes.
+4. The client sends `geometry`. The host replies with `geometry_ack`, then `stream_config`, then a keyframe.
+5. Input is accepted only after `geometry_ack`. Earlier input is dropped and acknowledged with status `not_ready`.
+6. Either side may send `bye` and then close.
+
+### 5.1 Pairing and authentication
+
+Every tablet is paired once. The host creates a random 256-bit key and a `key_id`, then delivers both to the client by one of these routes:
+
+- **ADB (preferred):** an explicit intent to a receiver in the app that is protected by a permission only the ADB shell holds (for example `android.permission.DUMP`).
+- **QR:** a code shown on the host screen and scanned by the tablet.
+
+The key is never sent over the protocol. All proofs are `base64(HMAC-SHA256(key, label ‖ host_nonce ‖ client_nonce))`, where the nonces are the raw 32-byte values and the labels are:
+
+| Proof | `label` |
+|---|---|
+| `hello.auth.proof` | ASCII `padbridge/1 hello` |
+| `welcome.auth.proof` | ASCII `padbridge/1 welcome` |
+
+The host compares proofs in constant time. After 5 failed attempts in 60 s it MUST refuse new connections for 60 s.
+
+**Why authentication is required over USB:** `adb reverse` lets *any* app on the tablet reach the host port. Without a proof, any installed app could inject keystrokes into the Ubuntu session.
+
+### 5.2 Liveness
+
+- Each side sends `ping` every `heartbeat_ms` (from `welcome`, default 1000).
+- Silence on the socket for `5 × heartbeat_ms` means the transport is dead.
+- `pong` echoes the `ping` timestamp, which lets the host estimate the client clock offset for latency statistics.
+
+### 5.3 Capabilities
+
+`hello.capabilities` lists what the client supports. `welcome.capabilities` is the subset the host also supports and has enabled for this session.
+
+| Capability | Meaning |
+|---|---|
+| `video.h264` | H.264 Annex-B video (required in v1) |
+| `input.touch` | `touch` messages |
+| `input.pointer` | `pointer` messages |
+| `input.keyboard` | `key` messages |
+| `input.text` | `text` messages |
+| `input.stylus` | Reserved: pressure and tilt on `touch` contacts |
+| `clipboard.text` | Reserved for a later minor version |
+| `control.calibration` | `geometry.calibration` is honoured |
+
+Sending a message whose capability was not granted produces `error{code:"capability_missing"}`.
+
+### 5.4 Reconnect
+
+When a connection ends for any reason, the host MUST:
+
+- cancel every active touch contact;
+- release every pressed key and pointer button;
+- discard queued input and video.
+
+A new connection starts again from step 1. A capture or encoder restart MUST NOT close the connection. It is reported through `status` and recovered with a new `stream_config` and keyframe.
+
+## 6. Geometry and coordinates
+
+### 6.1 Coordinate spaces
+
+| Space | Units | Origin | Owner |
+|---|---|---|---|
+| **S**: surface | Android view pixels | Top-left of the video `SurfaceView`, current device orientation | Client |
+| **C**: content rectangle | Pixels in S | Where the decoded frame is drawn after letterboxing | Client |
+| **N**: normalized video | `0.0`–`1.0` floats | Top-left of the frame **as encoded** | Wire format |
+| **M**: monitor | Mutter logical pixels | Top-left of the virtual monitor | Host |
+
+### 6.2 Rules
+
+- All input coordinates on the wire are in **N**.
+- The client converts S → N by subtracting `content_rect.x/y`, dividing by `content_rect.w/h`, and undoing `video_rotation`.
+- Points outside the content rectangle are clamped to `[0,1]`. The client SHOULD NOT start a contact (`down`) outside it.
+- The host converts N → M as `M = calibration · N`, then multiplies by `monitor.logical_width/height`. The `calibration` matrix (row-major 2×3, default identity) applies only when `control.calibration` was granted.
+- `geometry.epoch` is a `uint32` that the client increments on every change: rotation, resize, inset change, or new calibration.
+- Each input message carries the epoch it was computed with. The host keeps the latest two epochs. Input that references an older epoch is dropped and acknowledged with status `stale_geometry`.
+- Normalized values SHOULD carry at least 5 decimal places. That is under 0.03 px of error on a 2408 px edge.
+
+### 6.3 Time
+
+Timestamps (`t_us`) are microseconds on the sender's **monotonic** clock (`SystemClock.uptimeNanos()/1000` on Android, `CLOCK_MONOTONIC` on the host). They are only meaningful as differences, or after offset correction via `ping`/`pong`.
+
+## 7. Video channel
+
+### 7.1 Chunks
+
+An H.264 access unit (Annex-B, including SPS/PPS on keyframes) is sent as one or more video frames. Header `flags`: bit 0 = `FIRST`, bit 1 = `LAST`. A single-chunk access unit has both bits set.
+
+A chunk with `FIRST` set begins with a 20-byte sub-header, followed by bitstream bytes:
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 0 | 4 | `stream_epoch`: matches `stream_config.stream_epoch` |
+| 4 | 8 | `pts_us`: host monotonic capture time |
+| 12 | 1 | `frame_flags`: bit 0 keyframe, bit 1 codec config only |
+| 13 | 3 | reserved, `0` |
+| 16 | 4 | `au_size`: total bitstream bytes in this access unit |
+
+Later chunks contain bitstream bytes only. The receiver MUST discard a partial access unit if the next video frame has `FIRST` set before `LAST` arrived, or if the bytes received exceed `au_size`.
+
+### 7.2 Flow and recovery
+
+- The host keeps at most **3** access units in its video queue. When full, it drops the oldest non-key unit and the dependent frames after it, then forces a keyframe.
+- Each `stream_config` starts a new `stream_epoch`. The client discards frames from other epochs, and frames of the current epoch until a keyframe arrives.
+- The client sends `keyframe_request` after a decoder error or a discarded frame. The host rate-limits responses to one keyframe per 250 ms.
+
+## 8. Input channel
+
+- `seq` is a `uint32` per connection, incremented by 1 on every input message across all input types, starting at 1.
+- **`touch`:** one message per Android `MotionEvent`. `contacts` holds every contact that changed. `action` is `down`, `move`, `up` or `cancel`. `id` is the stable Android pointer ID for the life of a contact. The client MAY coalesce consecutive `move` messages for the same contacts, but MUST NOT drop or reorder `down`, `up` or `cancel`.
+- **`pointer`:**
+  - `motion`: carries `x`,`y` in N for absolute moves, or `dx`,`dy` in M pixels for relative moves.
+  - `button`: carries `button` (`left`, `middle` or `right`) and `pressed`.
+  - `scroll`: carries `dx`,`dy` in scroll steps; fractional values are allowed.
+- **`key`:** carries `keysym` (X11 keysym, as used by Mutter `NotifyKeyboardKeysym`) and `pressed`. The host tracks pressed keys for release on disconnect.
+- **`text`:** carries committed IME text. The host types it as keysyms and MUST NOT interpret it as commands.
+- **`input_ack`:** the host sends one at least every 50 ms while input is flowing. It contains:
+  - `up_to_seq`: highest `seq` processed;
+  - `status`: `accepted`, `delayed`, `not_ready`, `stale_geometry` or `unavailable`;
+  - `host_latency_us`: receive-to-inject time;
+  - `dropped`: messages dropped since the last ack.
+
+  The client shows the status, so the user can see when touch is delayed or unavailable.
+
+## 9. Host status
+
+`status` reports each host component separately, so that an encoder failure is never shown as a tablet disconnect.
+
+- Components: `display`, `capture`, `encoder` and `input`.
+- Each component has a `state`: `starting`, `ok`, `degraded`, `restarting`, `failed` or `unavailable`.
+- Each component MAY include a human-readable `detail`. `encoder.name` names the active encoder (for example `vah264enc` or `x264enc`).
+- The host sends `status` after `welcome` and on every state change.
+
+## 10. Errors
+
+`error` carries `code`, `fatal`, an optional `message` for humans, and an optional `ref_seq`. After sending a fatal error, the sender closes the connection.
+
+| Code | Fatal | Meaning |
+|---|:---:|---|
+| `version_unsupported` | yes | Major version mismatch; `message` names the supported major |
+| `auth_failed` | yes | Missing or wrong `hello.auth.proof`, or unknown `key_id` |
+| `busy` | yes | Another client is connected |
+| `malformed_frame` | yes | Bad magic, unknown channel, or truncated header |
+| `frame_too_large` | yes | `length` above the channel limit |
+| `invalid_message` | no | JSON did not parse or failed the schema; wrong channel for its type |
+| `unknown_type` | no | Unknown `type` on a known channel |
+| `capability_missing` | no | Message requires a capability that was not granted |
+| `not_ready` | no | Message arrived before the session state allows it |
+| `internal` | no | Host-side failure; see `status` for component state |
+
+## 11. Out of scope for v1
+
+- TLS and non-loopback transports.
+- Clipboard.
+- Stylus pressure and tilt.
+- Audio.
+- Multiple simultaneous clients.
+- The TV browser receiver.
+
+Each will be added as a capability in a later minor version, or in v2 where it requires a framing change.

@@ -1,0 +1,14 @@
+{
+  "type": "touch",
+  "seq": 17,
+  "t_us": 81234600000,
+  "epoch": 1,
+  "contacts": [
+    {
+      "id": 0,
+      "action": "press",
+      "x": 0.2,
+      "y": 0.5
+    }
+  ]
+}

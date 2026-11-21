@@ -1,0 +1,10 @@
+{
+  "type": "stream_config",
+  "stream_epoch": 1,
+  "codec": "h264",
+  "profile": "high",
+  "width": 1280,
+  "height": 720,
+  "fps": 30,
+  "encoder": "vah264enc"
+}

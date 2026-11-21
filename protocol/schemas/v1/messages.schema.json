@@ -1,0 +1,991 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://padbridge.local/protocol/v1/messages.schema.json",
+  "title": "PadBridge protocol v1 JSON messages",
+  "description": "Payloads for the control (0) and input (1) channels. See protocol/PROTOCOL.md.",
+  "x-channels": {
+    "control": [
+      "challenge",
+      "hello",
+      "welcome",
+      "geometry",
+      "geometry_ack",
+      "stream_config",
+      "keyframe_request",
+      "mode",
+      "status",
+      "ping",
+      "pong",
+      "error",
+      "bye"
+    ],
+    "input": [
+      "touch",
+      "pointer",
+      "key",
+      "text",
+      "input_ack"
+    ]
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/challenge"
+    },
+    {
+      "$ref": "#/$defs/hello"
+    },
+    {
+      "$ref": "#/$defs/welcome"
+    },
+    {
+      "$ref": "#/$defs/geometry"
+    },
+    {
+      "$ref": "#/$defs/geometry_ack"
+    },
+    {
+      "$ref": "#/$defs/stream_config"
+    },
+    {
+      "$ref": "#/$defs/keyframe_request"
+    },
+    {
+      "$ref": "#/$defs/mode"
+    },
+    {
+      "$ref": "#/$defs/status"
+    },
+    {
+      "$ref": "#/$defs/ping"
+    },
+    {
+      "$ref": "#/$defs/pong"
+    },
+    {
+      "$ref": "#/$defs/error"
+    },
+    {
+      "$ref": "#/$defs/bye"
+    },
+    {
+      "$ref": "#/$defs/touch"
+    },
+    {
+      "$ref": "#/$defs/pointer"
+    },
+    {
+      "$ref": "#/$defs/key"
+    },
+    {
+      "$ref": "#/$defs/text"
+    },
+    {
+      "$ref": "#/$defs/input_ack"
+    }
+  ],
+  "$defs": {
+    "uint32": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "normalized": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "rect": {
+      "type": "object",
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "b64_32": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{43}=$",
+      "description": "base64 of 32 raw bytes"
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "video.h264",
+          "input.touch",
+          "input.pointer",
+          "input.keyboard",
+          "input.text",
+          "input.stylus",
+          "clipboard.text",
+          "control.calibration"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "challenge": {
+      "type": "object",
+      "required": [
+        "type",
+        "host_nonce"
+      ],
+      "properties": {
+        "type": {
+          "const": "challenge"
+        },
+        "host_nonce": {
+          "$ref": "#/$defs/b64_32"
+        }
+      }
+    },
+    "hello": {
+      "type": "object",
+      "required": [
+        "type",
+        "protocol",
+        "app_version",
+        "device",
+        "capabilities",
+        "auth"
+      ],
+      "properties": {
+        "type": {
+          "const": "hello"
+        },
+        "protocol": {
+          "type": "object",
+          "required": [
+            "major",
+            "minor"
+          ],
+          "properties": {
+            "major": {
+              "const": 1
+            },
+            "minor": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "app_version": {
+          "type": "string"
+        },
+        "device": {
+          "type": "object",
+          "required": [
+            "model",
+            "android_sdk"
+          ],
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "android_sdk": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "capabilities": {
+          "$ref": "#/$defs/capabilities",
+          "contains": {
+            "const": "video.h264"
+          }
+        },
+        "auth": {
+          "type": "object",
+          "required": [
+            "key_id",
+            "client_nonce",
+            "proof"
+          ],
+          "properties": {
+            "key_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "client_nonce": {
+              "$ref": "#/$defs/b64_32"
+            },
+            "proof": {
+              "$ref": "#/$defs/b64_32"
+            }
+          }
+        }
+      }
+    },
+    "welcome": {
+      "type": "object",
+      "required": [
+        "type",
+        "protocol",
+        "session_id",
+        "host_version",
+        "capabilities",
+        "heartbeat_ms",
+        "auth"
+      ],
+      "properties": {
+        "type": {
+          "const": "welcome"
+        },
+        "protocol": {
+          "type": "object",
+          "required": [
+            "major",
+            "minor"
+          ],
+          "properties": {
+            "major": {
+              "const": 1
+            },
+            "minor": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 8
+        },
+        "host_version": {
+          "type": "string"
+        },
+        "capabilities": {
+          "$ref": "#/$defs/capabilities"
+        },
+        "heartbeat_ms": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 10000
+        },
+        "auth": {
+          "type": "object",
+          "required": [
+            "proof"
+          ],
+          "properties": {
+            "proof": {
+              "$ref": "#/$defs/b64_32"
+            }
+          }
+        }
+      }
+    },
+    "geometry": {
+      "type": "object",
+      "required": [
+        "type",
+        "epoch",
+        "surface",
+        "content_rect",
+        "device_rotation",
+        "video_rotation",
+        "insets",
+        "density_dpi"
+      ],
+      "properties": {
+        "type": {
+          "const": "geometry"
+        },
+        "epoch": {
+          "$ref": "#/$defs/uint32"
+        },
+        "surface": {
+          "type": "object",
+          "required": [
+            "w",
+            "h"
+          ],
+          "properties": {
+            "w": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "h": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "content_rect": {
+          "$ref": "#/$defs/rect"
+        },
+        "device_rotation": {
+          "enum": [
+            0,
+            90,
+            180,
+            270
+          ]
+        },
+        "video_rotation": {
+          "enum": [
+            0,
+            90,
+            180,
+            270
+          ]
+        },
+        "insets": {
+          "type": "object",
+          "required": [
+            "left",
+            "top",
+            "right",
+            "bottom"
+          ],
+          "properties": {
+            "left": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "top": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "right": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "bottom": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "density_dpi": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "calibration": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 6,
+          "maxItems": 6,
+          "description": "row-major 2x3 affine applied in N space"
+        }
+      }
+    },
+    "geometry_ack": {
+      "type": "object",
+      "required": [
+        "type",
+        "epoch",
+        "monitor"
+      ],
+      "properties": {
+        "type": {
+          "const": "geometry_ack"
+        },
+        "epoch": {
+          "$ref": "#/$defs/uint32"
+        },
+        "monitor": {
+          "type": "object",
+          "required": [
+            "logical_width",
+            "logical_height",
+            "physical_width",
+            "physical_height",
+            "scale"
+          ],
+          "properties": {
+            "logical_width": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "logical_height": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "physical_width": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "physical_height": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "scale": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "calibration_applied": {
+          "type": "boolean"
+        }
+      }
+    },
+    "stream_config": {
+      "type": "object",
+      "required": [
+        "type",
+        "stream_epoch",
+        "codec",
+        "width",
+        "height",
+        "fps"
+      ],
+      "properties": {
+        "type": {
+          "const": "stream_config"
+        },
+        "stream_epoch": {
+          "$ref": "#/$defs/uint32"
+        },
+        "codec": {
+          "const": "h264"
+        },
+        "profile": {
+          "enum": [
+            "constrained-baseline",
+            "main",
+            "high"
+          ]
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "fps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 240
+        },
+        "encoder": {
+          "type": "string"
+        }
+      }
+    },
+    "keyframe_request": {
+      "type": "object",
+      "required": [
+        "type",
+        "stream_epoch"
+      ],
+      "properties": {
+        "type": {
+          "const": "keyframe_request"
+        },
+        "stream_epoch": {
+          "$ref": "#/$defs/uint32"
+        },
+        "reason": {
+          "enum": [
+            "decoder_error",
+            "frame_dropped",
+            "startup",
+            "other"
+          ]
+        }
+      }
+    },
+    "mode": {
+      "type": "object",
+      "required": [
+        "type",
+        "mode"
+      ],
+      "properties": {
+        "type": {
+          "const": "mode"
+        },
+        "mode": {
+          "enum": [
+            "direct_touch",
+            "pointer",
+            "precision",
+            "keyboard"
+          ]
+        }
+      }
+    },
+    "status": {
+      "type": "object",
+      "required": [
+        "type",
+        "components"
+      ],
+      "properties": {
+        "type": {
+          "const": "status"
+        },
+        "components": {
+          "type": "object",
+          "required": [
+            "display",
+            "capture",
+            "encoder",
+            "input"
+          ],
+          "properties": {
+            "display": {
+              "$ref": "#/$defs/component"
+            },
+            "capture": {
+              "$ref": "#/$defs/component"
+            },
+            "encoder": {
+              "$ref": "#/$defs/component"
+            },
+            "input": {
+              "$ref": "#/$defs/component"
+            }
+          }
+        }
+      }
+    },
+    "component": {
+      "type": "object",
+      "required": [
+        "state"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "starting",
+            "ok",
+            "degraded",
+            "restarting",
+            "failed",
+            "unavailable"
+          ]
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "ping": {
+      "type": "object",
+      "required": [
+        "type",
+        "t_us"
+      ],
+      "properties": {
+        "type": {
+          "const": "ping"
+        },
+        "t_us": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "pong": {
+      "type": "object",
+      "required": [
+        "type",
+        "t_us",
+        "echo_t_us"
+      ],
+      "properties": {
+        "type": {
+          "const": "pong"
+        },
+        "t_us": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "echo_t_us": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": [
+        "type",
+        "code",
+        "fatal"
+      ],
+      "properties": {
+        "type": {
+          "const": "error"
+        },
+        "code": {
+          "enum": [
+            "version_unsupported",
+            "auth_failed",
+            "busy",
+            "malformed_frame",
+            "frame_too_large",
+            "invalid_message",
+            "unknown_type",
+            "capability_missing",
+            "not_ready",
+            "internal"
+          ]
+        },
+        "fatal": {
+          "type": "boolean"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "ref_seq": {
+          "$ref": "#/$defs/uint32"
+        }
+      }
+    },
+    "bye": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "bye"
+        },
+        "reason": {
+          "enum": [
+            "user",
+            "shutdown",
+            "restart",
+            "error"
+          ]
+        }
+      }
+    },
+    "touch": {
+      "type": "object",
+      "required": [
+        "type",
+        "seq",
+        "t_us",
+        "epoch",
+        "contacts"
+      ],
+      "properties": {
+        "type": {
+          "const": "touch"
+        },
+        "seq": {
+          "$ref": "#/$defs/uint32"
+        },
+        "t_us": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "$ref": "#/$defs/uint32"
+        },
+        "contacts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "action",
+              "x",
+              "y"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 31
+              },
+              "action": {
+                "enum": [
+                  "down",
+                  "move",
+                  "up",
+                  "cancel"
+                ]
+              },
+              "x": {
+                "$ref": "#/$defs/normalized"
+              },
+              "y": {
+                "$ref": "#/$defs/normalized"
+              }
+            }
+          }
+        }
+      }
+    },
+    "pointer": {
+      "type": "object",
+      "required": [
+        "type",
+        "seq",
+        "t_us",
+        "epoch",
+        "event"
+      ],
+      "properties": {
+        "type": {
+          "const": "pointer"
+        },
+        "seq": {
+          "$ref": "#/$defs/uint32"
+        },
+        "t_us": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "$ref": "#/$defs/uint32"
+        },
+        "event": {
+          "enum": [
+            "motion",
+            "button",
+            "scroll"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "event": {
+                "const": "motion"
+              }
+            }
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "properties": {
+                  "x": {
+                    "$ref": "#/$defs/normalized"
+                  },
+                  "y": {
+                    "$ref": "#/$defs/normalized"
+                  }
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "dx"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "dy"
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "required": [
+                  "dx",
+                  "dy"
+                ],
+                "properties": {
+                  "dx": {
+                    "type": "number"
+                  },
+                  "dy": {
+                    "type": "number"
+                  }
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "x"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "y"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event": {
+                "const": "button"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "button",
+              "pressed"
+            ],
+            "properties": {
+              "button": {
+                "enum": [
+                  "left",
+                  "middle",
+                  "right"
+                ]
+              },
+              "pressed": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event": {
+                "const": "scroll"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "dx",
+              "dy"
+            ],
+            "properties": {
+              "dx": {
+                "type": "number"
+              },
+              "dy": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "key": {
+      "type": "object",
+      "required": [
+        "type",
+        "seq",
+        "t_us",
+        "keysym",
+        "pressed"
+      ],
+      "properties": {
+        "type": {
+          "const": "key"
+        },
+        "seq": {
+          "$ref": "#/$defs/uint32"
+        },
+        "t_us": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "keysym": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 536870911
+        },
+        "pressed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "text": {
+      "type": "object",
+      "required": [
+        "type",
+        "seq",
+        "t_us",
+        "text"
+      ],
+      "properties": {
+        "type": {
+          "const": "text"
+        },
+        "seq": {
+          "$ref": "#/$defs/uint32"
+        },
+        "t_us": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      }
+    },
+    "input_ack": {
+      "type": "object",
+      "required": [
+        "type",
+        "up_to_seq",
+        "status",
+        "host_latency_us",
+        "dropped"
+      ],
+      "properties": {
+        "type": {
+          "const": "input_ack"
+        },
+        "up_to_seq": {
+          "$ref": "#/$defs/uint32"
+        },
+        "status": {
+          "enum": [
+            "accepted",
+            "delayed",
+            "not_ready",
+            "stale_geometry",
+            "unavailable"
+          ]
+        },
+        "host_latency_us": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dropped": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "type": "input_ack",
+  "up_to_seq": 23,
+  "status": "accepted",
+  "host_latency_us": 1800,
+  "dropped": 0
+}

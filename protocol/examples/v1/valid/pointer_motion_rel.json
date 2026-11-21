@@ -1,0 +1,9 @@
+{
+  "type": "pointer",
+  "seq": 19,
+  "t_us": 81234611000,
+  "epoch": 1,
+  "event": "motion",
+  "dx": -3.5,
+  "dy": 2
+}

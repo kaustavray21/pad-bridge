@@ -1,0 +1,12 @@
+{
+  "type": "geometry_ack",
+  "epoch": 1,
+  "monitor": {
+    "logical_width": 1280,
+    "logical_height": 720,
+    "physical_width": 1280,
+    "physical_height": 720,
+    "scale": 1.0
+  },
+  "calibration_applied": false
+}

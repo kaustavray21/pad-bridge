@@ -1,0 +1,9 @@
+{
+  "type": "pointer",
+  "seq": 20,
+  "t_us": 81234612000,
+  "epoch": 1,
+  "event": "button",
+  "button": "right",
+  "pressed": true
+}
