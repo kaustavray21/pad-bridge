@@ -36,3 +36,4 @@ dist/
 # Local-only notes
 prompt.txt
 git.txt
+.ruff_cache/

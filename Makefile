@@ -1,0 +1,64 @@
+# PadBridge developer commands. Run `make help` for a summary.
+#
+# The host needs PyGObject/GStreamer from Ubuntu packages, so the venv is
+# built from the system interpreter with --system-site-packages.
+
+SYSTEM_PYTHON ?= /usr/bin/python3
+VENV          ?= .venv
+PY            := $(VENV)/bin/python
+PYTHON_PATHS  := host tests tools
+ANDROID_DIR   := android
+
+.DEFAULT_GOAL := help
+.PHONY: help venv fmt fmt-check lint test smoke doctor android-test check clean
+
+help: ## Show available commands
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
+
+# Prefer uv (no python3-venv package needed); fall back to stdlib venv + pip.
+UV := $(shell command -v uv 2>/dev/null)
+
+$(VENV)/.stamp: requirements-dev.txt
+ifdef UV
+	$(UV) venv --quiet --allow-existing --system-site-packages --python $(SYSTEM_PYTHON) $(VENV)
+	$(UV) pip install --quiet --python $(PY) -r requirements-dev.txt
+else
+	$(SYSTEM_PYTHON) -m venv --system-site-packages $(VENV)
+	$(PY) -m pip install --quiet -r requirements-dev.txt
+endif
+	@touch $@
+
+venv: $(VENV)/.stamp ## Create the development virtualenv
+
+fmt: venv ## Format Python sources
+	$(PY) -m ruff format $(PYTHON_PATHS)
+	$(PY) -m ruff check --fix $(PYTHON_PATHS)
+
+fmt-check: venv ## Check formatting without changing files
+	$(PY) -m ruff format --check $(PYTHON_PATHS)
+
+lint: venv ## Lint Python sources
+	$(PY) -m ruff check $(PYTHON_PATHS)
+
+test: venv ## Run host unit tests (excludes smoke tests)
+	$(PY) -m pytest -m "not smoke"
+
+smoke: venv ## Run smoke tests (repo layout, Python runtime, GStreamer)
+	$(PY) -m pytest -m smoke
+
+doctor: venv ## Report host prerequisites (ADB, GStreamer elements, VA-API)
+	$(PY) tools/doctor.py
+
+android-test: ## Run Android unit tests, or skip if the client is not scaffolded
+	@if [ -x $(ANDROID_DIR)/gradlew ]; then \
+		cd $(ANDROID_DIR) && ./gradlew --no-daemon test; \
+	else \
+		echo "android-test: skipped ($(ANDROID_DIR)/gradlew not present yet)"; \
+	fi
+
+check: fmt-check lint test smoke android-test ## Run everything required before a commit
+	git diff --check
+
+clean: ## Remove the virtualenv and caches
+	rm -rf $(VENV) .pytest_cache .ruff_cache
+	find . -name __pycache__ -type d -prune -exec rm -rf {} +

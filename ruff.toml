@@ -1,0 +1,6 @@
+target-version = "py313"
+line-length = 100
+extend-exclude = ["android"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]

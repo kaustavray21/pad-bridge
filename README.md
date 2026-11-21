@@ -14,3 +14,14 @@ The project is currently in the planning and repository-bootstrap stage. Impleme
 - Optional browser/WebRTC TV receiver
 
 No production host or Android code has been added yet.
+
+## Development
+
+Requires Ubuntu packages `python3-gi` and `gir1.2-gst-plugins-base-1.0`, plus `uv` (or `python3-venv`).
+
+```sh
+make help     # list commands
+make check    # format check, lint, unit tests, smoke tests, Android tests, git diff --check
+make doctor   # report ADB, GStreamer, and VA-API prerequisites
+make fmt      # apply formatting
+```
