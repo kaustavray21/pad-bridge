@@ -32,11 +32,21 @@ log = logging.getLogger("padbridge.capture")
 STATS_WINDOW_S = 2.0
 
 
-def encoder_chain(encoder: str, bitrate_kbps: int, fps: int) -> str:
+VA_WIDTH_ALIGN = 128
+
+
+def encoder_chain(encoder: str, bitrate_kbps: int, fps: int, width: int = 1280) -> str:
     gop = max(1, fps * 2)
     if encoder == "vah264enc":
+        # Measured (Intel iHD, GNOME 49): vapostproc garbles frames (sheared rows, wrong
+        # colours) when the width is not a multiple of 128, e.g. 1680. Convert on the CPU then.
+        convert = (
+            "vapostproc ! video/x-raw(memory:VAMemory),format=NV12"
+            if width % VA_WIDTH_ALIGN == 0
+            else "videoconvert ! video/x-raw,format=NV12"
+        )
         return (
-            "vapostproc ! video/x-raw(memory:VAMemory),format=NV12 "
+            f"{convert} "
             f"! vah264enc rate-control=cbr bitrate={bitrate_kbps} key-int-max={gop} "
             "b-frames=0 ref-frames=1 num-slices=1 target-usage=7"
         )
@@ -87,7 +97,7 @@ def virtual_descriptions(
     )
     encode = (
         "appsrc name=src is-live=true format=time do-timestamp=true "
-        f"! {LEAKY_QUEUE} ! {encoder_chain(encoder, bitrate_kbps, fps)} {ENCODE_TAIL}"
+        f"! {LEAKY_QUEUE} ! {encoder_chain(encoder, bitrate_kbps, fps, width)} {ENCODE_TAIL}"
     )
     return raw, encode
 
@@ -98,7 +108,7 @@ def pipeline_description(
 ) -> str:  # fmt: skip
     return (
         f"{source_chain(source, width, height, fps, node_id)} "
-        f"! {LEAKY_QUEUE} ! {encoder_chain(encoder, bitrate_kbps, fps)} {ENCODE_TAIL}"
+        f"! {LEAKY_QUEUE} ! {encoder_chain(encoder, bitrate_kbps, fps, width)} {ENCODE_TAIL}"
     )
 
 

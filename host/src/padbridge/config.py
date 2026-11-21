@@ -31,10 +31,13 @@ def default_config_path() -> Path:
 
 @dataclass(frozen=True)
 class VideoConfig:
-    width: int = 1280
-    height: int = 720
+    # 1792x1280 is the OnePlus Pad Go's 1.4:1 shape (2408x1720 panel): no letterbox and a
+    # 1.34x upscale instead of 1.88x for 1280x720. The width is a multiple of 128, which
+    # the VA (vapostproc) path needs; 1680x1200 came out garbled there.
+    width: int = 1792
+    height: int = 1280
     fps: int = 30
-    bitrate_kbps: int = 8000
+    bitrate_kbps: int = 16000
     encoder: str = "auto"
     source: str = "virtual"
 

@@ -166,3 +166,9 @@ def test_restart_recovers_after_failure():
     assert svc.check()["capture"].state == "failed" and svc.failed
     comps = svc.restart()
     assert not svc.failed and comps["display"].state == "ok" and len(pipes) == 2
+
+
+def test_vah264enc_uses_gpu_convert_only_for_128_aligned_widths():
+    assert encoder_chain("vah264enc", 16000, 30, 1792).startswith("vapostproc")
+    assert encoder_chain("vah264enc", 16000, 30, 1280).startswith("vapostproc")
+    assert encoder_chain("vah264enc", 14000, 30, 1680).startswith("videoconvert")

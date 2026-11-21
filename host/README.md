@@ -35,10 +35,10 @@ log_format = "text"     # text | json
 # adb_serial = "..."    # only needed with more than one device
 
 [video]
-width = 1280
-height = 720
+width = 1792
+height = 1280
 fps = 30
-bitrate_kbps = 8000
+bitrate_kbps = 16000
 encoder = "auto"        # auto | vah264enc | x264enc | openh264enc
 ```
 

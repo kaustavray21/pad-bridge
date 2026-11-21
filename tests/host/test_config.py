@@ -29,7 +29,7 @@ def test_file_values_load(tmp_path):
     path = write(tmp_path, 'port = 28000\nlog_format = "json"\n[video]\nfps = 60\n')
     config = load_config(path)
     assert (config.port, config.log_format, config.video.fps) == (28000, "json", 60)
-    assert config.video.width == 1280
+    assert config.video.width == 1792
 
 
 @pytest.mark.parametrize("host", ["0.0.0.0", "192.168.1.5", "localhost-ish", "::"])
@@ -68,7 +68,7 @@ def test_overrides_apply_and_none_is_ignored():
         28001,
         "info",
         60,
-        1280,
+        1792,
     )
 
 

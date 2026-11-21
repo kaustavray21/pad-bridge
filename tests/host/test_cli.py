@@ -57,7 +57,7 @@ def test_run_serves_until_sigterm_then_exits_cleanly(tmp_path):
     first = lines[0]
     assert first["msg"] == "host starting"
     assert first["version"] == __version__
-    assert first["video"] == "1280x720@60"
+    assert first["video"] == "1792x1280@60"
     assert {"msg": "listening", "bind": f"127.0.0.1:{port}"}.items() <= next(
         r for r in lines if r["msg"] == "listening"
     ).items()

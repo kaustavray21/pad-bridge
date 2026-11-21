@@ -198,8 +198,8 @@ class MainActivity : Activity() {
 
     companion object {
         val CAPABILITIES = listOf("video.h264", "input.touch", "input.pointer", "input.keyboard", "input.text")
-        private const val DEFAULT_W = 1280
-        private const val DEFAULT_H = 720
+        private const val DEFAULT_W = 1792
+        private const val DEFAULT_H = 1280
 
         /** One-line overlay while video plays. */
         fun overlayText(state: ConnectionState.Connected, stats: DecoderStats): String {
