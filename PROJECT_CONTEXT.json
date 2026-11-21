@@ -1,0 +1,335 @@
+{
+  "context_version": "1.1",
+  "generated_date": "2026-11-21",
+  "project": {
+    "name": "PadBridge",
+    "workspace": "/home/ricky/VScode/projects/something-for-me",
+    "stage": "planning_and_repository_bootstrap",
+    "implementation_status": "No production host or Android application code has been implemented yet",
+    "working_branch": "feature/padbridge-mvp",
+    "remote_configured": false,
+    "remote_push_performed": false
+  },
+  "original_user_requirements": [
+    "Use a OnePlus Pad Go as an extended display for an Ubuntu computer over USB.",
+    "Open Ubuntu applications on the tablet and write notes using the tablet touch screen or keyboard.",
+    "Improve touch usability because the current Tandem setup does not make tablet touch efficient enough.",
+    "Create a custom application that provides the extended-display workflow and an optional TV output.",
+    "Support showing the tablet workspace on a TV when the tablet is connected to the computer.",
+    "Produce concrete plans and preserve the project context in files."
+  ],
+  "current_system": {
+    "operating_system": "Ubuntu 25.10 Questing Quokka",
+    "kernel": "6.17.0-41-generic",
+    "desktop": "Ubuntu GNOME 49.0",
+    "display_protocol": "Wayland",
+    "wayland_display": "wayland-0",
+    "gpu": "Intel CometLake-U GT2 UHD Graphics",
+    "pipewire_installed": true,
+    "xdg_desktop_portal_installed": true,
+    "xdg_desktop_portal_gnome_installed": true,
+    "gstreamer_vaapi_package_installed": true,
+    "gstreamer_pipewire_package_installed": true,
+    "gstreamer_x264_encoder_available": true,
+    "adb_installed": true,
+    "scrcpy_installed": false,
+    "tandem_installed": true,
+    "intel_vaapi_driver_installed": true,
+    "vainfo_installed": true,
+    "hardware_h264_encode_note": "iHD driver installed 2026-11-21; VA-API exposes H.264 Main/High/ConstrainedBaseline EncSlice and EncSliceLP. vah264enc passed a 1280x720@30 test encode. Restart Tandem so --encoder auto can select the hardware encoder.",
+    "intel_vaapi_driver": "intel-media-va-driver-non-free 25.2.3 (iHD)",
+    "gstreamer_vah264enc_available": true,
+    "gstreamer_vah264lpenc_available": true
+  },
+  "tablet": {
+    "manufacturer": "OnePlus",
+    "model": "OPD2305",
+    "official_spec_os_at_initial_check": "OxygenOS 13.2 (superseded: device now reports Android 14)",
+    "usb_c_video_output": "Not advertised in the official specifications; do not assume DisplayPort Alt Mode",
+    "current_usb_mode": "File transfer",
+    "usb_tethering_decision": "Not preferred because switching to USB tethering caused loss of the computer's existing internet route",
+    "adb_authorization": "Authorized during the last successful ADB check",
+    "transport_decision": "Use ADB reverse over the File transfer USB connection",
+    "android_version": "14",
+    "android_sdk": 34,
+    "build_id": "OPD2305_14.0.0.2901(EX01)",
+    "physical_resolution_portrait": "1720x2408",
+    "physical_density_dpi": 360,
+    "native_aspect_ratio": "1.4:1 (landscape 2408x1720); differs from the 16:9 1280x720 Tandem stream, so letterboxing affects touch mapping"
+  },
+  "installed_software": {
+    "tandem_host_version": "0.9.1",
+    "tandem_android_version": "0.9.1",
+    "tandem_apk_source": "Official Tandem GitHub release v0.9.1",
+    "tandem_apk_sha256": "7ce09ff02b79bc18b6e6e1b280e73c90f944181c1cff12a8c3a22ad02a722cca",
+    "tandem_host_install_path": "~/.local/share/tandem",
+    "tandem_command": "~/.local/bin/tandem",
+    "adb_device_last_seen": "device; serial intentionally omitted from this context file",
+    "tandem_packages_installed": [
+      "gstreamer1.0-plugins-bad",
+      "gstreamer1.0-plugins-ugly"
+    ],
+    "tandem_android_package": "io.github.saharshbaiju.tandem"
+  },
+  "tandem_runtime": {
+    "last_configured_resolution": "1280x720",
+    "last_configured_fps": 30,
+    "last_configured_bitrate": "8M",
+    "last_configured_side": "right",
+    "last_configured_touch": true,
+    "last_configured_transport": "USB through ADB debugging",
+    "last_known_capabilities": [
+      "GNOME/Mutter virtual monitor",
+      "PipeWire capture",
+      "H.264 streaming",
+      "Mutter RemoteDesktop touch input",
+      "keyboard input",
+      "pointer input"
+    ],
+    "runtime_status_at_context_capture": "Running as of 2026-11-21: tui.py and tandemd.py processes active (--backend gnome --output EXT-1 --width 1280 --height 720 --fps 30 --bitrate 8M --codec h264 --encoder auto); ADB state 'device'.",
+    "pairing_secrets": "Intentionally omitted"
+  },
+  "observed_tandem_failures": [
+    {
+      "component": "PipeWire/GStreamer capture",
+      "errors": [
+        "error set output format: -22 (Invalid argument)",
+        "streaming stopped, reason not-negotiated (-4)",
+        "pipeline does not want to preroll",
+        "encoder keeps failing; stopping"
+      ],
+      "impact": "The virtual monitor and stream can be removed even though the tablet remains connected through ADB.",
+      "analysis": "Hypothesis, untested: '-22 set output format' with not-negotiated typically indicates PipeWire/GStreamer caps or DMA-BUF modifier negotiation failure at capture, upstream of the encoder. Phase 2 should log negotiated caps and test with DMA-BUF disabled."
+    },
+    {
+      "component": "GNOME D-Bus touch/recovery worker",
+      "error": "TypeError: _DBusWorker.run.<locals>.once() takes 0 positional arguments but 1 was given",
+      "impact": "Indicates an asynchronous callback/lifecycle defect during recovery or teardown; this must be fixed in the custom input/recovery implementation.",
+      "analysis": "Callback signature bug in Tandem (callback invoked with one argument but defined with none); a one-line upstream fix could stabilize the Phase 0 baseline."
+    },
+    {
+      "component": "Touch interaction",
+      "observations": [
+        "Touch is reported as available, but daily use is not efficient enough.",
+        "The current design normalizes touch coordinates from the Android video surface.",
+        "Touch and video share the same connection and can compete under load.",
+        "Letterboxing, resolution aspect ratio, orientation, desktop scale, and Android edge insets may affect accuracy.",
+        "Pointer mode helps with window chrome and text selection but is not equivalent to direct touchscreen behavior."
+      ]
+    }
+  ],
+  "architecture_decisions": {
+    "working_name": "PadBridge",
+    "preserve_existing_foundation": [
+      "Ubuntu GNOME Wayland",
+      "Mutter virtual monitor APIs",
+      "PipeWire capture",
+      "Android hardware decoding",
+      "ADB reverse over USB"
+    ],
+    "replace_or_improve": [
+      "Touch coordinate calibration and transforms",
+      "Touch input scheduling and backpressure",
+      "Direct touch, pointer, precision, and future stylus modes",
+      "IME text input and clipboard handling",
+      "PipeWire and encoder supervision",
+      "Connection diagnostics and recovery",
+      "Optional TV relay output"
+    ],
+    "recommended_implementation_languages": {
+      "linux_host_initial": "Python with PyGObject and GStreamer",
+      "android_client": "Kotlin",
+      "possible_later_hardening": "Rust for transport, capture supervision, or input scheduling if required"
+    },
+    "transport": {
+      "primary": "ADB reverse over USB",
+      "fallback": "USB tethering only when internet-route changes are acceptable",
+      "optional": "Wi-Fi",
+      "security": "Pairing/TLS; do not expose the service to an untrusted network"
+    },
+    "tv": {
+      "first_choice": "HDMI/DisplayPort relay from the Ubuntu computer to the TV",
+      "optional_second_choice": "Local HTTPS/WebRTC receiver in a TV browser",
+      "limitation": "A non-networked HDMI-only TV still needs a physical cable or receiver; software cannot create a receiver in the TV"
+    }
+  },
+  "planned_product_modes": [
+    {
+      "name": "Wired extended display",
+      "result": "Ubuntu creates a virtual monitor and windows can be moved onto the Pad Go"
+    },
+    {
+      "name": "Touch-optimized workspace",
+      "result": "Direct touch, pointer, precision, keyboard, clipboard, and later stylus modes"
+    },
+    {
+      "name": "HDMI TV relay",
+      "result": "The Ubuntu host displays the tablet workspace fullscreen on a physical TV output"
+    },
+    {
+      "name": "Browser/WebRTC TV receiver",
+      "result": "A compatible TV browser receives the workspace over the local network"
+    }
+  ],
+  "planned_phases": [
+    {
+      "phase": "0",
+      "name": "Requirements and baseline measurements",
+      "status": "planned",
+      "focus": "Measure current touch accuracy, latency, CPU usage, reconnect behavior, and TV connection options"
+    },
+    {
+      "phase": "1",
+      "name": "Walking skeleton",
+      "status": "planned",
+      "focus": "ADB reverse, protocol handshake, GNOME virtual monitor, test stream, Android decoder, and one tap"
+    },
+    {
+      "phase": "2",
+      "name": "Stable display streaming",
+      "status": "planned",
+      "focus": "PipeWire negotiation, encoder fallback, bounded queues, keyframes, capture restarts, and reconnect"
+    },
+    {
+      "phase": "3",
+      "name": "Touch v2",
+      "status": "planned",
+      "focus": "Separate input scheduling, geometry negotiation, calibration, direct touch, pointer, precision, and regression tests"
+    },
+    {
+      "phase": "4",
+      "name": "Text and ergonomics",
+      "status": "planned",
+      "focus": "IME, special keys, clipboard, rotation, edge gestures, keep-awake, and touch controls"
+    },
+    {
+      "phase": "5",
+      "name": "HDMI TV relay",
+      "status": "planned",
+      "focus": "Physical output discovery, relay renderer, fullscreen TV output, and failure isolation"
+    },
+    {
+      "phase": "6",
+      "name": "Optional browser receiver",
+      "status": "planned",
+      "focus": "Local HTTPS/WebRTC receiver, pairing, compatibility checks, and browser recovery"
+    },
+    {
+      "phase": "7",
+      "name": "Packaging and daily-use hardening",
+      "status": "planned",
+      "focus": "Ubuntu package/AppImage, signed APK, launcher, diagnostics, uninstall, and release documentation"
+    }
+  ],
+  "git_state": {
+    "branch": "feature/padbridge-mvp",
+    "commits": [
+      {
+        "hash": "c308bef",
+        "message": "docs(plan): define PadBridge architecture and milestones",
+        "contents": [
+          "CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md",
+          "ONEPLUS_PAD_GO_TV_DISPLAY_PLAN.md",
+          "ONEPLUS_PAD_GO_UBUNTU_PLAN.md"
+        ]
+      },
+      {
+        "hash": "d7f447a",
+        "message": "chore(repo): initialize PadBridge project layout",
+        "contents": [
+          "README.md",
+          ".gitignore",
+          "host/README.md",
+          "android/README.md",
+          "protocol/PROTOCOL.md",
+          "tests/README.md",
+          "docs/README.md"
+        ]
+      }
+    ],
+    "remote": "Not configured",
+    "push_status": "Nothing pushed",
+    "untracked_files_at_capture": [
+      "prompt.txt",
+      "git.txt",
+      "PROJECT_CONTEXT.json"
+    ],
+    "commit_policy": "One coherent purpose per commit; use Conventional Commit-style messages; run git diff --check and relevant tests before each commit; keep host, Android, protocol, input, TV, and packaging changes separately identifiable.",
+    "untracked_file_policy": "PROJECT_CONTEXT.json tracked; prompt.txt and git.txt listed in .gitignore"
+  },
+  "repository_files": {
+    "CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md": "Main PadBridge architecture, touch, TV, phased implementation, commit sequence, verification, and change-ledger plan",
+    "ONEPLUS_PAD_GO_UBUNTU_PLAN.md": "Original Ubuntu and OnePlus Pad Go wired extended-display plan",
+    "ONEPLUS_PAD_GO_TV_DISPLAY_PLAN.md": "TV mirroring, Miracast, Chromecast, HDMI receiver, and extension feasibility plan",
+    "README.md": "Project overview and current scope",
+    ".gitignore": "Python, Android, IDE, local state, secrets, logs, and build-output exclusions",
+    "host/README.md": "Placeholder for the Linux host implementation",
+    "android/README.md": "Placeholder for the Android client implementation",
+    "protocol/PROTOCOL.md": "Placeholder for the versioned PadBridge protocol",
+    "tests/README.md": "Planned test areas",
+    "docs/README.md": "Documentation directory placeholder",
+    "prompt.txt": "Original user requirement input; local only (gitignored)",
+    "git.txt": "Original GitHub bootstrap notes; local only (gitignored)",
+    "PROJECT_CONTEXT.json": "This context snapshot"
+  },
+  "commit_sequence_next": [
+    {
+      "id": "G03",
+      "message": "chore(tooling): add formatting and smoke-test commands",
+      "scope": "Add Makefile/task commands and host/Android test entry points without production behavior"
+    },
+    {
+      "id": "G04",
+      "message": "docs(protocol): define PadBridge protocol v1",
+      "scope": "Define versioning, frame types, capabilities, coordinate units, errors, and compatibility rules"
+    },
+    {
+      "id": "P1.1",
+      "message": "chore(host): add Python host package scaffold",
+      "scope": "Begin the first production implementation only after G03 and G04 are verified"
+    }
+  ],
+  "safety_and_privacy": {
+    "omitted_secrets": [
+      "ADB serial number",
+      "Tandem pairing key",
+      "Tandem pairing code",
+      "TLS certificates",
+      "sudo password",
+      "APK signing keys"
+    ],
+    "remote_push_rule": "Do not configure or push to the GitHub URL from git.txt until repository ownership is explicitly confirmed.",
+    "external_tv_rule": "A TV browser or casting service must be paired and kept local; do not expose an unauthenticated receiver to the wider network."
+  },
+  "source_references": [
+    "https://github.com/saharshbaiju/tandem",
+    "https://github.com/saharshbaiju/tandem/blob/main/docs/PLATFORMS.md",
+    "https://www.oneplus.com/uk/oneplus-pad-go/specs",
+    "https://www.oneplus.in/oneplus-pad-go",
+    "https://developer.android.com/blog/posts/android-devices-extend-seamlessly-to-connected-displays",
+    "https://support.google.com/chromecast/answer/6050397"
+  ],
+  "pre_phase0_actions": [
+    {
+      "id": "A1",
+      "action": "Install intel-media-va-driver-non-free and vainfo; verify vah264enc",
+      "status": "done"
+    },
+    {
+      "id": "A2",
+      "action": "Record tablet Android version and display metrics",
+      "status": "done"
+    },
+    {
+      "id": "A3",
+      "action": "Refresh Tandem runtime status",
+      "status": "done"
+    },
+    {
+      "id": "A4",
+      "action": "Decide tracking of untracked files",
+      "status": "done",
+      "decision": "Commit PROJECT_CONTEXT.json; ignore prompt.txt and git.txt (git.txt holds the unconfirmed remote URL)"
+    }
+  ]
+}
