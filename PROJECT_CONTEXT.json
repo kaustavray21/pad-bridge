@@ -1,11 +1,11 @@
 {
-  "context_version": "1.1",
+  "context_version": "1.2",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
     "workspace": "/home/ricky/VScode/projects/something-for-me",
-    "stage": "planning_and_repository_bootstrap",
-    "implementation_status": "No production host or Android application code has been implemented yet",
+    "stage": "phase_1_walking_skeleton",
+    "implementation_status": "Host package, protocol v1 framing/handshake, ADB reverse transport, pairing, and host/tablet status are implemented and verified on the Pad Go. Virtual monitor, capture, video, and input are not implemented yet.",
     "working_branch": "feature/padbridge-mvp",
     "remote_configured": false,
     "remote_push_performed": false
@@ -69,7 +69,12 @@
       "gstreamer1.0-plugins-bad",
       "gstreamer1.0-plugins-ugly"
     ],
-    "tandem_android_package": "io.github.saharshbaiju.tandem"
+    "tandem_android_package": "io.github.saharshbaiju.tandem",
+    "android_sdk": "~/Android/Sdk: platforms;android-35, build-tools;35.0.0 (34.0.0 also auto-installed), platform-tools",
+    "jdk_for_android_builds": "~/.jdks/jbr-21.0.9 (system openjdk packages are JRE-only); located by tools/find-jdk.sh",
+    "gradle": "8.11.1 via wrapper",
+    "padbridge_debug_apk": "local.padbridge.client.debug installed on the tablet",
+    "intel_media_va_driver": "intel-media-va-driver-non-free 25.2.3"
   },
   "tandem_runtime": {
     "last_configured_resolution": "1280x720",
@@ -145,7 +150,9 @@
       "primary": "ADB reverse over USB",
       "fallback": "USB tethering only when internet-route changes are acceptable",
       "optional": "Wi-Fi",
-      "security": "Pairing/TLS; do not expose the service to an untrusted network"
+      "security": "Pairing/TLS; do not expose the service to an untrusted network",
+      "default_port": 27200,
+      "authentication": "HMAC-SHA256 challenge-response with a per-tablet 256-bit key delivered over ADB to a DUMP-protected receiver; required because adb reverse lets any tablet app reach the host port"
     },
     "tv": {
       "first_choice": "HDMI/DisplayPort relay from the Ubuntu computer to the TV",
@@ -181,7 +188,7 @@
     {
       "phase": "1",
       "name": "Walking skeleton",
-      "status": "planned",
+      "status": "in_progress (P1.1-P1.5 done)",
       "focus": "ADB reverse, protocol handshake, GNOME virtual monitor, test stream, Android decoder, and one tap"
     },
     {
@@ -226,34 +233,52 @@
     "commits": [
       {
         "hash": "c308bef",
-        "message": "docs(plan): define PadBridge architecture and milestones",
-        "contents": [
-          "CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md",
-          "ONEPLUS_PAD_GO_TV_DISPLAY_PLAN.md",
-          "ONEPLUS_PAD_GO_UBUNTU_PLAN.md"
-        ]
+        "message": "docs(plan): define PadBridge architecture and milestones"
       },
       {
         "hash": "d7f447a",
-        "message": "chore(repo): initialize PadBridge project layout",
-        "contents": [
-          "README.md",
-          ".gitignore",
-          "host/README.md",
-          "android/README.md",
-          "protocol/PROTOCOL.md",
-          "tests/README.md",
-          "docs/README.md"
-        ]
+        "message": "chore(repo): initialize PadBridge project layout"
+      },
+      {
+        "hash": "43a35b7",
+        "message": "docs(context): record baseline system and tablet state"
+      },
+      {
+        "hash": "00370b0",
+        "message": "chore(tooling): add formatting and smoke-test commands"
+      },
+      {
+        "hash": "7e568bc",
+        "message": "docs(protocol): define PadBridge protocol v1"
+      },
+      {
+        "hash": "cf5da3e",
+        "message": "chore(host): add Python host package scaffold"
+      },
+      {
+        "hash": "5dc436e",
+        "message": "chore(android): add Kotlin app scaffold"
+      },
+      {
+        "hash": "f1ce5ac",
+        "message": "feat(protocol): add framed control messages"
+      },
+      {
+        "hash": "a8f03bc",
+        "message": "feat(transport): add ADB reverse connection"
+      },
+      {
+        "hash": "da782dd",
+        "message": "fix(host): prevent duplicate hosts and stale pairing keys"
+      },
+      {
+        "hash": "df17761",
+        "message": "feat(diagnostics): add host and tablet status"
       }
     ],
     "remote": "Not configured",
     "push_status": "Nothing pushed",
-    "untracked_files_at_capture": [
-      "prompt.txt",
-      "git.txt",
-      "PROJECT_CONTEXT.json"
-    ],
+    "untracked_files_at_capture": [],
     "commit_policy": "One coherent purpose per commit; use Conventional Commit-style messages; run git diff --check and relevant tests before each commit; keep host, Android, protocol, input, TV, and packaging changes separately identifiable.",
     "untracked_file_policy": "PROJECT_CONTEXT.json tracked; prompt.txt and git.txt listed in .gitignore"
   },
@@ -274,19 +299,19 @@
   },
   "commit_sequence_next": [
     {
-      "id": "G03",
-      "message": "chore(tooling): add formatting and smoke-test commands",
-      "scope": "Add Makefile/task commands and host/Android test entry points without production behavior"
+      "id": "P1.6",
+      "message": "feat(display): create GNOME virtual monitor",
+      "scope": "Mutter ScreenCast/DisplayConfig lifecycle; virtual monitor appears and is removed cleanly"
     },
     {
-      "id": "G04",
-      "message": "docs(protocol): define PadBridge protocol v1",
-      "scope": "Define versioning, frame types, capabilities, coordinate units, errors, and compatibility rules"
+      "id": "P1.7",
+      "message": "feat(capture): stream a host test pattern",
+      "scope": "PipeWire capture with a synthetic source"
     },
     {
-      "id": "P1.1",
-      "message": "chore(host): add Python host package scaffold",
-      "scope": "Begin the first production implementation only after G03 and G04 are verified"
+      "id": "P1.8",
+      "message": "feat(android): decode and display H264 test stream",
+      "scope": "Android decoder and SurfaceView; also handle rotation without reconnecting"
     }
   ],
   "safety_and_privacy": {
@@ -296,7 +321,8 @@
       "Tandem pairing code",
       "TLS certificates",
       "sudo password",
-      "APK signing keys"
+      "APK signing keys",
+      "PadBridge pairing keys and key IDs"
     ],
     "remote_push_rule": "Do not configure or push to the GitHub URL from git.txt until repository ownership is explicitly confirmed.",
     "external_tv_rule": "A TV browser or casting service must be paired and kept local; do not expose an unauthenticated receiver to the wider network."
@@ -331,5 +357,54 @@
       "status": "done",
       "decision": "Commit PROJECT_CONTEXT.json; ignore prompt.txt and git.txt (git.txt holds the unconfirmed remote URL)"
     }
+  ],
+  "completed_steps": [
+    {
+      "id": "G03",
+      "result": "Makefile (fmt, lint, test, smoke, doctor, android-*, check); uv-built venv from system Python 3.13 with system site-packages"
+    },
+    {
+      "id": "G04",
+      "result": "protocol/PROTOCOL.md v1, JSON Schema, valid/invalid examples"
+    },
+    {
+      "id": "P1.1",
+      "result": "padbridge host package: CLI, TOML config (loopback-only bind), structured logging with redaction"
+    },
+    {
+      "id": "P1.2",
+      "result": "Kotlin app local.padbridge.client (minSdk 31, target 35); Gradle 8.11.1 wrapper pinned by SHA-256; AGP 8.7.3"
+    },
+    {
+      "id": "P1.3",
+      "result": "Framing, messages, and HMAC handshake on host and Android, sharing protocol/test-vectors/v1"
+    },
+    {
+      "id": "P1.4",
+      "result": "adb reverse tcp:27200, asyncio server, auth throttle, session replacement, pairing over ADB, Android reconnect loop; verified on device"
+    },
+    {
+      "id": "P1.4-fix",
+      "result": "single-instance host lock, per-tablet key revocation, whole-word log redaction"
+    },
+    {
+      "id": "P1.5",
+      "result": "padbridge status and tablet status screen; protocol status messages; encoder probe"
+    }
+  ],
+  "padbridge_runtime": {
+    "state_dir": "~/.local/state/padbridge (host.lock, pairing-keys.json 0600, status.json while running)",
+    "paired": "One tablet paired; key material intentionally omitted",
+    "measured_rtt_ms_over_usb": "about 4-8",
+    "unverified": [
+      "Physical USB cable unplug/replug recovery (covered only by simulated adb tests)"
+    ]
+  },
+  "known_issues": [
+    "Tandem listens on *:5000 (all interfaces), not only loopback",
+    "Android activity recreation on rotation briefly reconnects; to fix with the display surface in P1.8",
+    "A rogue tablet app can trigger the 60 s auth lockout or hold half-open handshakes (5 s each); revisit in Phase 7",
+    "Pairing key passes through the adb shell command line once during pairing",
+    "Android pairing key is in app-private SharedPreferences, not yet Android Keystore-wrapped"
   ]
 }
