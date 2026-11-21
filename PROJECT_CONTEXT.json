@@ -1,5 +1,5 @@
 {
-  "context_version": "1.3",
+  "context_version": "1.4",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
@@ -182,7 +182,7 @@
     {
       "phase": "0",
       "name": "Requirements and baseline measurements",
-      "status": "planned",
+      "status": "not started (skipped so far); Tandem baseline still outstanding",
       "focus": "Measure current touch accuracy, latency, CPU usage, reconnect behavior, and TV connection options"
     },
     {
@@ -323,23 +323,6 @@
     "tests/README.md / docs/README.md": "Bootstrap placeholders (not yet expanded)",
     "prompt.txt / git.txt": "Original notes; local only (gitignored)"
   },
-  "commit_sequence_next": [
-    {
-      "id": "P1.6",
-      "message": "feat(display): create GNOME virtual monitor",
-      "scope": "Mutter ScreenCast/DisplayConfig lifecycle; virtual monitor appears and is removed cleanly"
-    },
-    {
-      "id": "P1.7",
-      "message": "feat(capture): stream a host test pattern",
-      "scope": "PipeWire capture with a synthetic source"
-    },
-    {
-      "id": "P1.8",
-      "message": "feat(android): decode and display H264 test stream",
-      "scope": "Android decoder and SurfaceView; also handle rotation without reconnecting"
-    }
-  ],
   "safety_and_privacy": {
     "omitted_secrets": [
       "ADB serial number",
@@ -447,5 +430,103 @@
     "android_unit": 29,
     "all_passing": true,
     "clean_clone_verified": true
+  },
+  "next_steps": {
+    "before_p1_6": [
+      {
+        "id": "N1",
+        "action": "Take the Phase 0 Tandem baseline before Tandem is stopped or replaced",
+        "detail": "Restart Tandem so it can use vah264enc, then record tap error, drag smoothness, touch latency, reconnect time, and host CPU at 1280x720 (and 1920x1080 if stable), plus logs from a normal and a failed session.",
+        "why": "Phase 3 (touch v2) needs numbers to beat; once PadBridge replaces Tandem the baseline cannot be measured.",
+        "needs_user": "Hands-on tapping/dragging on the tablet"
+      },
+      {
+        "id": "N2",
+        "action": "Decide whether Tandem may be stopped while P1.6 is tested",
+        "detail": "Both create a GNOME virtual monitor; running both makes P1.6 results ambiguous.",
+        "needs_user": "Yes/no decision (see pending_decisions)"
+      },
+      {
+        "id": "N3",
+        "action": "Physical cable unplug/replug test of the P1.4 transport",
+        "detail": "With `padbridge run` and the app open, unplug and replug the USB cable; the app should show connected again within 5 s and `padbridge status` should show a new session.",
+        "needs_user": "Physically moving the cable"
+      }
+    ],
+    "phase_1_remaining": [
+      {
+        "id": "P1.6",
+        "message": "feat(display): create GNOME virtual monitor",
+        "scope": "Mutter ScreenCast session with RecordVirtual; monitor size from config; display component reports ok/failed; monitor removed on stop, crash, and SIGTERM",
+        "verification": "Virtual monitor appears in GNOME Settings/DisplayConfig while the host runs and is removed cleanly afterwards",
+        "note": "Mutter may only keep the virtual monitor alive while its PipeWire stream is consumed, so P1.6 may need a minimal consumer (for example fakesink) ahead of P1.7"
+      },
+      {
+        "id": "P1.7",
+        "message": "feat(capture): stream a host test pattern",
+        "scope": "GStreamer pipeline from a synthetic source through the selected encoder (vah264enc) into the video channel framing (§7); capture and encoder components report state",
+        "verification": "Encoded test-pattern access units reach the host transport at the configured rate"
+      },
+      {
+        "id": "P1.8",
+        "message": "feat(android): decode and display H264 test stream",
+        "scope": "MediaCodec decoder on a SurfaceView, keyframe_request on decoder errors, and rotation handled without recreating the connection",
+        "verification": "Stable 10-minute test-pattern playback on the Pad Go"
+      },
+      {
+        "id": "P1.9",
+        "message": "feat(input): forward one calibrated tap",
+        "scope": "geometry/geometry_ack exchange, one touch DOWN/UP in normalized coordinates, Mutter RemoteDesktop touch injection, input_ack, input component reports ok",
+        "verification": "Tap coordinates on the tablet match a known target on the virtual monitor"
+      },
+      {
+        "id": "P1.10",
+        "message": "test(integration): verify walking skeleton",
+        "scope": "End-to-end script plus manual checklist",
+        "verification": "Pair, display, tap, stop, reconnect, and cable replug all pass"
+      }
+    ],
+    "then_phase_2": [
+      {
+        "id": "P2.1",
+        "message": "feat(capture): negotiate PipeWire format",
+        "goal": "No hard-coded caps; addresses Tandem's 'set output format: -22' failure"
+      },
+      {
+        "id": "P2.2",
+        "message": "feat(encode): add encoder selection",
+        "goal": "VA-API, x264, OpenH264 fallback with clear status (probe exists since P1.5)"
+      },
+      {
+        "id": "P2.3",
+        "message": "perf(video): bound video queues",
+        "goal": "Max 3 access units; drop stale non-key frames"
+      },
+      {
+        "id": "P2.4",
+        "message": "feat(video): add keyframe recovery",
+        "goal": "Client recovers without re-pairing"
+      },
+      {
+        "id": "P2.5",
+        "message": "fix(capture): supervise encoder restarts",
+        "goal": "Restart the consumer without deleting the virtual monitor"
+      },
+      {
+        "id": "P2.6",
+        "message": "fix(transport): reconnect ADB without stale state",
+        "goal": "Replug recovers within 5 s with fingers, keys, and queues cleared"
+      },
+      {
+        "id": "P2.7",
+        "message": "test(recovery): cover capture and transport failures",
+        "goal": "Encoder failure is never reported as tablet disconnect"
+      }
+    ],
+    "deferred_to_later_phases": [
+      "Limit half-open handshakes and reconsider auth lockout DoS (Phase 7)",
+      "Android Keystore wrapping of the pairing key (Phase 7)",
+      "Expand tests/README.md and docs/README.md placeholders"
+    ]
   }
 }
