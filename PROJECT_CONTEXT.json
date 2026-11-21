@@ -1,5 +1,5 @@
 {
-  "context_version": "1.9",
+  "context_version": "1.10",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
@@ -318,6 +318,18 @@
       {
         "hash": "a76acf5",
         "message": "feat(input): forward one calibrated tap"
+      },
+      {
+        "hash": "60bddd5",
+        "message": "docs(context): record R1 and P1.9, point next steps at P1.10"
+      },
+      {
+        "hash": "3bdf808",
+        "message": "fix(display): detect and recover when GNOME removes the virtual monitor"
+      },
+      {
+        "hash": "338f74d",
+        "message": "feat(host): start with the session and connect the tablet automatically"
       }
     ],
     "remote": "Not configured",
@@ -462,6 +474,14 @@
     {
       "id": "P1.9",
       "result": "Linked Mutter RemoteDesktop session; TouchInjector; input_ack; Android TouchMapper and immediate input writer thread. adb taps at centre/corners/quarter mapped to (640,360), (6.4,6.4), (1273.6,713.6), (320,179.7) within 0.05 px; letterbox tap ignored (a76acf5)"
+    },
+    {
+      "id": "R2-monitor-loss",
+      "result": "3bdf808: GNOME removed Meta-0 on its own (journal 23:50:31, 2026-11-21) and the host kept reporting ok; the host now checks DisplayConfig every 2 s, reports the loss, and recreates the monitor with 2/5/10 s backoff and a new stream epoch. Verified by stopping the RemoteDesktop session in-process: recreated in 2 s, tablet decoder restarted on epoch 2."
+    },
+    {
+      "id": "App-step-2",
+      "result": "338f74d: systemd user service (padbridge service install|uninstall|status); virtual monitor only while the tablet is plugged in (10 s unplug grace); host opens the tablet app automatically. Verified hands-off start with the app closed."
     }
   ],
   "padbridge_runtime": {
@@ -479,7 +499,7 @@
     "Pairing key passes through the adb shell command line once during pairing",
     "Android pairing key is in app-private SharedPreferences, not yet Android Keystore-wrapped"
   ],
-  "updated_date": "2026-11-21",
+  "updated_date": "2026-11-22",
   "pending_decisions": [
     {
       "topic": "Stop Tandem during P1.6 testing",
@@ -487,12 +507,12 @@
     }
   ],
   "test_status": {
-    "host_unit": 229,
+    "host_unit": 237,
     "smoke": 11,
     "android_unit": 44,
     "all_passing": true,
     "clean_clone_verified": true,
-    "as_of_commit": "a76acf5"
+    "as_of_commit": "338f74d"
   },
   "next_steps": {
     "before_p1_6": [
@@ -573,14 +593,19 @@
     ],
     "immediately_next": [
       {
+        "id": "App-step-3",
+        "action": "GTK4/libadwaita 'PadBridge' control window + .desktop launcher installed by `make install`",
+        "how": "Read status.json for live status; buttons: Pair tablet, Install/update tablet app (make android-install equivalent via adb), Start/Stop service, resolution/encoder settings (config.toml), Start at login (service install/uninstall), Open logs. Optional tray icon later as a separate GTK3 Ayatana process."
+      },
+      {
         "id": "P1.10",
         "action": "test(integration): verify walking skeleton",
-        "how": "Add a scripted end-to-end check (start host, launch app via adb, assert status display/encoder/input ok, adb input taps mapped correctly, stop/restart host, background/foreground app, reconnect) plus a manual checklist including the physical USB cable unplug/replug and a real tap on a window moved onto Meta-0."
+        "how": "Scripted pair/display/tap/stop/reconnect plus the manual checklist."
       },
       {
         "id": "U1",
-        "action": "Hands-on checks that need the user",
-        "how": "Move a window onto Meta-0 and confirm ~30 fps on the tablet while it moves and that tapping its buttons on the tablet works; unplug/replug the USB cable with the app open."
+        "action": "User checks",
+        "how": "Physical unplug: monitor should disappear 10 s after unplugging and come back on replug; tap a real window's button on the tablet."
       }
     ]
   },
@@ -636,9 +661,25 @@
     {
       "topic": "Mutter RemoteDesktop",
       "finding": "GNOME 49 exposes NotifyTouchDown/Motion(stream path as string, slot, x, y) and NotifyTouchUp(slot); SupportedDeviceTypes=7 (keyboard, pointer, touch). A ScreenCast session is linked by passing the RemoteDesktop SessionId as 'remote-desktop-session-id' and is started/stopped through the RemoteDesktop session."
+    },
+    {
+      "topic": "GNOME removes the virtual monitor",
+      "finding": "Seen once, 4 s after Chrome launched while the user moved a window onto Meta-0; root cause unknown. Suspect (unproven): the bridged pipeline holds one PipeWire buffer reference. Recovery makes it non-fatal; watch the journal for repeated 'Removed virtual monitor' under motion."
+    },
+    {
+      "topic": "Display Settings",
+      "finding": "The virtual monitor appears in GNOME's DisplayConfig as 'MetaVendor' (Meta-0) to the right of HDMI-1; it is absent whenever the tablet is unplugged (by design since 338f74d) or GNOME removed it."
+    },
+    {
+      "topic": "Cable replug",
+      "finding": "User test 2026-11-21: the tablet reconnected ~6 s after each unplug was detected (target 5 s)."
+    },
+    {
+      "topic": "Packaging choice",
+      "finding": "Python + GTK4/libadwaita control window plus a systemd user service; Flatpak/Snap rejected because their sandboxes block raw USB for adb and the private Mutter ScreenCast/RemoteDesktop D-Bus APIs. GTK4, libadwaita, and AyatanaAppIndicator3 (GTK3, separate process) are installed."
     }
   ],
-  "runtime_now": "Host running detached with display, encoder, and input ok; tablet app connected",
+  "runtime_now": "padbridge.service active; tablet app opened automatically; display, encoder, input ok",
   "handoff": {
     "date": "2026-11-21",
     "reason": "User is continuing in a different Claude account; this section is the resume point.",
@@ -655,7 +696,7 @@
       "tablet": "Paired (key in ~/.local/state/padbridge/pairing-keys.json, never commit); debug app local.padbridge.client.debug installed",
       "tandem": "Stopped; its stale adb reverse tcp:5000 rule remains and is left alone"
     },
-    "runtime_at_handoff": "Host running detached (virtual source, touch enabled); stop with `kill $(cat ~/.local/state/padbridge/host.lock)`; logs in ~/.local/state/padbridge/host.log. `--log-level debug` logs injected touch points.",
+    "runtime_at_handoff": "Host runs as the systemd user service padbridge.service (enabled, starts with the GNOME session). Manage with `.venv/bin/padbridge service status|uninstall`; logs `journalctl --user -u padbridge -f`. Do not start a second host by hand while the service is active.",
     "verify_commands": [
       "make check",
       "make doctor",
