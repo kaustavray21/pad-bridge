@@ -1,11 +1,11 @@
 {
-  "context_version": "1.4",
+  "context_version": "1.6",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
     "workspace": "/home/ricky/VScode/projects/something-for-me",
     "stage": "phase_1_walking_skeleton",
-    "implementation_status": "Host package, protocol v1 framing/handshake, ADB reverse transport, pairing, and host/tablet status are implemented and verified on the Pad Go. Virtual monitor, capture, video, and input are not implemented yet.",
+    "implementation_status": "Host package, protocol v1, ADB reverse transport, pairing, host/tablet status, and the GNOME virtual monitor (P1.6) are implemented and verified on the Pad Go and GNOME 49. Capture/encoding, tablet video, and input are not implemented yet.",
     "working_branch": "feature/padbridge-mvp",
     "remote_configured": false,
     "remote_push_performed": false
@@ -91,7 +91,7 @@
       "keyboard input",
       "pointer input"
     ],
-    "runtime_status_at_context_capture": "Running as of 2026-11-21 (tui.py and tandemd.py, --backend gnome --output EXT-1 1280x720@30, --encoder auto). It was started before the Intel VA-API driver was installed and has not been restarted, so it is most likely still using a software H.264 encoder. Its adb reverse rule tcp:5000 is left untouched by PadBridge.",
+    "runtime_status_at_context_capture": "Stopped on 2026-11-21 with SIGTERM to free GNOME for PadBridge's virtual monitor. Its virtual monitor Meta-0 was removed; its stale adb reverse rule tcp:5000 remains and is left untouched. Restart it with ~/.local/bin/tandem (interactive TUI).",
     "pairing_secrets": "Intentionally omitted"
   },
   "observed_tandem_failures": [
@@ -188,7 +188,7 @@
     {
       "phase": "1",
       "name": "Walking skeleton",
-      "status": "in_progress (P1.1-P1.5 done)",
+      "status": "in_progress (P1.1-P1.6 done)",
       "focus": "ADB reverse, protocol handshake, GNOME virtual monitor, test stream, Android decoder, and one tap"
     },
     {
@@ -278,6 +278,18 @@
       {
         "hash": "39bb7a9",
         "message": "docs(context): record Phase 1 progress through P1.5"
+      },
+      {
+        "hash": "59ad143",
+        "message": "docs(context): refresh file inventory, Tandem state, and open decisions"
+      },
+      {
+        "hash": "f9d7b84",
+        "message": "docs(context): expand next steps"
+      },
+      {
+        "hash": "5b96308",
+        "message": "feat(display): create GNOME virtual monitor"
       }
     ],
     "remote": "Not configured",
@@ -285,7 +297,8 @@
     "untracked_files_at_capture": [],
     "commit_policy": "One coherent purpose per commit; use Conventional Commit-style messages; run git diff --check and relevant tests before each commit; keep host, Android, protocol, input, TV, and packaging changes separately identifiable.",
     "untracked_file_policy": "PROJECT_CONTEXT.json tracked; prompt.txt and git.txt listed in .gitignore",
-    "commits_note": "Lists commits up to the one before the commit that last updated this file (a commit cannot contain its own hash)."
+    "commits_note": "Lists commits up to the one before the commit that last updated this file (a commit cannot contain its own hash).",
+    "concurrent_editing_note": "On 2026-11-21 another agent (sandboxed, without socket, D-Bus, or Gradle access) started P1.6 in this working tree without committing. The work was reviewed, fixed, verified live, and committed in 5b96308. Avoid running two agents on this folder at once."
   },
   "repository_files": {
     "CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md": "Main architecture, phased plan, commit sequence, and verification criteria",
@@ -313,10 +326,11 @@
     "host/src/padbridge/app.py": "Host runtime: single-instance lock, adb reverse supervisor, status snapshot",
     "host/src/padbridge/pairing.py": "0600 pairing key store with per-tablet revocation",
     "host/src/padbridge/diagnostics/": "Component status model and padbridge status report",
+    "host/src/padbridge/display/": "Mutter ScreenCast virtual-monitor lifecycle controller",
     "host/src/padbridge/encode/probe.py": "GStreamer H.264 encoder availability and auto choice",
     "android/": "Gradle project (wrapper 8.11.1, AGP 8.7.3, Kotlin 2.1.0) with app module local.padbridge.client",
     "android/app/src/main/kotlin/local/padbridge/client/": "MainActivity status screen, PairingReceiver, PairingStore, protocol/ (framing, messages, handshake, HostConnection, HostStatus)",
-    "tests/host/": "Host unit tests: config, logging, CLI, framing, messages, handshake, transport, adb/pairing, status",
+    "tests/host/": "Host unit tests: config, logging, CLI, framing, messages, handshake, transport, adb/pairing, status, Mutter display lifecycle",
     "tests/protocol/": "Schema and example validation",
     "tests/smoke/": "Repository layout, Python runtime, GStreamer, host import",
     "host/README.md / android/README.md": "Component usage, pairing, running, and status documentation",
@@ -399,6 +413,10 @@
     {
       "id": "P1.5",
       "result": "padbridge status and tablet status screen; protocol status messages; encoder probe"
+    },
+    {
+      "id": "P1.6",
+      "result": "Mutter RecordVirtual + PipeWireStreamAdded node id + minimal PipeWire consumer; Meta-0 appears at 1280x720@30 and is removed on SIGTERM and SIGKILL; display component verified ok on host and tablet"
     }
   ],
   "padbridge_runtime": {
@@ -420,12 +438,11 @@
   "pending_decisions": [
     {
       "topic": "Stop Tandem during P1.6 testing",
-      "reason": "Tandem already creates a GNOME virtual monitor (EXT-1); P1.6 adds PadBridge's own, and running both would give two virtual monitors and make results ambiguous.",
-      "status": "awaiting user confirmation"
+      "status": "resolved: user chose to stop Tandem (2026-11-21)"
     }
   ],
   "test_status": {
-    "host_unit": 172,
+    "host_unit": 184,
     "smoke": 11,
     "android_unit": 29,
     "all_passing": true,
@@ -438,34 +455,30 @@
         "action": "Take the Phase 0 Tandem baseline before Tandem is stopped or replaced",
         "detail": "Restart Tandem so it can use vah264enc, then record tap error, drag smoothness, touch latency, reconnect time, and host CPU at 1280x720 (and 1920x1080 if stable), plus logs from a normal and a failed session.",
         "why": "Phase 3 (touch v2) needs numbers to beat; once PadBridge replaces Tandem the baseline cannot be measured.",
-        "needs_user": "Hands-on tapping/dragging on the tablet"
+        "needs_user": "Hands-on tapping/dragging on the tablet",
+        "status": "still outstanding; Tandem must be restarted to measure it"
       },
       {
         "id": "N2",
         "action": "Decide whether Tandem may be stopped while P1.6 is tested",
         "detail": "Both create a GNOME virtual monitor; running both makes P1.6 results ambiguous.",
-        "needs_user": "Yes/no decision (see pending_decisions)"
+        "needs_user": "Yes/no decision (see pending_decisions)",
+        "status": "done: Tandem stopped"
       },
       {
         "id": "N3",
         "action": "Physical cable unplug/replug test of the P1.4 transport",
         "detail": "With `padbridge run` and the app open, unplug and replug the USB cable; the app should show connected again within 5 s and `padbridge status` should show a new session.",
-        "needs_user": "Physically moving the cable"
+        "needs_user": "Physically moving the cable",
+        "status": "still outstanding"
       }
     ],
     "phase_1_remaining": [
       {
-        "id": "P1.6",
-        "message": "feat(display): create GNOME virtual monitor",
-        "scope": "Mutter ScreenCast session with RecordVirtual; monitor size from config; display component reports ok/failed; monitor removed on stop, crash, and SIGTERM",
-        "verification": "Virtual monitor appears in GNOME Settings/DisplayConfig while the host runs and is removed cleanly afterwards",
-        "note": "Mutter may only keep the virtual monitor alive while its PipeWire stream is consumed, so P1.6 may need a minimal consumer (for example fakesink) ahead of P1.7"
-      },
-      {
         "id": "P1.7",
         "message": "feat(capture): stream a host test pattern",
-        "scope": "GStreamer pipeline from a synthetic source through the selected encoder (vah264enc) into the video channel framing (§7); capture and encoder components report state",
-        "verification": "Encoded test-pattern access units reach the host transport at the configured rate"
+        "scope": "Replace the P1.6 fakesink consumer with pipewiresrc (max-framerate caps) -> encoder (vah264enc) -> h264parse -> video channel framing (PROTOCOL.md §7); capture and encoder components report state; tolerate idle periods with no frames",
+        "verification": "Encoded access units from the virtual monitor (and a test pattern) reach the host transport at the configured rate"
       },
       {
         "id": "P1.8",
@@ -528,5 +541,31 @@
       "Android Keystore wrapping of the pairing key (Phase 7)",
       "Expand tests/README.md and docs/README.md placeholders"
     ]
-  }
+  },
+  "findings": [
+    {
+      "topic": "Mutter virtual monitor creation",
+      "finding": "The monitor appears only after a PipeWire consumer negotiates caps; the consumer's width/height set its size."
+    },
+    {
+      "topic": "PipeWire caps",
+      "finding": "A fixed framerate (framerate=30/1) fails on GNOME 49 with 'no more input formats' and the pipeline never prerolls; max-framerate=30/1 works and yields a 30 Hz monitor."
+    },
+    {
+      "topic": "Frame delivery",
+      "finding": "On an idle desktop the virtual stream delivered no frames within 15 s; frames appear to follow screen damage, so P1.7 must tolerate long gaps (e.g. pipewiresrc keepalive-time or resending the last frame)."
+    },
+    {
+      "topic": "Tandem's -22 capture error",
+      "finding": "Not explained by the framerate pitfall: Tandem's GNOME caps set only width/height. Root cause still unknown; investigate in P2.1."
+    },
+    {
+      "topic": "Crash cleanup",
+      "finding": "After SIGKILL GNOME removes the virtual monitor itself (D-Bus connection closes); only the adb reverse tcp:27200 rule remains and is reused by the next run."
+    },
+    {
+      "topic": "Connected displays",
+      "finding": "An HDMI display (HDMI-1, TCL) is attached to the host; relevant to the Phase 5 TV relay."
+    }
+  ]
 }
