@@ -1,5 +1,5 @@
 {
-  "context_version": "1.12",
+  "context_version": "1.13",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
@@ -346,6 +346,14 @@
       {
         "hash": "3e1e607",
         "message": "docs(context): record flicker fix, 1792x1280 default, and next steps"
+      },
+      {
+        "hash": "07be043",
+        "message": "docs(context): record the unresolved drag-stutter investigation"
+      },
+      {
+        "hash": "b0afe77",
+        "message": "fix(video): never replay already-shown frames to the tablet"
       }
     ],
     "remote": "Not configured",
@@ -621,8 +629,8 @@
     "immediately_next": [
       {
         "id": "BUG-drag-stutter",
-        "action": "Fix the drag stutter (see open_bug)",
-        "how": "Follow open_bug.next_steps"
+        "action": "Confirm with the user that dragging is smooth after the replay fix",
+        "how": "If any stutter remains, record tablet frames during a drag and check for A-B-A flips; host feed stats (overflows) are in VideoFeed.stats."
       },
       {
         "id": "App-step-3",
@@ -719,7 +727,7 @@
       "finding": "Plausibly the same shared-PipeWire-buffer bug fixed in 876ba97; unconfirmed. Watch the journal for 'Removed virtual monitor' while windows move."
     }
   ],
-  "runtime_now": "padbridge.service active (1792x1280); tablet connected; drag stutter unresolved",
+  "runtime_now": "padbridge.service active (1792x1280) with the replay fix",
   "handoff": {
     "date": "2026-11-21",
     "reason": "User is continuing in a different Claude account; this section is the resume point.",
@@ -770,13 +778,15 @@
       "Stale PipeWire memory from shallow copies: fixed in 876ba97 (deep copy), symptom remains",
       "GNOME raw frames with a STATIC window: 481 frames all consistent"
     ],
-    "leading_hypothesis": "Mutter sends damage-only updates during motion: each PipeWire buffer contains only the damaged rectangles redrawn on top of whatever that pool buffer held before, so a consumer that treats each buffer as a full frame shows stale regions (fragments where the window was). A correct consumer must read the per-buffer damage metadata (SPA_META_VideoDamage, possibly exposed by pipewiresrc as GstVideoRegionOfInterestMeta) and composite damaged rects onto its own last full frame. Unverified.",
+    "leading_hypothesis": "Disproved (damage-only buffers): no metadata, raw frames clean.",
     "alternative_hypothesis": "Host feed overflow or keyframe_request replays the cached GOP, making the tablet decode older frames again (time travel). Less likely: overlay showed 0 dropped and no keyframe-request triggers were evident.",
     "how_to_reproduce": "Service running; drag Chrome on the virtual monitor by touch on the tablet. Note: Mutter only emits frames on change, so a second consumer (`gst-launch-1.0 pipewiresrc path=<meta-screen-cast-src node> ! video/x-raw,max-framerate=30/1 ! ...`) gets 0 frames while the screen is static; it must run DURING the drag. `adb shell input swipe` on Chrome's tab strip did NOT move the window, so automated drags need another method (e.g. Mutter RemoteDesktop pointer drag on the stream, or a test window that animates).",
     "next_steps": [
       "Record GNOME raw frames (second pipewiresrc consumer) during a real drag and check for A-B-A flips; if present, the bug is Mutter damage handling -> implement damage-aware compositing in BridgedCapturePipeline (inspect buffer metas first: print GstBuffer meta API names during motion)",
       "If raw frames are smooth, compare host encoded stream (decode the feed on the host) vs tablet to localize encoder vs decoder",
       "Quick experiment: a single-pipeline consumer (pipewiresrc ! queue ! encoder, as in P1.7) during a drag, to see whether the bridged appsink path changes buffer-pool behaviour"
-    ]
+    ],
+    "status": "fix deployed, awaiting user confirmation",
+    "root_cause": "Confirmed not GNOME: 2240 raw frames recorded during a real drag had 0 window-missing flips and no damage metadata. PadBridge's VideoFeed re-sent the cached GOP (from a possibly old keyframe) on overflow and keyframe_request, so the tablet replayed old frames. Fixed: drop backlog + force a fresh encoder keyframe + skip until it arrives; GOP replay only for new subscribers."
   }
 }
