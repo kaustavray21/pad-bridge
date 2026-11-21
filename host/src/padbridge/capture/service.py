@@ -10,7 +10,12 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from padbridge.capture.pipeline import CapturePipeline, EncodedUnit, pipeline_description
+from padbridge.capture.pipeline import (
+    EncodedUnit,
+    make_pipeline,
+    pipeline_description,
+    virtual_descriptions,
+)
 from padbridge.diagnostics.status import Component
 from padbridge.display.consumer import ConsumerError
 from padbridge.display.manager import VirtualDisplay
@@ -33,7 +38,7 @@ class VideoService:
         *,
         on_unit: Callable[[EncodedUnit], None] = lambda unit: None,
         display_factory: Callable[..., Any] = VirtualDisplay,
-        pipeline_factory: Callable[..., Any] = CapturePipeline,
+        pipeline_factory: Callable[..., Any] = make_pipeline,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if source not in SOURCES:
@@ -55,10 +60,12 @@ class VideoService:
 
     def _make_pipeline(self, node_id: int | None) -> Any:
         assert self.encoder is not None
-        description = pipeline_description(
-            self.source, self.encoder, self.width, self.height, self.fps, self.bitrate_kbps,
-            node_id,
-        )  # fmt: skip
+        args = (self.encoder, self.width, self.height, self.fps, self.bitrate_kbps)
+        if self.source == "virtual":
+            assert node_id is not None
+            description: Any = virtual_descriptions(node_id, *args)
+        else:
+            description = pipeline_description(self.source, *args, node_id)
         self.pipeline = self._pipeline_factory(description, self._on_unit)
         return self.pipeline
 

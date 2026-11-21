@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
@@ -33,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var surfaceView: SurfaceView
     private lateinit var overlay: TextView
+    private lateinit var cover: View
     private lateinit var connection: HostConnection
     private lateinit var decoder: VideoDecoder
     private val geometryMessage = AtomicReference<JSONObject?>(null)
@@ -40,6 +42,7 @@ class MainActivity : Activity() {
     private var geometryEpoch = 0L
     private var state: ConnectionState = ConnectionState.Connecting
     private var stats: DecoderStats? = null
+    private var shownStream: local.padbridge.client.protocol.StreamConfig? = null
     private var videoW = DEFAULT_W
     private var videoH = DEFAULT_H
 
@@ -55,7 +58,11 @@ class MainActivity : Activity() {
             val pad = (16 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad, pad, pad)
         }
+        // Covers the video whenever the picture may be stale (disconnected, or a new stream
+        // that has not decoded its first frame yet); a SurfaceView keeps its last image.
+        cover = View(this).apply { setBackgroundColor(Color.BLACK) }
         root.addView(surfaceView, FrameLayout.LayoutParams(1, 1))
+        root.addView(cover, FrameLayout.LayoutParams(-1, -1))
         root.addView(overlay, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
         setContentView(root)
         hideSystemBars()
@@ -113,7 +120,10 @@ class MainActivity : Activity() {
             videoH = stream.height
             relayout()
         }
-        if (newState !is ConnectionState.Connected) stats = null
+        if (newState !is ConnectionState.Connected || stream != shownStream) {
+            stats = stats?.copy(streamDecoded = 0)
+            shownStream = stream
+        }
         render()
     }
 
@@ -139,7 +149,8 @@ class MainActivity : Activity() {
 
     private fun render() {
         val s = stats
-        val playing = state is ConnectionState.Connected && s != null && s.decoded > 0
+        val playing = state is ConnectionState.Connected && s != null && s.streamDecoded > 0
+        cover.visibility = if (playing) View.GONE else View.VISIBLE
         overlay.textSize = if (playing) 12f else 18f
         overlay.setBackgroundColor(if (playing) 0x66000000 else Color.TRANSPARENT)
         overlay.text = if (playing) overlayText(state as ConnectionState.Connected, s!!) else statusText(BuildConfig.VERSION_NAME, state)

@@ -12,7 +12,15 @@ import local.padbridge.client.protocol.StreamConfig
 import local.padbridge.client.protocol.VideoSink
 
 /** Decoder statistics for the status overlay. */
-data class DecoderStats(val decoded: Long, val fps: Double, val dropped: Long, val resets: Long, val running: Boolean)
+data class DecoderStats(
+    val decoded: Long,
+    val fps: Double,
+    val dropped: Long,
+    val resets: Long,
+    val running: Boolean,
+    /** Frames rendered since the current stream/codec started; 0 means the surface may be stale. */
+    val streamDecoded: Long = 0,
+)
 
 /**
  * Low-latency H.264 decoding onto a Surface with MediaCodec in synchronous mode on its own
@@ -33,6 +41,7 @@ class VideoDecoder(
     private var codec: MediaCodec? = null
     private var waitingForKey = true
     private var decoded = 0L
+    private var streamDecoded = 0L
     private var dropped = 0L
     private var resets = 0L
     private val window = ArrayDeque<Long>()
@@ -119,6 +128,7 @@ class VideoDecoder(
             start()
         }
         waitingForKey = true
+        streamDecoded = 0
         requestKeyframe()
         Log.i(TAG, "decoder started ${cfg.width}x${cfg.height} epoch ${cfg.streamEpoch}")
     }
@@ -152,13 +162,14 @@ class VideoDecoder(
             if (index < 0) break
             c.releaseOutputBuffer(index, true)
             decoded++
+            streamDecoded++
             window.addLast(System.nanoTime())
         }
         val now = System.nanoTime()
         while (window.isNotEmpty() && now - window.first() > 2_000_000_000L) window.removeFirst()
         if (now - lastStats > 500_000_000L) {
             lastStats = now
-            onStats(DecoderStats(decoded, window.size / 2.0, dropped, resets, codec != null))
+            onStats(DecoderStats(decoded, window.size / 2.0, dropped, resets, codec != null, streamDecoded))
         }
     }
 

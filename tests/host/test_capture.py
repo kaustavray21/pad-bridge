@@ -111,7 +111,8 @@ def test_virtual_source_reports_all_three_components():
     comps = svc.start()
     assert comps["display"].state == "ok" and comps["capture"].state == "ok"
     assert (comps["encoder"].state, comps["encoder"].name) == ("starting", "vah264enc")
-    assert "pipewiresrc path=93" in pipes[0].description
+    raw, encode = pipes[0].description
+    assert raw.startswith("pipewiresrc path=93") and encode.startswith("appsrc name=src")
 
 
 def test_encoder_goes_ok_then_degraded_when_frames_stop():
