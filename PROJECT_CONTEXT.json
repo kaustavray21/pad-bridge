@@ -745,7 +745,7 @@
       "finding": "Plausibly the same shared-PipeWire-buffer bug fixed in 876ba97; unconfirmed. Watch the journal for 'Removed virtual monitor' while windows move."
     }
   ],
-  "runtime_now": "padbridge.service active, 1792x1280, cursor hidden (test config); control window installed",
+  "runtime_now": "padbridge.service active, 1792x1280, cursor embedded (default)",
   "handoff": {
     "date": "2026-11-21",
     "reason": "User is continuing in a different Claude account; this section is the resume point.",
@@ -809,6 +809,6 @@
     "note_205ba9d": "With a 3-unit backlog limit every large 1792x1280 keyframe looked like an overflow, causing a keyframe storm that made a dragged window nearly invisible.",
     "current_evidence": "After 205ba9d: during a drag, tablet frames alternate window/no-window; in window-less frames the mouse pointer is drawn where the window's title bar should be. Not drops or replays (decoded count rises, drops constant, 0 catch-ups). A separate pipewiresrc consumer recorded 2240 clean raw frames during a drag (own buffer pool).",
     "hypothesis_now": "Mutter embedded-cursor (cursor-mode=1) pointer-only redraws land on stale pool buffers of PadBridge's consumer.",
-    "test_in_progress": "~/.config/padbridge/config.toml sets [video] cursor = \"hidden\" (only key in the file). Record tablet frames during a real drag: if window-less frames disappear, keep hidden/metadata (and draw the pointer client-side later); if not, revert the config and compare raw frames from the service's own appsink (log per-buffer pts/size) vs a second consumer."
+    "test_in_progress": "Cursor-hidden test reverted at the user's request (pointer must stay visible); config file removed, cursor back to embedded. Undecided whether hidden removed the window-less frames. Next: ask the user whether dragging looked smooth while the pointer was hidden; if yes, use cursor-mode=metadata and draw the pointer on the tablet from the cursor metadata."
   }
 }
