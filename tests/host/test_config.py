@@ -75,3 +75,10 @@ def test_overrides_apply_and_none_is_ignored():
 def test_overrides_are_validated():
     with pytest.raises(ConfigError):
         with_overrides(Config(), video_fps=0)
+
+
+def test_default_port_matches_protocol_spec():
+    import re
+
+    spec = (Path(__file__).resolve().parents[2] / "protocol/PROTOCOL.md").read_text()
+    assert re.search(r"default port is \*\*(\d+)\*\*", spec).group(1) == str(DEFAULT_PORT)

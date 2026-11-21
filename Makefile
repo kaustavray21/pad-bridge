@@ -8,9 +8,13 @@ VENV          ?= .venv
 PY            := $(VENV)/bin/python
 PYTHON_PATHS  := host tests tools
 ANDROID_DIR   := android
+ANDROID_HOME  ?= $(HOME)/Android/Sdk
+export ANDROID_HOME
+ANDROID_JDK    = $(shell tools/find-jdk.sh)
+GRADLE         = cd $(ANDROID_DIR) && JAVA_HOME="$(ANDROID_JDK)" ./gradlew --quiet
 
 .DEFAULT_GOAL := help
-.PHONY: help venv fmt fmt-check lint test smoke doctor android-test check clean
+.PHONY: help venv fmt fmt-check lint test smoke doctor android-test android-build android-install check clean
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -49,12 +53,19 @@ smoke: venv ## Run smoke tests (repo layout, Python runtime, GStreamer)
 doctor: venv ## Report host prerequisites (ADB, GStreamer elements, VA-API)
 	$(PY) tools/doctor.py
 
-android-test: ## Run Android unit tests, or skip if the client is not scaffolded
+android-test: ## Run Android JVM unit tests, or skip if the client is not scaffolded
 	@if [ -x $(ANDROID_DIR)/gradlew ]; then \
-		cd $(ANDROID_DIR) && ./gradlew --no-daemon test; \
+		$(GRADLE) testDebugUnitTest; \
 	else \
-		echo "android-test: skipped ($(ANDROID_DIR)/gradlew not present yet)"; \
+		echo "android-test: skipped ($(ANDROID_DIR)/gradlew not present)"; \
 	fi
+
+android-build: ## Build the debug APK
+	$(GRADLE) assembleDebug
+	@ls $(ANDROID_DIR)/app/build/outputs/apk/debug/*.apk
+
+android-install: android-build ## Install the debug APK on the connected tablet
+	adb install -r $(ANDROID_DIR)/app/build/outputs/apk/debug/app-debug.apk
 
 check: fmt-check lint test smoke android-test ## Run everything required before a commit
 	git diff --check

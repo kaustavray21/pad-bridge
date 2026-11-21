@@ -1,0 +1,6 @@
+# Normalise line endings in the repository; Windows scripts keep CRLF on checkout.
+* text=auto
+*.bat text eol=crlf
+gradlew text eol=lf
+*.sh text eol=lf
+*.jar binary
