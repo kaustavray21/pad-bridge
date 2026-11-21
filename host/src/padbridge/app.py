@@ -185,6 +185,7 @@ async def run_host(
         v.source, choose_encoder(v.encoder, probed), v.width, v.height, v.fps, v.bitrate_kbps,
         on_unit=feed.submit,
     )  # fmt: skip
+    video.feed_overflows = lambda: feed.stats.overflows  # catch-ups in the status
     supervisor = (
         ReverseSupervisor(Adb(serial=config.adb_serial), config.port, server.port)
         if use_adb

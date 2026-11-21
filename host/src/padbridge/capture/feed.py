@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -18,7 +19,11 @@ from dataclasses import dataclass
 from padbridge.capture.pipeline import EncodedUnit
 from padbridge.protocol.video import AccessUnit
 
-MAX_LIVE_BACKLOG = 3
+# ~0.5 s at 30 fps. A 1792x1280 keyframe takes a moment over USB; a 3-unit limit made
+# every keyframe look like an overflow, so the feed kept dropping and forcing keyframes
+# and the moving window barely reached the tablet (2026-11-22).
+MAX_LIVE_BACKLOG = 15
+FORCE_KEYFRAME_MIN_INTERVAL = 1.0
 MAX_GOP_UNITS = 300
 MAX_GOP_BYTES = 16 * 1024 * 1024
 
@@ -43,6 +48,7 @@ class VideoFeed:
         self.force_keyframe = force_keyframe
         # True after an overflow or keyframe_request: send nothing until a fresh keyframe.
         self.skip_until_key = False
+        self._last_forced = -FORCE_KEYFRAME_MIN_INTERVAL
         self.epoch = 1
         self.gop: list[AccessUnit] = []
         self._gop_bytes = 0
@@ -90,6 +96,10 @@ class VideoFeed:
         """Drop the backlog and resume at the encoder's next (forced) keyframe."""
         self._queue.clear()
         self.skip_until_key = True
+        now = time.monotonic()
+        if now - self._last_forced < FORCE_KEYFRAME_MIN_INTERVAL:
+            return  # a forced keyframe is already on its way
+        self._last_forced = now
         # Best effort: if forcing fails, the encoder's periodic keyframe still arrives.
         with contextlib.suppress(Exception):
             self.force_keyframe()

@@ -142,6 +142,9 @@ class VideoService:
             idle = f"idle (screen unchanged for {age:.0f} s), {stats.frames} frames"
             return Component("ok", f"{idle}; {settings}", name=self.encoder)
         rate = f"{stats.fps:.1f} fps, {stats.kbps / 1000:.1f} Mbit/s, {stats.frames} frames"
+        catchups = getattr(self, "feed_overflows", lambda: 0)()
+        if catchups:
+            rate += f", {catchups} tablet catch-ups"
         skipped = getattr(self.pipeline, "skipped", 0)
         if skipped:
             rate += f", {skipped} empty/corrupt source frames skipped"
