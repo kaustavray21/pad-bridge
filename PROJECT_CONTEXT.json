@@ -1,11 +1,11 @@
 {
-  "context_version": "1.8",
+  "context_version": "1.9",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
     "workspace": "/home/ricky/VScode/projects/something-for-me",
     "stage": "phase_1_walking_skeleton",
-    "implementation_status": "Implemented and verified on the Pad Go / GNOME 49: protocol v1, ADB reverse transport, pairing, host/tablet status, GNOME virtual monitor (P1.6), H.264 capture/encoding (P1.7), tablet decoding and display (P1.8; 10 min 40 s test pattern at 30 fps, 25 drops all at start-up). Follow-up fix 7e7b564 (idle frame repeat + stale-picture cover) passes tests but is not yet checked end to end on the tablet. Touch input (P1.9) is not implemented yet.",
+    "implementation_status": "Implemented and verified on the Pad Go / GNOME 49: protocol v1, ADB reverse transport, pairing, host/tablet status, GNOME virtual monitor, H.264 capture/encoding, tablet decoding/display, and direct touch (P1.9: taps map to the virtual monitor within 0.05 px). Remaining in Phase 1: P1.10 end-to-end verification.",
     "working_branch": "feature/padbridge-mvp",
     "remote_configured": false,
     "remote_push_performed": false
@@ -188,7 +188,7 @@
     {
       "phase": "1",
       "name": "Walking skeleton",
-      "status": "in_progress (P1.1-P1.8 done; P1.9-P1.10 remaining)",
+      "status": "in_progress (P1.1-P1.9 done; P1.10 remaining)",
       "focus": "ADB reverse, protocol handshake, GNOME virtual monitor, test stream, Android decoder, and one tap"
     },
     {
@@ -310,6 +310,14 @@
       {
         "hash": "7e7b564",
         "message": "fix(capture): guarantee virtual-monitor frames and hide stale video"
+      },
+      {
+        "hash": "75b1e04",
+        "message": "docs(context): add handoff for continuing in another session"
+      },
+      {
+        "hash": "a76acf5",
+        "message": "feat(input): forward one calibrated tap"
       }
     ],
     "remote": "Not configured",
@@ -449,7 +457,11 @@
     },
     {
       "id": "P1.8-fix",
-      "result": "Virtual source bridged through Python with 0.5 s idle frame repeat (5/5 fresh monitors produced a keyframe and 7-9 frames in 3 s); Android black cover hides stale pictures (7e7b564). Tablet end-to-end check of this fix pending."
+      "result": "Virtual source bridged through Python with 0.5 s idle frame repeat (5/5 fresh monitors produced a keyframe and 7-9 frames in 3 s); Android black cover hides stale pictures (7e7b564). Checked on the tablet (R1): idle desktop shown within 2 s at 2 fps; stale picture hidden while the host restarts."
+    },
+    {
+      "id": "P1.9",
+      "result": "Linked Mutter RemoteDesktop session; TouchInjector; input_ack; Android TouchMapper and immediate input writer thread. adb taps at centre/corners/quarter mapped to (640,360), (6.4,6.4), (1273.6,713.6), (320,179.7) within 0.05 px; letterbox tap ignored (a76acf5)"
     }
   ],
   "padbridge_runtime": {
@@ -475,12 +487,12 @@
     }
   ],
   "test_status": {
-    "host_unit": 216,
+    "host_unit": 229,
     "smoke": 11,
-    "android_unit": 38,
+    "android_unit": 44,
     "all_passing": true,
     "clean_clone_verified": true,
-    "as_of_commit": "7e7b564"
+    "as_of_commit": "a76acf5"
   },
   "next_steps": {
     "before_p1_6": [
@@ -508,13 +520,6 @@
       }
     ],
     "phase_1_remaining": [
-      {
-        "id": "P1.9",
-        "message": "feat(input): forward one calibrated tap",
-        "scope": "geometry/geometry_ack exchange, one touch DOWN/UP in normalized coordinates, Mutter RemoteDesktop touch injection, input_ack, input component reports ok",
-        "verification": "Tap coordinates on the tablet match a known target on the virtual monitor",
-        "note": "geometry/geometry_ack is already exchanged (P1.8); P1.9 adds the touch message, Mutter RemoteDesktop injection tied to the ScreenCast stream, and input_ack"
-      },
       {
         "id": "P1.10",
         "message": "test(integration): verify walking skeleton",
@@ -568,19 +573,14 @@
     ],
     "immediately_next": [
       {
-        "id": "R1",
-        "action": "Check commit 7e7b564 on the tablet",
-        "how": "`.venv/bin/padbridge run` (virtual source), open the app: the tablet should show the virtual monitor's desktop within ~1 s even when idle, the overlay should show ~2 fps while idle and ~30 fps while a window moves on Meta-0, and after restarting the host the old picture must be hidden until the new stream's first frame."
-      },
-      {
-        "id": "P1.9",
-        "action": "feat(input): forward one calibrated tap",
-        "how": "Add a Mutter RemoteDesktop session linked to the ScreenCast session (CreateSession on org.gnome.Mutter.RemoteDesktop, then ScreenCast CreateSession with 'remote-desktop-session-id'), inject NotifyTouchDown/Up on the virtual stream path, map normalized coordinates via the stored geometry (content rect is already sent), send input_ack, and set the input component."
-      },
-      {
         "id": "P1.10",
         "action": "test(integration): verify walking skeleton",
-        "how": "Scripted pair/display/tap/stop/reconnect plus the physical cable replug test."
+        "how": "Add a scripted end-to-end check (start host, launch app via adb, assert status display/encoder/input ok, adb input taps mapped correctly, stop/restart host, background/foreground app, reconnect) plus a manual checklist including the physical USB cable unplug/replug and a real tap on a window moved onto Meta-0."
+      },
+      {
+        "id": "U1",
+        "action": "Hands-on checks that need the user",
+        "how": "Move a window onto Meta-0 and confirm ~30 fps on the tablet while it moves and that tapping its buttons on the tablet works; unplug/replug the USB cable with the app open."
       }
     ]
   },
@@ -632,9 +632,13 @@
     {
       "topic": "Stale picture on tablet",
       "finding": "A SurfaceView keeps its last image; after a host restart the tablet kept showing the previous stream. Fixed with a cover view until the new stream's first frame."
+    },
+    {
+      "topic": "Mutter RemoteDesktop",
+      "finding": "GNOME 49 exposes NotifyTouchDown/Motion(stream path as string, slot, x, y) and NotifyTouchUp(slot); SupportedDeviceTypes=7 (keyboard, pointer, touch). A ScreenCast session is linked by passing the RemoteDesktop SessionId as 'remote-desktop-session-id' and is started/stopped through the RemoteDesktop session."
     }
   ],
-  "runtime_now": "Host stopped at handoff; tablet app installed and paired",
+  "runtime_now": "Host running detached with display, encoder, and input ok; tablet app connected",
   "handoff": {
     "date": "2026-11-21",
     "reason": "User is continuing in a different Claude account; this section is the resume point.",
@@ -651,7 +655,7 @@
       "tablet": "Paired (key in ~/.local/state/padbridge/pairing-keys.json, never commit); debug app local.padbridge.client.debug installed",
       "tandem": "Stopped; its stale adb reverse tcp:5000 rule remains and is left alone"
     },
-    "runtime_at_handoff": "Host stopped. Restart with `.venv/bin/padbridge run` (add `--source test` for the test pattern); stop with `kill $(cat ~/.local/state/padbridge/host.lock)`; logs in ~/.local/state/padbridge/host.log when started detached.",
+    "runtime_at_handoff": "Host running detached (virtual source, touch enabled); stop with `kill $(cat ~/.local/state/padbridge/host.lock)`; logs in ~/.local/state/padbridge/host.log. `--log-level debug` logs injected touch points.",
     "verify_commands": [
       "make check",
       "make doctor",
