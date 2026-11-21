@@ -15,7 +15,8 @@ from typing import Any
 
 from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__
 from padbridge.config import Config
-from padbridge.diagnostics.status import StatusFile, initial_components
+from padbridge.diagnostics.status import Component, StatusFile, initial_components
+from padbridge.display.manager import VirtualDisplay
 from padbridge.encode.probe import probe_encoders
 from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.transport.adb import Adb, AdbError
@@ -115,6 +116,7 @@ async def run_host(
     *,
     keystore: KeyStore | None = None,
     use_adb: bool = True,
+    use_display: bool = True,
     status_file: StatusFile | None = None,
 ) -> int:
     keystore = keystore or KeyStore()
@@ -148,34 +150,56 @@ async def run_host(
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.remove_signal_handler(sig)
         raise
+    display = VirtualDisplay(config.video.width, config.video.height, config.video.fps)
     supervisor = (
         ReverseSupervisor(Adb(serial=config.adb_serial), config.port, server.port)
         if use_adb
         else None
     )
-    paired = len(keystore.key_ids())
-
-    async def publish() -> None:
-        while not stop.is_set():
-            dirty.clear()
-            status_file.write(build_snapshot(server, supervisor, paired))
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(dirty.wait(), ADB_POLL_SECONDS)
-
-    publisher = asyncio.create_task(publish())
+    publisher: asyncio.Task[None] | None = None
     try:
+        # Everything after the server starts runs inside try so `finally` always
+        # removes the virtual monitor, the status file, and the adb reverse rule.
+        paired = len(keystore.key_ids())
+
+        async def publish() -> None:
+            while not stop.is_set():
+                dirty.clear()
+                status_file.write(build_snapshot(server, supervisor, paired))
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(dirty.wait(), ADB_POLL_SECONDS)
+
+        publisher = asyncio.create_task(publish())
+        if use_display:
+            await server.set_component(
+                "display", Component("starting", "creating Mutter virtual monitor")
+            )
+            display_state = await asyncio.to_thread(display.start)
+        else:
+            display_state = Component("unavailable", "virtual monitor disabled (--no-display)")
+        await server.set_component("display", display_state)
+        if display_state.state == "failed":
+            log.warning(
+                "virtual monitor unavailable", extra={"fields": {"detail": display_state.detail}}
+            )
         while not stop.is_set():
             if supervisor:
                 await asyncio.to_thread(supervisor.check)
                 dirty.set()
+            broken = await asyncio.to_thread(display.check)
+            if broken is not None:
+                log.warning("virtual monitor lost", extra={"fields": {"detail": broken.detail}})
+                await server.set_component("display", broken)
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), ADB_POLL_SECONDS)
     finally:
         log.info("host stopping")
-        publisher.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await publisher
+        if publisher is not None:
+            publisher.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await publisher
         status_file.remove()
+        await asyncio.to_thread(display.close)
         await server.close()
         if supervisor:
             await asyncio.to_thread(supervisor.remove)

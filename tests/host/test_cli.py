@@ -39,8 +39,8 @@ def test_run_serves_until_sigterm_then_exits_cleanly(tmp_path):
         port = probe.getsockname()[1]
     env = {"XDG_CONFIG_HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path), "PATH": ""}
     proc = subprocess.Popen(
-        [sys.executable, "-m", "padbridge", "--log-format", "json", "run", "--no-adb",
-         "--port", str(port), "--fps", "60"],
+        [sys.executable, "-m", "padbridge", "--log-format", "json", "run",
+         "--no-adb", "--no-display", "--port", str(port), "--fps", "60"],
         stderr=subprocess.PIPE, text=True, env=env,
     )  # fmt: skip
     lines = []

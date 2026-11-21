@@ -1,0 +1,89 @@
+"""Virtual display lifecycle: Mutter stream -> PipeWire consumer -> confirmed monitor."""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable
+from typing import Any
+
+from padbridge.diagnostics.status import Component
+from padbridge.display.consumer import ConsumerError, PipeWireConsumer
+from padbridge.display.displayconfig import MonitorInfo, virtual_monitors
+from padbridge.display.mutter import MutterUnavailable, MutterVirtualMonitor
+
+log = logging.getLogger("padbridge.display")
+
+
+class VirtualDisplay:
+    """Blocking API; call from one worker thread (the host uses asyncio.to_thread)."""
+
+    def __init__(
+        self,
+        width: int,
+        height: int,
+        fps: int,
+        *,
+        mutter: Any = None,
+        consumer_factory: Callable[..., Any] = PipeWireConsumer,
+        list_monitors: Callable[[], list[MonitorInfo]] = virtual_monitors,
+        appear_timeout: float = 5.0,
+    ) -> None:
+        self.width, self.height, self.fps = width, height, fps
+        self._mutter = mutter or MutterVirtualMonitor()
+        self._consumer_factory = consumer_factory
+        self._list_monitors = list_monitors
+        self._appear_timeout = appear_timeout
+        self._consumer: Any = None
+        self._before: set[str] = set()
+        self.monitor: MonitorInfo | None = None
+
+    def start(self) -> Component:
+        size = f"{self.width}x{self.height}@{self.fps}"
+        try:
+            self._before = {m.connector for m in self._list_monitors()}
+            stream = self._mutter.start()
+            self._consumer = self._consumer_factory(
+                stream.node_id, self.width, self.height, self.fps
+            )
+            self._consumer.start()
+        except (MutterUnavailable, ConsumerError) as exc:
+            self.close()
+            return Component("failed", str(exc))
+        deadline = time.monotonic() + self._appear_timeout
+        while time.monotonic() < deadline:
+            error = self._consumer.poll_error()
+            if error:
+                self.close()
+                return Component("failed", error)
+            new = [m for m in self._list_monitors() if m.connector not in self._before]
+            if new:
+                self.monitor = m = new[0]
+                actual = f"{m.width}x{m.height}@{m.refresh:g}"
+                log.info("virtual monitor ready", extra={"fields": {"connector": m.connector,
+                                                                    "mode": actual}})  # fmt: skip
+                if (m.width, m.height) != (self.width, self.height):
+                    return Component("degraded", f"virtual monitor {m.connector} is {actual}, "
+                                                 f"requested {size}")  # fmt: skip
+                return Component("ok", f"virtual monitor {m.connector} {actual}")
+            time.sleep(0.1)
+        self.close()
+        return Component("failed", f"Mutter did not create a virtual monitor within "
+                                   f"{self._appear_timeout:g} s ({size})")  # fmt: skip
+
+    def check(self) -> Component | None:
+        """A failure component if the capture stream broke since the last check."""
+        if self._consumer is None:
+            return None
+        error = self._consumer.poll_error()
+        if error is None:
+            return None
+        self.close()
+        return Component("failed", error)
+
+    def close(self) -> None:
+        if self._consumer is not None:
+            self._consumer.close()
+            self._consumer = None
+        self._mutter.close()
+        self.monitor = None

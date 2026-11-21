@@ -65,6 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--bitrate-kbps", dest="video_bitrate_kbps", type=int)
     run.add_argument("--encoder", dest="video_encoder", choices=ENCODERS)
     run.add_argument("--no-adb", action="store_true", help="do not manage adb reverse (testing)")
+    run.add_argument("--no-display", action="store_true", help="do not create a virtual monitor")
     pair = sub.add_parser("pair", parents=[common], help="pair the connected tablet over ADB")
     pair.add_argument("--serial", dest="adb_serial", help="ADB serial of the tablet")
     pair.add_argument("--package", default=DEFAULT_PACKAGE, help="Android application ID")
@@ -74,12 +75,12 @@ def build_parser() -> argparse.ArgumentParser:
 def resolve_config(args: argparse.Namespace) -> Config:
     path = getattr(args, "config", None)
     config = load_config(path, required=path is not None)
-    skip = {"command", "config", "no_adb", "package", "json"}
+    skip = {"command", "config", "no_adb", "no_display", "package", "json"}
     overrides = {k: v for k, v in vars(args).items() if k not in skip}
     return with_overrides(config, **overrides)
 
 
-def run(config: Config, *, use_adb: bool = True) -> int:
+def run(config: Config, *, use_adb: bool = True, use_display: bool = True) -> int:
     from padbridge.app import run_host
 
     log.info(
@@ -99,7 +100,7 @@ def run(config: Config, *, use_adb: bool = True) -> int:
 
     try:
         with single_instance():
-            return asyncio.run(run_host(config, use_adb=use_adb))
+            return asyncio.run(run_host(config, use_adb=use_adb, use_display=use_display))
     except AlreadyRunning as exc:
         log.error(str(exc))
         return 1
@@ -180,4 +181,4 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging(config.log_level, config.log_format)
     if command == "pair":
         return pair(config, args.package)
-    return run(config, use_adb=not args.no_adb)
+    return run(config, use_adb=not args.no_adb, use_display=not args.no_display)

@@ -10,6 +10,7 @@ host/
 └── src/padbridge/
     ├── cli.py            # `padbridge` entry point
     ├── config.py         # Config dataclasses, TOML loading, validation
+    ├── display/          # Mutter virtual-monitor lifecycle
     └── logging_setup.py  # text/JSON structured logging with secret redaction
 ```
 

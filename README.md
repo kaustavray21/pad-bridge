@@ -2,7 +2,10 @@
 
 PadBridge is a planned Ubuntu GNOME/Wayland and Android application that turns a OnePlus Pad Go into a wired extended display with reliable touch input and optional TV relay output.
 
-The project is currently in the planning and repository-bootstrap stage. Implementation work follows [CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md](CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md).
+The project is currently in the Phase 1 walking-skeleton stage. The host and
+Android protocol/transport foundation is implemented; virtual display capture,
+video playback, and touch injection are still in progress. Implementation work
+follows [CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md](CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md).
 
 ## Current scope
 
@@ -13,7 +16,8 @@ The project is currently in the planning and repository-bootstrap stage. Impleme
 - Optional HDMI TV relay
 - Optional browser/WebRTC TV receiver
 
-No production host or Android code has been added yet.
+The current build is not production-ready: display capture, video playback,
+touch injection, and TV relay remain planned milestones.
 
 ## Development
 
