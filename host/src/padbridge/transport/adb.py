@@ -89,6 +89,12 @@ class Adb:
         want = f"tcp:{device_port} tcp:{host_port}"
         return any(rule.endswith(want) for rule in self.reverse_rules())
 
+    def start_activity(self, component: str) -> None:
+        """Open an activity on the tablet (``am start``); raises AdbError on failure."""
+        out = self._run("shell", "am", "start", "-n", component)
+        if "Error" in out:
+            raise AdbError(out.strip().splitlines()[-1])
+
     def broadcast(self, component: str, extras: Sequence[tuple[str, str]]) -> int:
         """Send an explicit broadcast; returns the receiver's result code."""
         args = ["shell", "am", "broadcast", "-n", component]

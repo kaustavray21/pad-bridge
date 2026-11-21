@@ -44,6 +44,8 @@ class Config:
     bind_host: str = "127.0.0.1"
     port: int = DEFAULT_PORT
     adb_serial: str | None = None
+    android_package: str = "local.padbridge.client.debug"
+    launch_tablet_app: bool = True
     log_level: str = "info"
     log_format: str = "text"
     video: VideoConfig = field(default_factory=VideoConfig)

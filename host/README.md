@@ -75,3 +75,14 @@ GNOME only sends frames when the virtual monitor's content changes, so `padbridg
 ## Touch
 
 When the virtual monitor is running, the host links a Mutter RemoteDesktop session to it and injects the tablet's direct-touch contacts (`padbridge status` shows `input ok`). Coordinates arrive normalized to the video frame and are scaled to the virtual monitor; touches that start in the letterbox are ignored on the tablet. `--log-level debug` logs every injected point. Pointer mode, precision mode, keyboard, and text input follow in later phases.
+
+## Run automatically at login
+
+```sh
+.venv/bin/padbridge service install     # systemd user service, starts with the GNOME session
+.venv/bin/padbridge service status
+.venv/bin/padbridge service uninstall
+journalctl --user -u padbridge -f        # logs
+```
+
+With the service installed there is nothing to run by hand: when the tablet is plugged in over USB the host sets up `adb reverse`, opens the PadBridge app on the tablet (`launch_tablet_app = true`, `android_package` in the config), creates the virtual monitor, and streams to it. The virtual monitor exists only while the tablet is plugged in; it is removed 10 s after unplugging (a quick replug keeps it). If GNOME removes the monitor on its own, the host recreates it.

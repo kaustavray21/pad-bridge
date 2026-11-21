@@ -67,6 +67,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--source", dest="video_source", choices=("virtual", "test"))
     run.add_argument("--no-adb", action="store_true", help="do not manage adb reverse (testing)")
     run.add_argument("--no-display", action="store_true", help="do not create a virtual monitor")
+    service = sub.add_parser("service", help="run the host automatically at login (systemd user)")
+    service.add_argument("action", choices=("install", "uninstall", "status"))
     pair = sub.add_parser("pair", parents=[common], help="pair the connected tablet over ADB")
     pair.add_argument("--serial", dest="adb_serial", help="ADB serial of the tablet")
     pair.add_argument("--package", default=DEFAULT_PACKAGE, help="Android application ID")
@@ -76,7 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
 def resolve_config(args: argparse.Namespace) -> Config:
     path = getattr(args, "config", None)
     config = load_config(path, required=path is not None)
-    skip = {"command", "config", "no_adb", "no_display", "package", "json"}
+    skip = {"command", "config", "no_adb", "no_display", "package", "json", "action"}
     overrides = {k: v for k, v in vars(args).items() if k not in skip}
     return with_overrides(config, **overrides)
 
@@ -162,6 +164,36 @@ def status(config: Config, as_json: bool) -> int:
     return 0 if running else 3
 
 
+def service_command(action: str) -> int:
+    from padbridge import service
+    from padbridge.diagnostics.report import host_running
+    from padbridge.pairing import default_state_dir
+
+    if action == "status":
+        enabled, active = service.is_enabled(), service.is_active()
+        print(f"service {service.UNIT_NAME}: {'enabled' if enabled else 'not enabled'}, "
+              f"{'running' if active else 'not running'}")  # fmt: skip
+        return 0 if active else 3
+    if action == "uninstall":
+        removed = service.uninstall()
+        print("service removed" if removed else "service was not installed")
+        return 0
+    if host_running(default_state_dir() / "host.lock") and not service.is_active():
+        print(
+            "padbridge: a host is already running outside the service; stop it first with\n"
+            "  kill $(cat ~/.local/state/padbridge/host.lock)",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        path = service.install()
+    except RuntimeError as exc:
+        print(f"padbridge: {exc}", file=sys.stderr)
+        return 1
+    print(f"installed and started {path}\nlogs: journalctl --user -u {service.UNIT_NAME} -f")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -169,6 +201,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if command == "version":
         print(version_string())
         return 0
+    if command == "service":
+        return service_command(args.action)
     try:
         config = resolve_config(args)
     except ConfigError as exc:

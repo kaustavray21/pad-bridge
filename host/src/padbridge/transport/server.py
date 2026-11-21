@@ -381,13 +381,20 @@ class HostServer:
             "dropped": conn.input_dropped,
         })  # fmt: skip
 
-    async def restart_stream(self, info: dict[str, Any]) -> None:
-        """Tell a streaming client about a new stream epoch (encoder/monitor restart, §7.2)."""
+    async def restart_stream(self, info: dict[str, Any], *, start_waiting: bool = False) -> None:
+        """Announce a new stream epoch to a streaming client (§7.2). With ``start_waiting``,
+        also start video for a client that sent geometry while no video was running."""
         conn = self.active
-        if self.video is None or conn is None or conn.video_task is None:
+        if self.video is None or conn is None:
+            return
+        streaming = conn.video_task is not None
+        if not streaming and not (start_waiting and conn.geometry is not None):
             return
         with contextlib.suppress(Exception):
             await conn.send({"type": "stream_config", "stream_epoch": self.video.epoch, **info})
+        if not streaming:
+            self.video.subscribe()
+            conn.video_task = asyncio.create_task(self._pump_video(conn))
 
     async def _pump_video(self, conn: Connection) -> None:
         assert self.video is not None

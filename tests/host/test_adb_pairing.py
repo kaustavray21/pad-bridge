@@ -152,3 +152,10 @@ def test_pair_records_device_serial(tmp_path, monkeypatch):
     first = store.key_ids()
     assert pair(Config(), "pkg", store) == 0
     assert len(store.key_ids()) == 1 and store.key_ids() != first
+
+
+def test_start_activity_opens_the_app():
+    fake = FakeAdb()
+    adb = Adb(runner=fake, serial="SER1")
+    adb.start_activity("pkg/local.padbridge.client.MainActivity")
+    assert fake.calls[-1][-4:] == ["am", "start", "-n", "pkg/local.padbridge.client.MainActivity"]

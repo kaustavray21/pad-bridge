@@ -28,6 +28,9 @@ log = logging.getLogger("padbridge.app")
 
 ADB_POLL_SECONDS = 2.0
 RECOVERY_BACKOFF = (2.0, 5.0, 10.0)
+UNPLUG_GRACE = 10.0  # replug recovers in ~6 s; keep the monitor through it
+WAITING_FOR_TABLET = "waiting for the tablet (plug it in over USB)"
+TABLET_ACTIVITY = "local.padbridge.client.MainActivity"
 
 
 class ReverseSupervisor:
@@ -207,12 +210,11 @@ async def run_host(
             await server.set_component(
                 "display", Component("starting", f"starting {v.source} source")
             )
-            if restart:
-                # New epoch and stream_config first, so the new pipeline's first keyframe
-                # already carries the epoch the tablet expects.
-                feed.new_stream()
-                await server.restart_stream(stream_params())
-            started = await asyncio.to_thread(video.restart if restart else video.start)
+            # New epoch and stream_config first, so the new pipeline's first keyframe
+            # already carries the epoch a streaming tablet expects.
+            feed.new_stream()
+            await server.restart_stream(stream_params())
+            started = await asyncio.to_thread(video.restart)
             for key, component in started.items():
                 await server.set_component(key, component)
             backend = video.input_backend
@@ -229,22 +231,67 @@ async def run_host(
             if failed:
                 log.warning("video unavailable", extra={"fields": {"detail": failed[0]}})
                 return False
+            # A tablet that connected while video was stopped is waiting with its geometry.
+            await server.restart_stream(stream_params(), start_waiting=True)
             fields = {"source": v.source, "encoder": video.encoder, "restart": restart}
             log.info("video started", extra={"fields": fields})
             return True
 
-        if use_display:
-            if not await start_video(restart=False):
-                retry_at = loop.time() + next(backoff)
-        else:
+        async def stop_video(reason: str) -> None:
+            nonlocal touch
+            if touch is not None:
+                touch.release_all()
+                touch = None
+            await asyncio.to_thread(video.close)
+            feed.new_stream()
+            for key in ("display", "capture", "encoder", "input"):
+                await server.set_component(key, Component("unavailable", reason))
+            log.info("video stopped", extra={"fields": {"reason": reason}})
+
+        async def launch_tablet_app() -> None:
+            assert supervisor is not None
+            component = f"{config.android_package}/{TABLET_ACTIVITY}"
+            try:
+                await asyncio.to_thread(supervisor.adb.start_activity, component)
+                log.info("tablet app opened", extra={"fields": {"component": component}})
+            except AdbError as exc:
+                log.warning("could not open the tablet app", extra={"fields": {"detail": str(exc)}})
+
+        video_on = False  # video wanted and started (possibly retrying after a failure)
+        absent_since: float | None = None
+        tablet_was_ready = False
+        if not use_display:
             await server.set_component(
                 "display", Component("unavailable", "video disabled (--no-display)")
             )
+        elif supervisor is not None:
+            for key in ("display", "capture", "encoder", "input"):
+                await server.set_component(key, Component("unavailable", WAITING_FOR_TABLET))
         while not stop.is_set():
             if supervisor:
                 await asyncio.to_thread(supervisor.check)
                 dirty.set()
-            if use_display:
+                ready = supervisor.state == "ready"
+                if ready and not tablet_was_ready and config.launch_tablet_app:
+                    await launch_tablet_app()
+                tablet_was_ready = ready
+            # The virtual monitor exists only while a tablet is plugged in (always with
+            # --no-adb), so GNOME never keeps an invisible monitor around.
+            wanted = use_display and (supervisor is None or supervisor.state == "ready")
+            now = loop.time()
+            if wanted:
+                absent_since = None
+                if not video_on:
+                    video_on = True
+                    backoff = iter(RECOVERY_BACKOFF)
+                    if not await start_video(restart=False):
+                        retry_at = now + next(backoff)
+            elif video_on:
+                absent_since = absent_since if absent_since is not None else now
+                if now - absent_since >= UNPLUG_GRACE:
+                    video_on = False
+                    await stop_video(WAITING_FOR_TABLET)
+            if video_on:
                 for key, component in (await asyncio.to_thread(video.check)).items():
                     if component.state == "failed" and server.components.get(key) != component:
                         log.warning("video failed", extra={"fields": {key: component.detail}})
