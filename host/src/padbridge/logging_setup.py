@@ -9,17 +9,21 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sys
 from datetime import UTC, datetime
 from typing import Any, TextIO
 
-SECRET_MARKERS = ("key", "secret", "token", "proof", "password", "nonce")
+SECRET_WORDS = frozenset({"key", "secret", "token", "proof", "password", "nonce"})
 REDACTED = "[redacted]"
 
 
 def _is_secret(name: str) -> bool:
+    """True when a word of the field name is secret: `pairing_key`, `client_nonce`, `proof`.
+    `key_id`, `keyframes`, and `keysym` are not secrets."""
     lowered = name.lower()
-    return any(marker in lowered for marker in SECRET_MARKERS) and lowered != "key_id"
+    words = set(re.split(r"[^a-z0-9]+", lowered))
+    return lowered != "key_id" and bool(words & SECRET_WORDS)
 
 
 def redact(fields: dict[str, Any]) -> dict[str, Any]:

@@ -208,3 +208,13 @@ async def test_busy_port_falls_back_to_ephemeral(server):
     port = await other.start()
     assert port not in (0, server.port)
     await other.close()
+
+
+def test_single_instance_lock(tmp_path):
+    from padbridge.app import AlreadyRunning, single_instance
+
+    lock = tmp_path / "host.lock"
+    with single_instance(lock), pytest.raises(AlreadyRunning), single_instance(lock):
+        pass
+    with single_instance(lock):  # released after exit
+        pass

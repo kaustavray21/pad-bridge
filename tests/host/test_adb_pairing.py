@@ -122,3 +122,33 @@ def test_pair_saves_key_only_when_app_accepts(tmp_path, monkeypatch, capsys):
         "local.padbridge.client.debug/local.padbridge.client.PairingReceiver"
     )
     assert "paired pad-" in capsys.readouterr().out
+
+
+def test_repairing_same_tablet_revokes_old_key(tmp_path):
+    store = KeyStore(tmp_path / "keys.json")
+    first_id, first = store.create()
+    store.save(first_id, first, device="SER1")
+    other_id, other = store.create()
+    store.save(other_id, other, device="SER2")
+    second_id, second = store.create()
+    store.save(second_id, second, device="SER1")
+    assert store.get(first_id) is None
+    assert store.get(second_id) == second and store.get(other_id) == other
+    assert store.remove(second_id) and store.key_ids() == [other_id]
+
+
+def test_keystore_reads_files_without_device_map(tmp_path):
+    path = tmp_path / "keys.json"
+    path.write_text('{"version": 1, "keys": {"pad-old": "AAAA"}}')
+    path.chmod(0o600)
+    assert KeyStore(path).key_ids() == ["pad-old"]
+
+
+def test_pair_records_device_serial(tmp_path, monkeypatch):
+    store = KeyStore(tmp_path / "keys.json")
+    fake = FakeAdb()
+    monkeypatch.setattr("padbridge.cli.Adb", lambda serial=None: Adb(runner=fake))
+    assert pair(Config(), "pkg", store) == 0
+    first = store.key_ids()
+    assert pair(Config(), "pkg", store) == 0
+    assert len(store.key_ids()) == 1 and store.key_ids() != first

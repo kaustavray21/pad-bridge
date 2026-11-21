@@ -61,3 +61,22 @@ def test_level_filters_records(capture):
     logging.getLogger("padbridge").setLevel("WARNING")
     logging.getLogger("padbridge.test").info("hidden")
     assert stream.getvalue() == ""
+
+
+@pytest.mark.parametrize(
+    ("name", "secret"),
+    [
+        ("pairing_key", True),
+        ("key", True),
+        ("client_nonce", True),
+        ("proof", True),
+        ("auth_token", True),
+        ("key_id", False),
+        ("keyframes", False),
+        ("keysym", False),
+        ("monkey", False),
+        ("tokens_per_second", False),
+    ],
+)
+def test_redaction_matches_whole_words(name, secret):
+    assert (redact({name: "v"})[name] == REDACTED) is secret

@@ -91,7 +91,14 @@ def run(config: Config, *, use_adb: bool = True) -> int:
             }
         },
     )
-    return asyncio.run(run_host(config, use_adb=use_adb))
+    from padbridge.app import AlreadyRunning, single_instance
+
+    try:
+        with single_instance():
+            return asyncio.run(run_host(config, use_adb=use_adb))
+    except AlreadyRunning as exc:
+        log.error(str(exc))
+        return 1
 
 
 def pair(config: Config, package: str, keystore: KeyStore | None = None) -> int:
@@ -115,7 +122,7 @@ def pair(config: Config, package: str, keystore: KeyStore | None = None) -> int:
             file=sys.stderr,
         )
         return 1
-    keystore.save(key_id, key)
+    keystore.save(key_id, key, device=adb.serial)
     print(f"paired {key_id}")
     return 0
 

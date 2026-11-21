@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import fcntl
 import logging
+import os
 import signal
+from collections.abc import Iterator
+from pathlib import Path
 
 from padbridge import __version__
 from padbridge.config import Config
-from padbridge.pairing import KeyStore
+from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.transport.adb import Adb, AdbError
 from padbridge.transport.server import HostServer
 
@@ -51,6 +55,28 @@ class ReverseSupervisor:
     def remove(self) -> None:
         if self.adb.serial:
             self.adb.remove_reverse(self.device_port)
+
+
+class AlreadyRunning(RuntimeError):
+    pass
+
+
+@contextlib.contextmanager
+def single_instance(lock_path: Path | None = None) -> Iterator[None]:
+    """Hold an exclusive lock so two hosts never fight over the same adb reverse rule."""
+    lock_path = lock_path or default_state_dir() / "host.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise AlreadyRunning("another PadBridge host is already running") from None
+        os.ftruncate(fd, 0)
+        os.write(fd, str(os.getpid()).encode())
+        yield
+    finally:
+        os.close(fd)  # releases the lock
 
 
 async def run_host(
