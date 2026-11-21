@@ -1,11 +1,11 @@
 {
-  "context_version": "1.6",
+  "context_version": "1.7",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
     "workspace": "/home/ricky/VScode/projects/something-for-me",
     "stage": "phase_1_walking_skeleton",
-    "implementation_status": "Host package, protocol v1, ADB reverse transport, pairing, host/tablet status, and the GNOME virtual monitor (P1.6) are implemented and verified on the Pad Go and GNOME 49. Capture/encoding, tablet video, and input are not implemented yet.",
+    "implementation_status": "Implemented and verified on the Pad Go / GNOME 49: protocol v1, ADB reverse transport, pairing, host/tablet status, GNOME virtual monitor (P1.6), H.264 capture/encoding (P1.7). P1.8 (tablet decoding and display) is implemented and playing video on the tablet; its 10-minute stability run is in progress and the code is not yet committed. Touch input (P1.9) is not implemented yet.",
     "working_branch": "feature/padbridge-mvp",
     "remote_configured": false,
     "remote_push_performed": false
@@ -91,7 +91,7 @@
       "keyboard input",
       "pointer input"
     ],
-    "runtime_status_at_context_capture": "Stopped on 2026-11-21 with SIGTERM to free GNOME for PadBridge's virtual monitor. Its virtual monitor Meta-0 was removed; its stale adb reverse rule tcp:5000 remains and is left untouched. Restart it with ~/.local/bin/tandem (interactive TUI).",
+    "runtime_status_at_context_capture": "Stopped since 2026-11-21 with SIGTERM to free GNOME for PadBridge's virtual monitor. Its virtual monitor Meta-0 was removed; its stale adb reverse rule tcp:5000 remains and is left untouched. Restart it with ~/.local/bin/tandem (interactive TUI).",
     "pairing_secrets": "Intentionally omitted"
   },
   "observed_tandem_failures": [
@@ -188,7 +188,7 @@
     {
       "phase": "1",
       "name": "Walking skeleton",
-      "status": "in_progress (P1.1-P1.6 done)",
+      "status": "in_progress (P1.1-P1.7 done; P1.8 verifying)",
       "focus": "ADB reverse, protocol handshake, GNOME virtual monitor, test stream, Android decoder, and one tap"
     },
     {
@@ -290,6 +290,14 @@
       {
         "hash": "5b96308",
         "message": "feat(display): create GNOME virtual monitor"
+      },
+      {
+        "hash": "b0a4dd2",
+        "message": "docs(context): record P1.6 completion and display findings"
+      },
+      {
+        "hash": "aa9bb7b",
+        "message": "feat(capture): stream a host test pattern"
       }
     ],
     "remote": "Not configured",
@@ -298,7 +306,8 @@
     "commit_policy": "One coherent purpose per commit; use Conventional Commit-style messages; run git diff --check and relevant tests before each commit; keep host, Android, protocol, input, TV, and packaging changes separately identifiable.",
     "untracked_file_policy": "PROJECT_CONTEXT.json tracked; prompt.txt and git.txt listed in .gitignore",
     "commits_note": "Lists commits up to the one before the commit that last updated this file (a commit cannot contain its own hash).",
-    "concurrent_editing_note": "On 2026-11-21 another agent (sandboxed, without socket, D-Bus, or Gradle access) started P1.6 in this working tree without committing. The work was reviewed, fixed, verified live, and committed in 5b96308. Avoid running two agents on this folder at once."
+    "concurrent_editing_note": "On 2026-11-21 another agent (sandboxed, without socket, D-Bus, or Gradle access) started P1.6 in this working tree without committing. The work was reviewed, fixed, verified live, and committed in 5b96308. Avoid running two agents on this folder at once.",
+    "working_tree_changes": "P1.8 tablet video (host video feed, geometry handling, Android decoder and video activity) is uncommitted pending its 10-minute stability run"
   },
   "repository_files": {
     "CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md": "Main architecture, phased plan, commit sequence, and verification criteria",
@@ -417,6 +426,10 @@
     {
       "id": "P1.6",
       "result": "Mutter RecordVirtual + PipeWireStreamAdded node id + minimal PipeWire consumer; Meta-0 appears at 1280x720@30 and is removed on SIGTERM and SIGKILL; display component verified ok on host and tablet"
+    },
+    {
+      "id": "P1.7",
+      "result": "Capture pipeline (virtual monitor or --source test) -> vah264enc/x264enc/openh264enc -> Annex-B access units; §7 chunking with shared vectors; test pattern 30.0 fps ~8 Mbit/s on every encoder; real window motion on the virtual monitor raised the encoder from 1 to 493 frames (user check)"
     }
   ],
   "padbridge_runtime": {
@@ -442,11 +455,12 @@
     }
   ],
   "test_status": {
-    "host_unit": 184,
+    "host_unit": 216,
     "smoke": 11,
-    "android_unit": 29,
+    "android_unit": 38,
     "all_passing": true,
-    "clean_clone_verified": true
+    "clean_clone_verified": true,
+    "note": "Counts include uncommitted P1.8 tests; clean-clone check will be repeated at the P1.8 commit"
   },
   "next_steps": {
     "before_p1_6": [
@@ -475,22 +489,18 @@
     ],
     "phase_1_remaining": [
       {
-        "id": "P1.7",
-        "message": "feat(capture): stream a host test pattern",
-        "scope": "Replace the P1.6 fakesink consumer with pipewiresrc (max-framerate caps) -> encoder (vah264enc) -> h264parse -> video channel framing (PROTOCOL.md §7); capture and encoder components report state; tolerate idle periods with no frames",
-        "verification": "Encoded access units from the virtual monitor (and a test pattern) reach the host transport at the configured rate"
-      },
-      {
         "id": "P1.8",
         "message": "feat(android): decode and display H264 test stream",
         "scope": "MediaCodec decoder on a SurfaceView, keyframe_request on decoder errors, and rotation handled without recreating the connection",
-        "verification": "Stable 10-minute test-pattern playback on the Pad Go"
+        "verification": "Stable 10-minute test-pattern playback on the Pad Go",
+        "status": "implemented; 10-minute stability run in progress"
       },
       {
         "id": "P1.9",
         "message": "feat(input): forward one calibrated tap",
         "scope": "geometry/geometry_ack exchange, one touch DOWN/UP in normalized coordinates, Mutter RemoteDesktop touch injection, input_ack, input component reports ok",
-        "verification": "Tap coordinates on the tablet match a known target on the virtual monitor"
+        "verification": "Tap coordinates on the tablet match a known target on the virtual monitor",
+        "note": "geometry/geometry_ack is already exchanged (P1.8); P1.9 adds the touch message, Mutter RemoteDesktop injection tied to the ScreenCast stream, and input_ack"
       },
       {
         "id": "P1.10",
@@ -513,12 +523,14 @@
       {
         "id": "P2.3",
         "message": "perf(video): bound video queues",
-        "goal": "Max 3 access units; drop stale non-key frames"
+        "goal": "Max 3 access units; drop stale non-key frames",
+        "status": "partly done in P1.8: backlog bounded by GOP + 3 live units; decoder drops to next keyframe"
       },
       {
         "id": "P2.4",
         "message": "feat(video): add keyframe recovery",
-        "goal": "Client recovers without re-pairing"
+        "goal": "Client recovers without re-pairing",
+        "status": "partly done in P1.8: GOP replay on connect and keyframe_request; forcing a fresh encoder keyframe still to do"
       },
       {
         "id": "P2.5",
@@ -566,6 +578,34 @@
     {
       "topic": "Connected displays",
       "finding": "An HDMI display (HDMI-1, TCL) is attached to the host; relevant to the Phase 5 TV relay."
+    },
+    {
+      "topic": "Keyframe replay storm (fixed in P1.8)",
+      "finding": "Each keyframe_request replays the whole cached GOP (up to 60 units); a decoder queue of 8 overflowed on every replay and re-requested, so 2617 frames were dropped in 15 s and RTT rose to 25 ms. Fixed by a 240-unit decoder queue, client keyframe requests limited to one per 500 ms, and the host honouring §7.2 (one replay per 250 ms)."
+    },
+    {
+      "topic": "Host CPU",
+      "finding": "Virtual monitor source with vah264enc: about 3% CPU when idle. --source test: about 48% CPU, mostly videotestsrc/timeoverlay rendering on the CPU, not encoding."
+    },
+    {
+      "topic": "Non-fatal dispatch errors (fixed in P1.8)",
+      "finding": "A non-fatal error while handling a message (e.g. malformed geometry) used to end the session; it now returns an error and keeps the session, as §10 requires."
     }
-  ]
+  ],
+  "in_progress": {
+    "id": "P1.8",
+    "message": "feat(android): decode and display H264 test stream",
+    "done": [
+      "host GOP cache and video feed with bounded backlog",
+      "geometry -> geometry_ack -> stream_config -> GOP replay -> live video",
+      "keyframe_request handling rate-limited to one per 250 ms",
+      "Android reassembler (shared vectors), MediaCodec low-latency decoder, letterboxed fullscreen SurfaceView, status overlay, rotation without activity recreation, keep-screen-on"
+    ],
+    "live_result_so_far": "Test pattern plays at 30.0 fps on the Pad Go; after the replay-storm fix 1811 frames decoded with 25 dropped (start-up) and RTT 5.4 ms",
+    "remaining": [
+      "Finish the 10-minute stability run",
+      "Commit P1.8"
+    ]
+  },
+  "runtime_now": "Host running with --source test for the P1.8 stability run; the tablet app is showing the test pattern"
 }
