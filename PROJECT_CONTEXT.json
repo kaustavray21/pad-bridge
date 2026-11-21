@@ -1,5 +1,5 @@
 {
-  "context_version": "1.11",
+  "context_version": "1.12",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
@@ -342,6 +342,10 @@
       {
         "hash": "525a709",
         "message": "feat(display): match the tablet's 1.4:1 shape at 1792x1280"
+      },
+      {
+        "hash": "3e1e607",
+        "message": "docs(context): record flicker fix, 1792x1280 default, and next steps"
       }
     ],
     "remote": "Not configured",
@@ -502,6 +506,10 @@
     {
       "id": "resolution",
       "result": "Default virtual monitor 1792x1280@30, 16 Mbit/s (tablet's 1.4:1 shape, no letterbox, 1.34x upscale). Verified full screen, 30 fps, 0 dropped."
+    },
+    {
+      "id": "resolution-1792",
+      "result": "525a709: 1792x1280@30, 16 Mbit/s; vapostproc needs 128-aligned width (1680 garbled); verified full screen, 0 dropped."
     }
   ],
   "padbridge_runtime": {
@@ -612,6 +620,11 @@
     ],
     "immediately_next": [
       {
+        "id": "BUG-drag-stutter",
+        "action": "Fix the drag stutter (see open_bug)",
+        "how": "Follow open_bug.next_steps"
+      },
+      {
         "id": "App-step-3",
         "action": "GTK4/libadwaita 'PadBridge' control window + .desktop launcher via `make install`",
         "how": "Status from status.json; buttons for pair, install/update tablet app, start/stop service, resolution/encoder (config.toml), start at login, logs."
@@ -706,7 +719,7 @@
       "finding": "Plausibly the same shared-PipeWire-buffer bug fixed in 876ba97; unconfirmed. Watch the journal for 'Removed virtual monitor' while windows move."
     }
   ],
-  "runtime_now": "padbridge.service active at 1792x1280; tablet connected, display/encoder/input ok",
+  "runtime_now": "padbridge.service active (1792x1280); tablet connected; drag stutter unresolved",
   "handoff": {
     "date": "2026-11-21",
     "reason": "User is continuing in a different Claude account; this section is the resume point.",
@@ -745,6 +758,25 @@
       "Tandem's -22 capture error root cause unknown (P2.1)",
       "x264enc/openh264enc fallback selection when vah264enc fails is P2.2",
       "Forcing a fresh encoder keyframe on keyframe_request (currently GOP replay only) is P2.4"
+    ]
+  },
+  "open_bug": {
+    "id": "BUG-drag-stutter",
+    "symptom": "While a window (Chrome) is dragged on the tablet (touch or mouse), the tablet stutters: in a 70-frame tablet screenshot recording, during the drag every other frame showed the wallpaper WITHOUT the window (with small fragments where it was), alternating with correct frames (r1/rec f57-f64 on 2026-11-22).",
+    "ruled_out": [
+      "Dropped/skipped frames: tablet 0 dropped, host 0 empty/corrupt skipped, 30 fps, no host warnings",
+      "Second/orphan pipeline: only one 'video started' since service start",
+      "Encoder quality: scrolling 1792x1280 test pattern encodes at 38 dB PSNR (16 Mbit/s); tu4 vs tu7 identical",
+      "Stale PipeWire memory from shallow copies: fixed in 876ba97 (deep copy), symptom remains",
+      "GNOME raw frames with a STATIC window: 481 frames all consistent"
+    ],
+    "leading_hypothesis": "Mutter sends damage-only updates during motion: each PipeWire buffer contains only the damaged rectangles redrawn on top of whatever that pool buffer held before, so a consumer that treats each buffer as a full frame shows stale regions (fragments where the window was). A correct consumer must read the per-buffer damage metadata (SPA_META_VideoDamage, possibly exposed by pipewiresrc as GstVideoRegionOfInterestMeta) and composite damaged rects onto its own last full frame. Unverified.",
+    "alternative_hypothesis": "Host feed overflow or keyframe_request replays the cached GOP, making the tablet decode older frames again (time travel). Less likely: overlay showed 0 dropped and no keyframe-request triggers were evident.",
+    "how_to_reproduce": "Service running; drag Chrome on the virtual monitor by touch on the tablet. Note: Mutter only emits frames on change, so a second consumer (`gst-launch-1.0 pipewiresrc path=<meta-screen-cast-src node> ! video/x-raw,max-framerate=30/1 ! ...`) gets 0 frames while the screen is static; it must run DURING the drag. `adb shell input swipe` on Chrome's tab strip did NOT move the window, so automated drags need another method (e.g. Mutter RemoteDesktop pointer drag on the stream, or a test window that animates).",
+    "next_steps": [
+      "Record GNOME raw frames (second pipewiresrc consumer) during a real drag and check for A-B-A flips; if present, the bug is Mutter damage handling -> implement damage-aware compositing in BridgedCapturePipeline (inspect buffer metas first: print GstBuffer meta API names during motion)",
+      "If raw frames are smooth, compare host encoded stream (decode the feed on the host) vs tablet to localize encoder vs decoder",
+      "Quick experiment: a single-pipeline consumer (pipewiresrc ! queue ! encoder, as in P1.7) during a drag, to see whether the bridged appsink path changes buffer-pool behaviour"
     ]
   }
 }
