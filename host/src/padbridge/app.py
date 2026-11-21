@@ -19,6 +19,7 @@ from padbridge.capture.service import VideoService
 from padbridge.config import Config
 from padbridge.diagnostics.status import Component, StatusFile, initial_components
 from padbridge.encode.probe import choose_encoder, probe_encoders
+from padbridge.input.touch import TouchInjector
 from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.transport.adb import Adb, AdbError
 from padbridge.transport.server import HostServer
@@ -139,6 +140,7 @@ async def run_host(
     dirty = asyncio.Event()
     feed = VideoFeed(asyncio.get_running_loop())
     video: VideoService | None = None
+    touch: TouchInjector | None = None
 
     def stream_info() -> dict[str, Any] | None:
         """Stream parameters for stream_config, or None while no video is running."""
@@ -156,6 +158,7 @@ async def run_host(
         on_change=dirty.set,
         video=feed,
         stream_info=stream_info,
+        touch=lambda: touch,
     )
     try:
         await server.start()
@@ -194,6 +197,16 @@ async def run_host(
             started = await asyncio.to_thread(video.start)
             for key, component in started.items():
                 await server.set_component(key, component)
+            backend = video.input_backend
+            if backend is not None:
+                touch = TouchInjector(backend, v.width, v.height)
+                await server.set_component(
+                    "input", Component("ok", "direct touch via Mutter RemoteDesktop")
+                )
+            else:
+                await server.set_component(
+                    "input", Component("unavailable", "no virtual monitor to send input to")
+                )
             if any(c.state == "failed" for c in started.values()):
                 detail = next(c.detail for c in started.values() if c.state == "failed")
                 log.warning("video unavailable", extra={"fields": {"detail": detail}})

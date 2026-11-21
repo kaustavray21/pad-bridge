@@ -6,7 +6,9 @@ import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONObject
 
 class Credentials(val keyId: String, val key: ByteArray)
@@ -19,6 +21,8 @@ sealed interface ConnectionState {
         val hostStatus: HostStatus? = null,
         val rttMs: Double? = null,
         val stream: StreamConfig? = null,
+        /** Status of the latest input_ack (accepted, not_ready, stale_geometry, ...). */
+        val inputStatus: String? = null,
     ) : ConnectionState
     data class Disconnected(val reason: String) : ConnectionState
     data class AuthFailed(val detail: String) : ConnectionState
@@ -43,6 +47,34 @@ class HostConnection(
     private val video: VideoSink? = null,
 ) {
     private val keyframeWanted = AtomicBoolean(false)
+    private val outgoingInput = LinkedBlockingQueue<JSONObject>(MAX_PENDING_INPUT)
+    private val inputSeq = AtomicLong(0)
+    @Volatile private var currentIo: FrameIo? = null
+    private var inputThread: Thread? = null
+
+    /**
+     * Thread-safe: send an input message (touch, pointer, ...) as soon as possible on the
+     * input writer thread, ahead of anything the connection loop is doing (§2.1). `seq` is
+     * assigned here and increases across all input types (§8). Dropped while not connected.
+     */
+    fun sendInput(message: JSONObject) {
+        if (currentIo != null) outgoingInput.offer(message.put("seq", inputSeq.incrementAndGet()))
+    }
+
+    private fun inputLoop() {
+        while (true) {
+            val message = try {
+                outgoingInput.take()
+            } catch (e: InterruptedException) {
+                return
+            }
+            try {
+                currentIo?.send(message)
+            } catch (e: IOException) {
+                // The connection loop notices the broken socket and reconnects.
+            }
+        }
+    }
 
     /** Thread-safe: ask the host to resend a keyframe (decoder error or startup). */
     fun requestKeyframe() = keyframeWanted.set(true)
@@ -53,6 +85,12 @@ class HostConnection(
     @Synchronized
     fun start() {
         running = true
+        if (inputThread == null) {
+            inputThread = Thread(::inputLoop, "padbridge-input").apply {
+                isDaemon = true
+                start()
+            }
+        }
         if (thread?.isAlive == true) return
         thread = Thread(::loop, "padbridge-connection").apply {
             isDaemon = true
@@ -114,9 +152,21 @@ class HostConnection(
         val hs = handshake(creds)
         io.send(hs.receiveChallenge(io.receiveBlocking()))
         val session = hs.receiveWelcome(io.receiveBlocking())
-        var connected = ConnectionState.Connected(session)
-        listener(connected)
+        listener(ConnectionState.Connected(session))
+        keyframeWanted.set(false)
+        outgoingInput.clear()
+        inputSeq.set(0)
+        currentIo = io
+        try {
+            return sessionLoop(io, session, socket)
+        } finally {
+            currentIo = null
+            outgoingInput.clear()
+        }
+    }
 
+    private fun sessionLoop(io: FrameIo, session: Session, socket: Socket): String {
+        var connected = ConnectionState.Connected(session)
         val hbNanos = session.heartbeatMs * 1_000_000L
         // Short reads so geometry changes and keyframe requests go out promptly.
         socket.soTimeout = minOf(session.heartbeatMs, POLL_MS)
@@ -129,7 +179,6 @@ class HostConnection(
         val onVideo: (Frame) -> Unit = { frame ->
             reassembler.push(frame)?.let { unit -> video?.onAccessUnit(unit) }
         }
-        keyframeWanted.set(false)
         while (running) {
             geometry()?.let { g ->
                 val epoch = g.optLong("epoch")
@@ -170,6 +219,13 @@ class HostConnection(
                             listener(connected)
                         }
                     }
+                    "input_ack" -> {
+                        val status = message.optString("status")
+                        if (status != connected.inputStatus) {
+                            connected = connected.copy(inputStatus = status)
+                            listener(connected)
+                        }
+                    }
                     "status" -> {
                         connected = connected.copy(hostStatus = HostStatus.fromMessage(message))
                         listener(connected)
@@ -192,6 +248,7 @@ class HostConnection(
 
     private companion object {
         const val POLL_MS = 50
+        const val MAX_PENDING_INPUT = 256
         const val KEYFRAME_REQUEST_INTERVAL_NS = 500_000_000L
     }
 
@@ -205,6 +262,7 @@ class HostConnection(
         private val pending = ArrayDeque<Frame>()
         private val buf = ByteArray(65_536)
 
+        @Synchronized
         fun send(message: JSONObject) {
             output.write(Framing.encode(Messages.encode(message)))
             output.flush()

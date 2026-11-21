@@ -30,7 +30,7 @@ class VirtualDisplay:
         appear_timeout: float = 5.0,
     ) -> None:
         self.width, self.height, self.fps = width, height, fps
-        self._mutter = mutter or MutterVirtualMonitor()
+        self._mutter = mutter or MutterVirtualMonitor(remote_desktop=True)
         self._consumer_factory = consumer_factory
         self._list_monitors = list_monitors
         self._appear_timeout = appear_timeout
@@ -70,6 +70,14 @@ class VirtualDisplay:
         self.close()
         return Component("failed", f"Mutter did not create a virtual monitor within "
                                    f"{self._appear_timeout:g} s ({size})")  # fmt: skip
+
+    @property
+    def input_backend(self) -> Any:
+        """The Mutter controller if it has a RemoteDesktop session for input, else None."""
+        stream = getattr(self._mutter, "monitor", None)
+        if self.monitor is None or getattr(stream, "remote_desktop_path", None) is None:
+            return None
+        return self._mutter
 
     def check(self) -> Component | None:
         """A failure component if the capture stream broke since the last check."""

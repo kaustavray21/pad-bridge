@@ -54,7 +54,7 @@ def initial_components(encoder_preference: str, probed: dict[str, bool]) -> dict
         "display": Component("unavailable", "virtual monitor not implemented yet (P1.6)"),
         "capture": Component("unavailable", "screen capture not implemented yet (P1.7)"),
         "encoder": encoder,
-        "input": Component("unavailable", "input injection not implemented yet (P1.9)"),
+        "input": Component("unavailable", "waiting for the virtual monitor"),
     }
 
 

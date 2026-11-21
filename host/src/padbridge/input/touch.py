@@ -1,0 +1,81 @@
+"""Direct touch: protocol ``touch`` contacts -> Mutter RemoteDesktop (PROTOCOL.md §6, §8)."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any, Protocol
+
+log = logging.getLogger("padbridge.input")
+
+MAX_SLOT = 31
+
+
+class TouchBackend(Protocol):
+    def touch_down(self, slot: int, x: float, y: float) -> None: ...
+    def touch_motion(self, slot: int, x: float, y: float) -> None: ...
+    def touch_up(self, slot: int) -> None: ...
+
+
+def clamp01(value: Any) -> float:
+    v = float(value)
+    return 0.0 if v < 0 else 1.0 if v > 1 else v
+
+
+class TouchInjector:
+    """Maps normalized video coordinates to monitor pixels and tracks active contacts.
+
+    N space is the video frame as encoded, which is the virtual monitor 1:1, so the
+    mapping is a scale by the monitor size (calibration stays identity until P3.3).
+    """
+
+    def __init__(self, backend: TouchBackend, width: int, height: int) -> None:
+        self._backend = backend
+        self.width, self.height = width, height
+        self.active: set[int] = set()
+
+    def to_monitor(self, x: Any, y: Any) -> tuple[float, float]:
+        # Pixel centres: N 0..1 covers 0..width, kept strictly inside the monitor.
+        px = min(clamp01(x) * self.width, self.width - 0.5)
+        py = min(clamp01(y) * self.height, self.height - 0.5)
+        return px, py
+
+    def apply(self, contacts: list[dict[str, Any]]) -> int:
+        """Inject contacts in order and return how many were applied.
+
+        Raises ValueError for malformed contacts.
+        """
+        applied = 0
+        for contact in contacts:
+            slot = contact.get("id")
+            action = contact.get("action")
+            if not isinstance(slot, int) or not 0 <= slot <= MAX_SLOT:
+                raise ValueError(f"bad contact id {slot!r}")
+            if action in ("down", "move"):
+                x, y = self.to_monitor(contact.get("x"), contact.get("y"))
+                if action == "down":
+                    if slot in self.active:  # missed up: restart the contact cleanly
+                        self._backend.touch_up(slot)
+                    self._backend.touch_down(slot, x, y)
+                    self.active.add(slot)
+                elif slot in self.active:
+                    self._backend.touch_motion(slot, x, y)
+                else:
+                    continue  # move without down (e.g. started in the letterbox): ignore
+            elif action in ("up", "cancel"):
+                if slot not in self.active:
+                    continue
+                self._backend.touch_up(slot)
+                self.active.discard(slot)
+            else:
+                raise ValueError(f"bad contact action {action!r}")
+            applied += 1
+        return applied
+
+    def release_all(self) -> None:
+        """Lift every active contact (disconnect, PROTOCOL.md §5.4)."""
+        for slot in sorted(self.active):
+            try:
+                self._backend.touch_up(slot)
+            except Exception as exc:  # session may already be gone
+                log.debug("touch_up during release failed", extra={"fields": {"detail": str(exc)}})
+        self.active.clear()

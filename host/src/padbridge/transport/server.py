@@ -12,6 +12,7 @@ from typing import Any
 
 from padbridge.capture.feed import VideoFeed
 from padbridge.diagnostics.status import Component, status_message
+from padbridge.input.touch import TouchInjector
 from padbridge.protocol.errors import ProtocolError
 from padbridge.protocol.framing import Frame, FrameDecoder, encode_frame
 from padbridge.protocol.handshake import HostHandshake, Session
@@ -67,6 +68,8 @@ class Connection:
         self.geometry: dict[str, Any] | None = None
         self.video_task: asyncio.Task[None] | None = None
         self.last_replay = 0.0
+        self.geometry_epochs: deque[int] = deque(maxlen=2)  # §6.2: latest two are valid
+        self.input_dropped = 0
         self._write_lock = asyncio.Lock()
 
     async def send_frames(self, frames: list[Frame]) -> None:
@@ -132,6 +135,7 @@ class HostServer:
         on_change: Callable[[], None] | None = None,
         video: VideoFeed | None = None,
         stream_info: Callable[[], dict[str, Any] | None] | None = None,
+        touch: Callable[[], TouchInjector | None] | None = None,
     ) -> None:
         self._key_lookup = key_lookup
         self._bind_host = bind_host
@@ -148,6 +152,7 @@ class HostServer:
         self._on_change = on_change or (lambda: None)
         self.video = video
         self._stream_info = stream_info or (lambda: None)
+        self._touch = touch or (lambda: None)
 
     async def start(self) -> int:
         """Listen on the preferred port, or an ephemeral one if it is taken."""
@@ -263,6 +268,9 @@ class HostServer:
             with contextlib.suppress(asyncio.CancelledError):
                 await heartbeat
             await self._stop_video(conn)
+            injector = self._touch()
+            if injector is not None and self.active in (None, conn):
+                injector.release_all()
 
     async def _dispatch(self, conn: Connection, message: dict[str, Any]) -> None:
         kind = message["type"]
@@ -282,6 +290,8 @@ class HostServer:
                     conn.rtt_ms = rtt if conn.rtt_ms is None else 0.8 * conn.rtt_ms + 0.2 * rtt
         elif kind == "geometry":
             await self._on_geometry(conn, message)
+        elif kind == "touch":
+            await self._on_touch(conn, message)
         elif kind == "keyframe_request":
             # §7.2: at most one keyframe response per 250 ms; extra requests are ignored.
             now = time.monotonic()
@@ -310,6 +320,7 @@ class HostServer:
         ):
             raise ProtocolError("invalid_message", "geometry needs epoch, surface, content_rect")
         conn.geometry = message
+        conn.geometry_epochs.append(epoch)
         info = self._stream_info()
         width, height = (info["width"], info["height"]) if info else (1, 1)
         monitor = {
@@ -331,6 +342,44 @@ class HostServer:
             await conn.send({"type": "stream_config", "stream_epoch": self.video.epoch, **info})
             self.video.subscribe()
             conn.video_task = asyncio.create_task(self._pump_video(conn))
+
+    async def _on_touch(self, conn: Connection, message: dict[str, Any]) -> None:
+        received = time.monotonic_ns()
+        assert conn.session is not None
+        if "input.touch" not in conn.session.capabilities:
+            raise ProtocolError("capability_missing", "input.touch not granted")
+        seq, contacts = message.get("seq"), message.get("contacts")
+        if not isinstance(seq, int) or not isinstance(contacts, list) or not contacts:
+            raise ProtocolError("invalid_message", "touch needs seq and contacts")
+        injector = self._touch()
+        if injector is None:
+            status = "unavailable"
+        elif not conn.geometry_epochs:
+            status = "not_ready"
+        elif message.get("epoch") not in conn.geometry_epochs:
+            status = "stale_geometry"
+        else:
+            try:
+                injector.apply(contacts)
+                status = "accepted"
+            except ValueError as exc:
+                raise ProtocolError("invalid_message", str(exc)) from None
+            except Exception as exc:
+                log.warning("touch injection failed", extra={"fields": {"detail": str(exc)}})
+                status = "unavailable"
+        if status != "accepted":
+            conn.input_dropped += 1
+        if log.isEnabledFor(logging.DEBUG) and injector is not None:
+            points = [(c.get("action"), injector.to_monitor(c.get("x", 0), c.get("y", 0)))
+                      for c in contacts]  # fmt: skip
+            log.debug("touch", extra={"fields": {"seq": seq, "status": status, "points": points}})
+        await conn.send({
+            "type": "input_ack",
+            "up_to_seq": seq,
+            "status": status,
+            "host_latency_us": (time.monotonic_ns() - received) // 1000,
+            "dropped": conn.input_dropped,
+        })  # fmt: skip
 
     async def _pump_video(self, conn: Connection) -> None:
         assert self.video is not None

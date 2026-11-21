@@ -5,7 +5,9 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.annotation.SuppressLint
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
@@ -21,7 +23,10 @@ import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.protocol.Geometry
 import local.padbridge.client.protocol.HostConnection
 import local.padbridge.client.protocol.HostStatus
+import local.padbridge.client.protocol.Pointer
 import local.padbridge.client.protocol.ProtocolVersion
+import local.padbridge.client.protocol.TouchAction
+import local.padbridge.client.protocol.TouchMapper
 import local.padbridge.client.video.DecoderStats
 import local.padbridge.client.video.VideoDecoder
 import org.json.JSONObject
@@ -40,6 +45,7 @@ class MainActivity : Activity() {
     private val geometryMessage = AtomicReference<JSONObject?>(null)
     private var geometry: Geometry? = null
     private var geometryEpoch = 0L
+    private val touchMapper = TouchMapper()
     private var state: ConnectionState = ConnectionState.Connecting
     private var stats: DecoderStats? = null
     private var shownStream: local.padbridge.client.protocol.StreamConfig? = null
@@ -86,6 +92,7 @@ class MainActivity : Activity() {
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
             override fun surfaceDestroyed(holder: SurfaceHolder) = decoder.setSurface(null)
         })
+        root.setOnTouchListener { _, event -> onTouch(event) }
         root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob ->
             if (r - l != orr - ol || b - t != ob - ot) relayout()
         }
@@ -156,6 +163,32 @@ class MainActivity : Activity() {
         overlay.text = if (playing) overlayText(state as ConnectionState.Connected, s!!) else statusText(BuildConfig.VERSION_NAME, state)
     }
 
+    /** Direct touch (PROTOCOL.md §8): window pixels -> normalized video contacts. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun onTouch(event: MotionEvent): Boolean {
+        val g = geometry ?: return true
+        if (state !is ConnectionState.Connected) return true
+        val action = when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> TouchAction.DOWN
+            MotionEvent.ACTION_POINTER_DOWN -> TouchAction.POINTER_DOWN
+            MotionEvent.ACTION_MOVE -> TouchAction.MOVE
+            MotionEvent.ACTION_POINTER_UP -> TouchAction.POINTER_UP
+            MotionEvent.ACTION_UP -> TouchAction.UP
+            MotionEvent.ACTION_CANCEL -> TouchAction.CANCEL
+            else -> return true
+        }
+        val pointers = (0 until event.pointerCount).map { Pointer(event.getPointerId(it), event.getX(it), event.getY(it)) }
+        val actionPointer = pointers.getOrNull(event.actionIndex)
+        val contacts = touchMapper.contacts(action, actionPointer, pointers, g.content)
+        if (contacts.isNotEmpty()) {
+            connection.sendInput(
+                JSONObject().put("type", "touch").put("t_us", event.eventTime * 1000).put("epoch", geometryEpoch)
+                    .put("contacts", org.json.JSONArray(contacts)),
+            )
+        }
+        return true
+    }
+
     private fun hideSystemBars() {
         window.insetsController?.let {
             it.hide(WindowInsets.Type.systemBars())
@@ -172,8 +205,9 @@ class MainActivity : Activity() {
         fun overlayText(state: ConnectionState.Connected, stats: DecoderStats): String {
             val rtt = state.rttMs?.let { "%.1f ms".format(Locale.ROOT, it) } ?: "–"
             val stream = state.stream?.let { "${it.width}x${it.height} ${it.encoder}" } ?: "–"
-            return "PadBridge · rtt $rtt · $stream · %.1f fps · %d frames · %d dropped"
-                .format(Locale.ROOT, stats.fps, stats.decoded, stats.dropped)
+            val touch = state.inputStatus?.let { " · touch $it" } ?: ""
+            return "PadBridge · rtt $rtt · $stream · %.1f fps · %d frames · %d dropped%s"
+                .format(Locale.ROOT, stats.fps, stats.decoded, stats.dropped, touch)
         }
 
         fun statusText(versionName: String, state: ConnectionState): String {

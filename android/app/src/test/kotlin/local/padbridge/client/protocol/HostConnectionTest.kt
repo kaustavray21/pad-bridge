@@ -186,6 +186,26 @@ class HostConnectionTest {
     }
 
     @Test
+    fun inputIsSentWithIncreasingSeqAndAckStatusReachesListener() {
+        val conn = connect(Credentials("pad-01", key))
+        val host = FakeHostSide(server.accept(), key)
+        awaitState<ConnectionState.Connected>()
+        fun touch(action: String) = JSONObject().put("type", "touch").put("t_us", 1).put("epoch", 1)
+            .put("contacts", org.json.JSONArray().put(JSONObject().put("id", 0).put("action", action).put("x", 0.5).put("y", 0.5)))
+        conn.sendInput(touch("down"))
+        conn.sendInput(touch("up"))
+        val first = host.recvType("touch")
+        val second = host.recvType("touch")
+        assertEquals(1L, first.getLong("seq"))
+        assertEquals(2L, second.getLong("seq"))
+        assertEquals("up", second.getJSONArray("contacts").getJSONObject(0).getString("action"))
+        host.send(JSONObject().put("type", "input_ack").put("up_to_seq", 2).put("status", "accepted")
+            .put("host_latency_us", 150).put("dropped", 0))
+        val acked = generateSequence { awaitState<ConnectionState.Connected>() }.first { it.inputStatus != null }
+        assertEquals("accepted", acked.inputStatus)
+    }
+
+    @Test
     fun stopSendsByeToHost() {
         val conn = connect(Credentials("pad-01", key))
         val host = FakeHostSide(server.accept(), key)

@@ -333,3 +333,75 @@ async def test_keyframe_requests_are_rate_limited():
         tablet.close()
     finally:
         await srv.close()
+
+
+GEOMETRY = {"type": "geometry", "epoch": 1, "surface": {"w": 2408, "h": 1720},
+            "content_rect": {"x": 0, "y": 183, "w": 2408, "h": 1354}}  # fmt: skip
+
+
+def touch_msg(seq, epoch, action, x=0.5, y=0.5):
+    return {"type": "touch", "seq": seq, "t_us": seq, "epoch": epoch,
+            "contacts": [{"id": 0, "action": action, "x": x, "y": y}]}  # fmt: skip
+
+
+async def touch_server(backend):
+    from padbridge.input.touch import TouchInjector
+
+    injector = TouchInjector(backend, 1280, 720)
+    srv = HostServer(KEYS.get, port=0, touch=lambda: injector)
+    await srv.start()
+    return srv, injector
+
+
+async def test_touch_is_injected_and_acknowledged():
+    from tests.host.test_touch import FakeBackend
+
+    backend = FakeBackend()
+    srv, _ = await touch_server(backend)
+    try:
+        tablet = FakeTablet(srv.port)
+        await tablet.connect()
+        await tablet.send(touch_msg(1, 1, "down"))
+        assert (await tablet.recv_until("input_ack"))["status"] == "not_ready"  # no geometry yet
+        await tablet.send(GEOMETRY)
+        await tablet.recv_until("geometry_ack")
+        await tablet.send(touch_msg(2, 1, "down", 0.25, 0.75))
+        ack = await tablet.recv_until("input_ack")
+        assert (ack["up_to_seq"], ack["status"], ack["dropped"]) == (2, "accepted", 1)
+        assert ack["host_latency_us"] >= 0
+        await tablet.send(touch_msg(3, 99, "up"))
+        assert (await tablet.recv_until("input_ack"))["status"] == "stale_geometry"
+        assert backend.calls == [("down", 0, 320.0, 540.0)]
+        tablet.close()  # disconnect with the finger still down
+        await until(lambda: ("up", 0) in backend.calls)
+    finally:
+        await srv.close()
+
+
+async def test_touch_needs_capability_and_reports_backend_failure():
+    from padbridge.protocol.handshake import ClientHandshake
+
+    from tests.host.test_touch import FakeBackend
+
+    srv, _ = await touch_server(FakeBackend(fail=True))
+    try:
+        tablet = FakeTablet(srv.port)
+        await tablet.connect()
+        await tablet.send(GEOMETRY)
+        await tablet.recv_until("geometry_ack")
+        await tablet.send(touch_msg(1, 1, "down"))
+        assert (await tablet.recv_until("input_ack"))["status"] == "unavailable"
+        tablet.close()
+
+        no_touch = FakeTablet(srv.port)
+        await no_touch.open()
+        hs = ClientHandshake("pad-01", KEY, capabilities=["video.h264"], app_version="t",
+                             model="t", android_sdk=34)  # fmt: skip
+        await no_touch.send(hs.receive_challenge(await no_touch.recv()))
+        hs.receive_welcome(await no_touch.recv_until("welcome"))
+        await no_touch.send(touch_msg(1, 1, "down"))
+        err = await no_touch.recv_until("error")
+        assert (err["code"], err["fatal"]) == ("capability_missing", False)
+        no_touch.close()
+    finally:
+        await srv.close()

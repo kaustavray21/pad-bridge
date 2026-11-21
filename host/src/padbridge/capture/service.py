@@ -55,6 +55,11 @@ class VideoService:
         self._failed = False
 
     @property
+    def input_backend(self) -> Any:
+        """Touch/pointer backend for the virtual monitor, or None (test source, failures)."""
+        return self._display.input_backend if self._display is not None else None
+
+    @property
     def size(self) -> str:
         return f"{self.width}x{self.height}@{self.fps}"
 
