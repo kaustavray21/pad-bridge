@@ -1,54 +1,88 @@
 package local.padbridge.client
 
 import android.app.Activity
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
-import android.graphics.Typeface
 import android.view.Gravity
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 import local.padbridge.client.protocol.ClientHandshake
 import local.padbridge.client.protocol.ConnectionState
+import local.padbridge.client.protocol.Geometry
 import local.padbridge.client.protocol.HostConnection
 import local.padbridge.client.protocol.HostStatus
 import local.padbridge.client.protocol.ProtocolVersion
+import local.padbridge.client.video.DecoderStats
+import local.padbridge.client.video.VideoDecoder
+import org.json.JSONObject
 
-/** Status screen until the display surface lands (P1.8). Connects while visible. */
+/**
+ * Fullscreen video from the host with a status overlay. Rotation is handled in place
+ * (configChanges in the manifest), so it only changes the geometry, not the connection.
+ */
 class MainActivity : Activity() {
-    private lateinit var status: TextView
+    private lateinit var root: FrameLayout
+    private lateinit var surfaceView: SurfaceView
+    private lateinit var overlay: TextView
     private lateinit var connection: HostConnection
+    private lateinit var decoder: VideoDecoder
+    private val geometryMessage = AtomicReference<JSONObject?>(null)
+    private var geometry: Geometry? = null
+    private var geometryEpoch = 0L
+    private var state: ConnectionState = ConnectionState.Connecting
+    private var stats: DecoderStats? = null
+    private var videoW = DEFAULT_W
+    private var videoH = DEFAULT_H
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        status = TextView(this).apply {
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        surfaceView = SurfaceView(this)
+        overlay = TextView(this).apply {
             typeface = Typeface.MONOSPACE
-            textSize = 18f
-            setLineSpacing(0f, 1.25f)
-            val pad = (32 * resources.displayMetrics.density).toInt()
+            setTextColor(Color.LTGRAY)
+            setShadowLayer(4f, 0f, 0f, Color.BLACK)
+            val pad = (16 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad, pad, pad)
         }
-        setContentView(
-            FrameLayout(this).apply {
-                addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-            },
-        )
+        root.addView(surfaceView, FrameLayout.LayoutParams(1, 1))
+        root.addView(overlay, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
+        setContentView(root)
+        hideSystemBars()
+
         val store = PairingStore(this)
+        decoder = VideoDecoder(
+            requestKeyframe = { connection.requestKeyframe() },
+            onStats = { s -> runOnUiThread { stats = s; render() } },
+        )
         connection = HostConnection(
             credentials = store::load,
             handshake = { creds ->
-                ClientHandshake(
-                    keyId = creds.keyId,
-                    key = creds.key,
-                    capabilities = CAPABILITIES,
-                    appVersion = BuildConfig.VERSION_NAME,
-                    model = Build.MODEL,
-                    androidSdk = Build.VERSION.SDK_INT,
-                )
+                ClientHandshake(creds.keyId, creds.key, CAPABILITIES, BuildConfig.VERSION_NAME, Build.MODEL, Build.VERSION.SDK_INT)
             },
-            listener = { state -> runOnUiThread { status.text = statusText(BuildConfig.VERSION_NAME, state) } },
+            listener = { s -> runOnUiThread { onState(s) } },
+            geometry = { geometryMessage.get() },
+            video = decoder,
         )
-        status.text = statusText(BuildConfig.VERSION_NAME, ConnectionState.Connecting)
+        surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) = decoder.setSurface(holder.surface)
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+            override fun surfaceDestroyed(holder: SurfaceHolder) = decoder.setSurface(null)
+        })
+        root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob ->
+            if (r - l != orr - ol || b - t != ob - ot) relayout()
+        }
+        render()
     }
 
     override fun onStart() {
@@ -61,8 +95,75 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
+    override fun onDestroy() {
+        decoder.close()
+        super.onDestroy()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    private fun onState(newState: ConnectionState) {
+        state = newState
+        val stream = (newState as? ConnectionState.Connected)?.stream
+        if (stream != null && (stream.width != videoW || stream.height != videoH)) {
+            videoW = stream.width
+            videoH = stream.height
+            relayout()
+        }
+        if (newState !is ConnectionState.Connected) stats = null
+        render()
+    }
+
+    /** Letterbox the video in the window and publish a new geometry epoch if it changed. */
+    private fun relayout() {
+        val w = root.width
+        val h = root.height
+        if (w <= 0 || h <= 0) return
+        val box = Geometry.fit(w, h, videoW, videoH)
+        surfaceView.layoutParams = FrameLayout.LayoutParams(box.w, box.h).apply {
+            leftMargin = box.x
+            topMargin = box.y
+        }
+        @Suppress("DEPRECATION")
+        val rotation = (if (Build.VERSION.SDK_INT >= 30) display?.rotation else windowManager.defaultDisplay.rotation) ?: 0
+        val next = Geometry(w, h, box, rotation * 90, resources.displayMetrics.densityDpi)
+        if (next != geometry) {
+            geometry = next
+            geometryEpoch += 1
+            geometryMessage.set(next.toMessage(geometryEpoch))
+        }
+    }
+
+    private fun render() {
+        val s = stats
+        val playing = state is ConnectionState.Connected && s != null && s.decoded > 0
+        overlay.textSize = if (playing) 12f else 18f
+        overlay.setBackgroundColor(if (playing) 0x66000000 else Color.TRANSPARENT)
+        overlay.text = if (playing) overlayText(state as ConnectionState.Connected, s!!) else statusText(BuildConfig.VERSION_NAME, state)
+    }
+
+    private fun hideSystemBars() {
+        window.insetsController?.let {
+            it.hide(WindowInsets.Type.systemBars())
+            it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
     companion object {
         val CAPABILITIES = listOf("video.h264", "input.touch", "input.pointer", "input.keyboard", "input.text")
+        private const val DEFAULT_W = 1280
+        private const val DEFAULT_H = 720
+
+        /** One-line overlay while video plays. */
+        fun overlayText(state: ConnectionState.Connected, stats: DecoderStats): String {
+            val rtt = state.rttMs?.let { "%.1f ms".format(Locale.ROOT, it) } ?: "–"
+            val stream = state.stream?.let { "${it.width}x${it.height} ${it.encoder}" } ?: "–"
+            return "PadBridge · rtt $rtt · $stream · %.1f fps · %d frames · %d dropped"
+                .format(Locale.ROOT, stats.fps, stats.decoded, stats.dropped)
+        }
 
         fun statusText(versionName: String, state: ConnectionState): String {
             val host = when (state) {
@@ -91,6 +192,7 @@ class MainActivity : Activity() {
                         if (c.detail.isNotEmpty()) lines += row("", c.detail)
                     }
                 }
+                state.stream?.let { lines += row("video", "${it.width}x${it.height}@${it.fps} ${it.encoder} · waiting for first frame") }
             }
             return lines.joinToString("\n")
         }

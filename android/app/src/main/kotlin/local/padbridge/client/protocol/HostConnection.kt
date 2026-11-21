@@ -6,6 +6,7 @@ import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
 
 class Credentials(val keyId: String, val key: ByteArray)
@@ -17,6 +18,7 @@ sealed interface ConnectionState {
         val session: Session,
         val hostStatus: HostStatus? = null,
         val rttMs: Double? = null,
+        val stream: StreamConfig? = null,
     ) : ConnectionState
     data class Disconnected(val reason: String) : ConnectionState
     data class AuthFailed(val detail: String) : ConnectionState
@@ -36,7 +38,15 @@ class HostConnection(
     private val retryDelayMs: Long = 1_000,
     private val authRetryDelayMs: Long = 15_000,
     private val handshakeTimeoutMs: Int = 5_000,
+    /** Current geometry message (with its epoch), or null until the surface is laid out. */
+    private val geometry: () -> JSONObject? = { null },
+    private val video: VideoSink? = null,
 ) {
+    private val keyframeWanted = AtomicBoolean(false)
+
+    /** Thread-safe: ask the host to resend a keyframe (decoder error or startup). */
+    fun requestKeyframe() = keyframeWanted.set(true)
+
     @Volatile private var running = false
     private var thread: Thread? = null
 
@@ -108,15 +118,45 @@ class HostConnection(
         listener(connected)
 
         val hbNanos = session.heartbeatMs * 1_000_000L
-        socket.soTimeout = session.heartbeatMs
+        // Short reads so geometry changes and keyframe requests go out promptly.
+        socket.soTimeout = minOf(session.heartbeatMs, POLL_MS)
         var lastRx = System.nanoTime()
         var lastPing = lastRx
+        var sentGeometryEpoch: Long? = null
+        var streamEpoch: Long? = null
+        var lastKeyframeRequest = 0L
+        val reassembler = Reassembler()
+        val onVideo: (Frame) -> Unit = { frame ->
+            reassembler.push(frame)?.let { unit -> video?.onAccessUnit(unit) }
+        }
+        keyframeWanted.set(false)
         while (running) {
-            val messages = io.poll()
+            geometry()?.let { g ->
+                val epoch = g.optLong("epoch")
+                if (epoch != sentGeometryEpoch) {
+                    io.send(g)
+                    sentGeometryEpoch = epoch
+                }
+            }
+            val epoch = streamEpoch
+            if (epoch != null && System.nanoTime() - lastKeyframeRequest >= KEYFRAME_REQUEST_INTERVAL_NS &&
+                keyframeWanted.getAndSet(false)
+            ) {
+                lastKeyframeRequest = System.nanoTime()
+                io.send(JSONObject().put("type", "keyframe_request").put("stream_epoch", epoch).put("reason", "decoder_error"))
+            }
+            val messages = io.poll(onVideo)
             val now = System.nanoTime()
             if (messages != null) lastRx = now
             for (message in messages.orEmpty()) {
                 when (message.optString("type")) {
+                    "stream_config" -> {
+                        val config = StreamConfig.fromMessage(message)
+                        streamEpoch = config.streamEpoch
+                        video?.onStreamConfig(config)
+                        connected = connected.copy(stream = config)
+                        listener(connected)
+                    }
                     "ping" -> io.send(
                         JSONObject().put("type", "pong").put("t_us", now / 1000)
                             .put("echo_t_us", message.optLong("t_us")),
@@ -150,6 +190,11 @@ class HostConnection(
         return "stopped"
     }
 
+    private companion object {
+        const val POLL_MS = 50
+        const val KEYFRAME_REQUEST_INTERVAL_NS = 500_000_000L
+    }
+
     private fun sleepWhileRunning(ms: Long) {
         val end = System.nanoTime() + ms * 1_000_000
         while (running && System.nanoTime() < end) Thread.sleep(50)
@@ -171,8 +216,11 @@ class HostConnection(
             return Messages.decode(pending.removeFirst())
         }
 
-        /** Returns decoded messages, or null if nothing arrived before the socket timeout. */
-        fun poll(): List<JSONObject>? {
+        /**
+         * Returns decoded control/input messages (video frames go to [onVideo]), or null if
+         * nothing arrived before the socket timeout.
+         */
+        fun poll(onVideo: (Frame) -> Unit = {}): List<JSONObject>? {
             try {
                 read()
             } catch (e: SocketTimeoutException) {
@@ -180,8 +228,13 @@ class HostConnection(
             }
             val out = mutableListOf<JSONObject>()
             while (pending.isNotEmpty()) {
+                val frame = pending.removeFirst()
+                if (frame.channel == Channel.VIDEO) {
+                    onVideo(frame)
+                    continue
+                }
                 try {
-                    out += Messages.decode(pending.removeFirst())
+                    out += Messages.decode(frame)
                 } catch (e: ProtocolException) {
                     if (e.fatal) throw e
                     send(e.toMessage())

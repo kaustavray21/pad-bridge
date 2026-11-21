@@ -5,7 +5,7 @@ import contextlib
 
 import pytest
 from padbridge.protocol.errors import ProtocolError
-from padbridge.protocol.framing import FrameDecoder, encode_frame
+from padbridge.protocol.framing import Channel, FrameDecoder, encode_frame
 from padbridge.protocol.handshake import ClientHandshake
 from padbridge.protocol.messages import decode_message, encode_message
 from padbridge.transport.server import AuthThrottle, HostServer
@@ -36,7 +36,8 @@ class FakeTablet:
             chunk = await asyncio.wait_for(self.reader.read(65536), timeout)
             if not chunk:
                 raise ConnectionResetError
-            self.pending += self.decoder.feed(chunk)
+            # Video chunks are not JSON; tests that need them read the socket directly.
+            self.pending += [f for f in self.decoder.feed(chunk) if f.channel != Channel.VIDEO]
         return decode_message(self.pending.pop(0))
 
     async def recv_until(self, msg_type, timeout=3.0):
@@ -252,3 +253,83 @@ async def test_pong_updates_rtt_and_session_description(server):
     assert info["client"] == {"app_version": "test", "model": "test", "android_sdk": 34}
     assert info["rtt_ms"] >= 0 and info["key_id"] == "pad-01"
     tablet.close()
+
+
+async def test_geometry_starts_stream_config_and_gop_replay():
+    from padbridge.capture.feed import VideoFeed
+    from padbridge.capture.pipeline import EncodedUnit
+    from padbridge.protocol.framing import Channel
+    from padbridge.protocol.video import Reassembler
+
+    feed = VideoFeed(asyncio.get_running_loop())
+    feed.push(EncodedUnit(b"\x00\x00\x00\x01\x65" + b"k" * 70_000, 1, True))  # key, 2 chunks
+    feed.push(EncodedUnit(b"\x00\x00\x00\x01\x41delta", 2, False))
+    info = {"codec": "h264", "width": 1280, "height": 720, "fps": 30, "encoder": "x264enc"}
+    srv = HostServer(KEYS.get, port=0, video=feed, stream_info=lambda: info)
+    await srv.start()
+    try:
+        tablet = FakeTablet(srv.port)
+        await tablet.connect()
+        geometry = {"type": "geometry", "epoch": 1, "surface": {"w": 2408, "h": 1720},
+                    "content_rect": {"x": 0, "y": 183, "w": 2408, "h": 1354},
+                    "device_rotation": 90, "video_rotation": 0,
+                    "insets": {"left": 0, "top": 0, "right": 0, "bottom": 0},
+                    "density_dpi": 360}  # fmt: skip
+        await tablet.send(geometry)
+        ack = await tablet.recv_until("geometry_ack")
+        assert ack["epoch"] == 1 and ack["monitor"]["logical_width"] == 1280
+        config = await tablet.recv_until("stream_config")
+        assert (config["stream_epoch"], config["width"], config["encoder"]) == (1, 1280, "x264enc")
+
+        reasm, units = Reassembler(), []
+        while len(units) < 2:
+            chunk = await asyncio.wait_for(tablet.reader.read(65536), 3)
+            for frame in tablet.decoder.feed(chunk):
+                if frame.channel is Channel.VIDEO:
+                    au = reasm.push(frame)
+                    if au:
+                        units.append(au)
+        assert [u.keyframe for u in units] == [True, False]
+        assert units[0].data.endswith(b"k" * 10)
+        assert feed.subscribed
+        await tablet.send({"type": "bye", "reason": "user"})
+        await until(lambda: not feed.subscribed)
+    finally:
+        await srv.close()
+
+
+async def test_bad_geometry_is_a_non_fatal_error(server):
+    tablet = FakeTablet(server.port)
+    await tablet.connect()
+    await tablet.send({"type": "geometry", "epoch": "one"})
+    err = await tablet.recv_until("error")
+    assert (err["code"], err["fatal"]) == ("invalid_message", False)
+    await tablet.send({"type": "ping", "t_us": 3})
+    assert (await tablet.recv_until("pong"))["echo_t_us"] == 3
+    tablet.close()
+
+
+async def test_keyframe_requests_are_rate_limited():
+    from padbridge.capture.feed import VideoFeed
+    from padbridge.capture.pipeline import EncodedUnit
+
+    feed = VideoFeed(asyncio.get_running_loop())
+    feed.push(EncodedUnit(b"\x00\x00\x00\x01\x65key", 1, True))
+    info = {"codec": "h264", "width": 1280, "height": 720, "fps": 30, "encoder": "x264enc"}
+    srv = HostServer(KEYS.get, port=0, video=feed, stream_info=lambda: info)
+    await srv.start()
+    try:
+        tablet = FakeTablet(srv.port)
+        await tablet.connect()
+        await tablet.send({"type": "geometry", "epoch": 1, "surface": {"w": 1, "h": 1},
+                           "content_rect": {"x": 0, "y": 0, "w": 1, "h": 1}})  # fmt: skip
+        await tablet.recv_until("stream_config")
+        replays_before = feed.stats.replays
+        for _ in range(10):
+            await tablet.send({"type": "keyframe_request", "stream_epoch": 1})
+        await tablet.send({"type": "ping", "t_us": 1})
+        await tablet.recv_until("pong")
+        assert feed.stats.replays - replays_before == 1  # 10 requests within 250 ms -> 1 replay
+        tablet.close()
+    finally:
+        await srv.close()

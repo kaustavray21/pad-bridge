@@ -10,15 +10,18 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any
 
+from padbridge.capture.feed import VideoFeed
 from padbridge.diagnostics.status import Component, status_message
 from padbridge.protocol.errors import ProtocolError
 from padbridge.protocol.framing import Frame, FrameDecoder, encode_frame
 from padbridge.protocol.handshake import HostHandshake, Session
 from padbridge.protocol.messages import decode_message, encode_message
+from padbridge.protocol.video import chunk_access_unit
 
 log = logging.getLogger("padbridge.transport")
 
 KeyLookup = Callable[[str], bytes | None]
+KEYFRAME_MIN_INTERVAL = 0.25
 
 
 class AuthThrottle:
@@ -61,7 +64,18 @@ class Connection:
         self.client: dict[str, Any] = {}
         self.started_at = 0.0
         self.rtt_ms: float | None = None
+        self.geometry: dict[str, Any] | None = None
+        self.video_task: asyncio.Task[None] | None = None
+        self.last_replay = 0.0
         self._write_lock = asyncio.Lock()
+
+    async def send_frames(self, frames: list[Frame]) -> None:
+        """Send frames one at a time so control/input frames can interleave (§2.1)."""
+        for frame in frames:
+            data = encode_frame(frame)
+            async with self._write_lock:
+                self.writer.write(data)
+                await self.writer.drain()
 
     def describe(self) -> dict[str, Any]:
         """Session summary for the status snapshot (no secrets)."""
@@ -116,6 +130,8 @@ class HostServer:
         throttle: AuthThrottle | None = None,
         components: dict[str, Component] | None = None,
         on_change: Callable[[], None] | None = None,
+        video: VideoFeed | None = None,
+        stream_info: Callable[[], dict[str, Any] | None] | None = None,
     ) -> None:
         self._key_lookup = key_lookup
         self._bind_host = bind_host
@@ -130,6 +146,8 @@ class HostServer:
         self.sessions_started = 0
         self.components: dict[str, Component] = dict(components or {})
         self._on_change = on_change or (lambda: None)
+        self.video = video
+        self._stream_info = stream_info or (lambda: None)
 
     async def start(self) -> int:
         """Listen on the preferred port, or an ephemeral one if it is taken."""
@@ -234,11 +252,17 @@ class HostServer:
                         raise
                     await conn.send(exc.to_message())
                     continue
-                await self._dispatch(conn, message)
+                try:
+                    await self._dispatch(conn, message)
+                except ProtocolError as exc:
+                    if exc.fatal:
+                        raise
+                    await conn.send(exc.to_message())
         finally:
             heartbeat.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await heartbeat
+            await self._stop_video(conn)
 
     async def _dispatch(self, conn: Connection, message: dict[str, Any]) -> None:
         kind = message["type"]
@@ -256,6 +280,15 @@ class HostServer:
                 rtt = (time.monotonic_ns() // 1000 - echo) / 1000
                 if 0 <= rtt < 60_000:
                     conn.rtt_ms = rtt if conn.rtt_ms is None else 0.8 * conn.rtt_ms + 0.2 * rtt
+        elif kind == "geometry":
+            await self._on_geometry(conn, message)
+        elif kind == "keyframe_request":
+            # §7.2: at most one keyframe response per 250 ms; extra requests are ignored.
+            now = time.monotonic()
+            ready = self.video is not None and conn.video_task is not None
+            if ready and now - conn.last_replay >= KEYFRAME_MIN_INTERVAL:
+                conn.last_replay = now
+                self.video.replay()
         elif kind == "bye":
             await conn.close(f"client bye ({message.get('reason', 'unspecified')})")
         elif kind == "error":
@@ -264,6 +297,59 @@ class HostServer:
                 await conn.close(f"client error {message.get('code')}")
         else:
             log.debug("message not handled yet", extra={"fields": {"type": kind}})
+
+    async def _on_geometry(self, conn: Connection, message: dict[str, Any]) -> None:
+        """Acknowledge the client's geometry, then start video (PROTOCOL.md §5 step 4, §6)."""
+        epoch = message.get("epoch")
+        surface = message.get("surface")
+        rect = message.get("content_rect")
+        if (
+            not isinstance(epoch, int)
+            or not isinstance(surface, dict)
+            or not isinstance(rect, dict)
+        ):
+            raise ProtocolError("invalid_message", "geometry needs epoch, surface, content_rect")
+        conn.geometry = message
+        info = self._stream_info()
+        width, height = (info["width"], info["height"]) if info else (1, 1)
+        monitor = {
+            "logical_width": width,
+            "logical_height": height,
+            "physical_width": width,
+            "physical_height": height,
+            "scale": 1.0,
+        }
+        ack = {"type": "geometry_ack", "epoch": epoch, "monitor": monitor}
+        await conn.send(ack | {"calibration_applied": False})
+        fields = {
+            "epoch": epoch,
+            "surface": f"{surface.get('w')}x{surface.get('h')}",
+            "content": f"{rect.get('w')}x{rect.get('h')}",
+        }
+        log.info("geometry", extra={"fields": fields})
+        if self.video is not None and info is not None and conn.video_task is None:
+            await conn.send({"type": "stream_config", "stream_epoch": self.video.epoch, **info})
+            self.video.subscribe()
+            conn.video_task = asyncio.create_task(self._pump_video(conn))
+
+    async def _pump_video(self, conn: Connection) -> None:
+        assert self.video is not None
+        try:
+            while not conn.closed.is_set():
+                au = await self.video.next()
+                await conn.send_frames(chunk_access_unit(au))
+        except (ConnectionError, RuntimeError) as exc:
+            log.debug("video pump stopped", extra={"fields": {"detail": str(exc)}})
+
+    async def _stop_video(self, conn: Connection) -> None:
+        task, conn.video_task = conn.video_task, None
+        if task is None:
+            return
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+        if self.video is not None and (self.active is None or self.active is conn):
+            self.video.unsubscribe()
 
     async def set_component(self, key: str, component: Component) -> None:
         """Update one component and push a status message to the client if it changed."""

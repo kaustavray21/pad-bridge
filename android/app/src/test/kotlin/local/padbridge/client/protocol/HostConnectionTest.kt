@@ -27,6 +27,10 @@ class HostConnectionTest {
         server.close()
     }
 
+    private val videoUnits = LinkedBlockingQueue<AccessUnit>()
+    private val streamConfigs = LinkedBlockingQueue<StreamConfig>()
+    private var geometryMessage: JSONObject? = null
+
     private fun connect(creds: Credentials?) = HostConnection(
         credentials = { creds },
         handshake = { c ->
@@ -37,6 +41,11 @@ class HostConnectionTest {
         port = server.localPort,
         retryDelayMs = 50,
         authRetryDelayMs = 50,
+        geometry = { geometryMessage },
+        video = object : VideoSink {
+            override fun onStreamConfig(config: StreamConfig) { streamConfigs.put(config) }
+            override fun onAccessUnit(unit: AccessUnit) { videoUnits.put(unit) }
+        },
     ).also { connection = it; it.start() }
 
     private inline fun <reified T : ConnectionState> awaitState(timeoutMs: Long = 5_000): T {
@@ -92,6 +101,11 @@ class HostConnectionTest {
             return Messages.decode(pending.removeFirst())
         }
 
+        fun sendRaw(bytes: ByteArray) {
+            socket.getOutputStream().write(bytes)
+            socket.getOutputStream().flush()
+        }
+
         fun recvType(type: String): JSONObject {
             while (true) recv().let { if (it.getString("type") == type) return it }
         }
@@ -140,6 +154,35 @@ class HostConnectionTest {
         val withRtt = generateSequence { awaitState<ConnectionState.Connected>() }.first { it.rttMs != null }
         assertTrue(withRtt.rttMs!! >= 0.0)
         assertEquals(withStatus.hostStatus, withRtt.hostStatus) // status survives RTT updates
+    }
+
+    @Test
+    fun geometryThenStreamConfigThenVideoReachesSinkAndKeyframeRequestsAreSent() {
+        geometryMessage = Geometry(2408, 1720, Box(0, 183, 2408, 1354), 90, 360).toMessage(1)
+        val conn = connect(Credentials("pad-01", key))
+        val host = FakeHostSide(server.accept(), key)
+        val geometry = host.recvType("geometry")
+        assertEquals(1354, geometry.getJSONObject("content_rect").getInt("h"))
+        host.send(
+            JSONObject().put("type", "stream_config").put("stream_epoch", 1).put("codec", "h264")
+                .put("width", 1280).put("height", 720).put("fps", 30).put("encoder", "vah264enc"),
+        )
+        assertEquals(1280, streamConfigs.poll(5, TimeUnit.SECONDS)!!.width)
+        // Shared vector "delta_three_chunks": three video frames forming one access unit.
+        val vec = org.json.JSONObject(java.io.File(Vectors.root, "protocol/test-vectors/v1/video.json").readText())
+            .getJSONArray("access_units").getJSONObject(1)
+        val frames = vec.getJSONArray("frames_hex")
+        for (i in 0 until frames.length()) host.sendRaw(hex(frames.getString(i)))
+        val unit = videoUnits.poll(5, TimeUnit.SECONDS)!!
+        assertEquals(100, unit.data.size)
+        assertEquals(2L, unit.streamEpoch)
+
+        conn.requestKeyframe()
+        assertEquals(1L, host.recvType("keyframe_request").getLong("stream_epoch"))
+
+        // A new geometry epoch (rotation) is sent once.
+        geometryMessage = Geometry(2408, 1720, Box(0, 183, 2408, 1354), 270, 360).toMessage(2)
+        assertEquals(270, host.recvType("geometry").getInt("device_rotation"))
     }
 
     @Test

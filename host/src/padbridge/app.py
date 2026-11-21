@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__
+from padbridge.capture.feed import VideoFeed
 from padbridge.capture.service import VideoService
 from padbridge.config import Config
 from padbridge.diagnostics.status import Component, StatusFile, initial_components
@@ -136,6 +137,16 @@ async def run_host(
             "selected": components["encoder"].name or "none"}},
     )  # fmt: skip
     dirty = asyncio.Event()
+    feed = VideoFeed(asyncio.get_running_loop())
+    video: VideoService | None = None
+
+    def stream_info() -> dict[str, Any] | None:
+        """Stream parameters for stream_config, or None while no video is running."""
+        if video is None or video.pipeline is None or not use_display:
+            return None
+        return {"codec": "h264", "width": video.width, "height": video.height,
+                "fps": video.fps, "encoder": video.encoder}  # fmt: skip
+
     server = HostServer(
         keystore.get,
         bind_host=config.bind_host,
@@ -143,6 +154,8 @@ async def run_host(
         host_version=__version__,
         components=components,
         on_change=dirty.set,
+        video=feed,
+        stream_info=stream_info,
     )
     try:
         await server.start()
@@ -152,8 +165,9 @@ async def run_host(
         raise
     v = config.video
     video = VideoService(
-        v.source, choose_encoder(v.encoder, probed), v.width, v.height, v.fps, v.bitrate_kbps
-    )
+        v.source, choose_encoder(v.encoder, probed), v.width, v.height, v.fps, v.bitrate_kbps,
+        on_unit=feed.submit,
+    )  # fmt: skip
     supervisor = (
         ReverseSupervisor(Adb(serial=config.adb_serial), config.port, server.port)
         if use_adb
