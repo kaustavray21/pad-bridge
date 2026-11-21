@@ -1,0 +1,101 @@
+"""Thin wrapper around the adb CLI. Only ever touches PadBridge's own reverse rule."""
+
+from __future__ import annotations
+
+import contextlib
+import subprocess
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+
+Runner = Callable[..., subprocess.CompletedProcess[str]]
+
+
+class AdbError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class Device:
+    serial: str
+    state: str
+
+
+class Adb:
+    def __init__(
+        self, adb: str = "adb", serial: str | None = None, runner: Runner = subprocess.run
+    ) -> None:
+        self._adb = adb
+        self.serial = serial
+        self._runner = runner
+
+    def _run(self, *args: str, device: bool = True, timeout: float = 10) -> str:
+        cmd: list[str] = [self._adb]
+        if device and self.serial:
+            cmd += ["-s", self.serial]
+        cmd += list(args)
+        try:
+            proc = self._runner(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        except FileNotFoundError:
+            raise AdbError(f"{self._adb} not found; install android-tools-adb") from None
+        except subprocess.TimeoutExpired:
+            raise AdbError(f"timed out: {' '.join(args)}") from None
+        if proc.returncode != 0:
+            raise AdbError((proc.stderr or proc.stdout).strip() or f"adb exited {proc.returncode}")
+        return proc.stdout
+
+    def devices(self) -> list[Device]:
+        out = self._run("devices", device=False)
+        found = []
+        for line in out.splitlines()[1:]:
+            parts = line.split()
+            if len(parts) >= 2:
+                found.append(Device(parts[0], parts[1]))
+        return found
+
+    def select_device(self) -> str:
+        """Pick the configured serial, or the only authorised device. Sets self.serial."""
+        devices = self.devices()
+        if self.serial:
+            match = [d for d in devices if d.serial == self.serial]
+            if not match:
+                raise AdbError("configured tablet is not connected")
+            if match[0].state != "device":
+                raise AdbError(f"tablet state is {match[0].state!r}; authorise USB debugging")
+            return self.serial
+        ready = [d for d in devices if d.state == "device"]
+        if not ready:
+            if any(d.state == "unauthorized" for d in devices):
+                raise AdbError("tablet is unauthorized; accept the USB debugging prompt")
+            raise AdbError("no ADB device connected")
+        if len(ready) > 1:
+            raise AdbError("more than one ADB device; set adb_serial or pass --serial")
+        self.serial = ready[0].serial
+        return self.serial
+
+    def reverse(self, device_port: int, host_port: int) -> None:
+        self._run("reverse", f"tcp:{device_port}", f"tcp:{host_port}")
+
+    def remove_reverse(self, device_port: int) -> None:
+        # The rule may already be gone (device unplugged or never added).
+        with contextlib.suppress(AdbError):
+            self._run("reverse", "--remove", f"tcp:{device_port}")
+
+    def reverse_rules(self) -> list[str]:
+        return [
+            line.strip() for line in self._run("reverse", "--list").splitlines() if line.strip()
+        ]
+
+    def has_reverse(self, device_port: int, host_port: int) -> bool:
+        want = f"tcp:{device_port} tcp:{host_port}"
+        return any(rule.endswith(want) for rule in self.reverse_rules())
+
+    def broadcast(self, component: str, extras: Sequence[tuple[str, str]]) -> int:
+        """Send an explicit broadcast; returns the receiver's result code."""
+        args = ["shell", "am", "broadcast", "-n", component]
+        for key, value in extras:
+            args += ["--es", key, value]
+        out = self._run(*args)
+        for token in out.split():
+            if token.startswith("result="):
+                return int(token.split("=", 1)[1])
+        raise AdbError(f"unexpected am broadcast output: {out.strip()}")

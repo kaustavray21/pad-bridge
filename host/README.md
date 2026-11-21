@@ -42,3 +42,16 @@ encoder = "auto"        # auto | vah264enc | x264enc | openh264enc
 ```
 
 `bind_host` must be a loopback address; protocol v1 must never listen on a network interface. Pairing keys are never stored in this file.
+
+## Pairing and running
+
+```sh
+make android-install            # install the debug app on the tablet
+.venv/bin/padbridge pair        # create a key and deliver it to the app over ADB
+.venv/bin/padbridge run         # serve until Ctrl-C; manages `adb reverse tcp:27200`
+```
+
+- Keys are stored in `~/.local/state/padbridge/pairing-keys.json` (mode 0600). The key is passed to `adb shell am broadcast` once during pairing, so it is briefly visible in the host's process list.
+- The pairing receiver requires `android.permission.DUMP`, which the ADB shell holds but ordinary apps cannot obtain.
+- `run` only adds and removes its own `tcp:27200` reverse rule (never `--remove-all`) and re-adds it when the tablet is reconnected.
+- If host port 27200 is taken, the host listens on an ephemeral port and maps device port 27200 to it.

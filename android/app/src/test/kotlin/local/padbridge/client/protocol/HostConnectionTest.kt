@@ -1,0 +1,154 @@
+package local.padbridge.client.protocol
+
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.Base64
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import local.padbridge.client.protocol.Vectors.hex
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class HostConnectionTest {
+    private val key = hex(Vectors.framing.getJSONObject("handshake").getString("key_hex"))
+    private val server = ServerSocket(0, 5, InetAddress.getLoopbackAddress())
+    private val states = LinkedBlockingQueue<ConnectionState>()
+    private var connection: HostConnection? = null
+
+    @After
+    fun tearDown() {
+        connection?.stop()
+        connection?.join(3_000)
+        server.close()
+    }
+
+    private fun connect(creds: Credentials?) = HostConnection(
+        credentials = { creds },
+        handshake = { c ->
+            ClientHandshake(c.keyId, c.key, listOf("video.h264"), "test", "jvm", 34)
+        },
+        listener = { states.put(it) },
+        host = "127.0.0.1",
+        port = server.localPort,
+        retryDelayMs = 50,
+        authRetryDelayMs = 50,
+    ).also { connection = it; it.start() }
+
+    private inline fun <reified T : ConnectionState> awaitState(timeoutMs: Long = 5_000): T {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000
+        while (System.nanoTime() < deadline) {
+            val s = states.poll(100, TimeUnit.MILLISECONDS)
+            if (s is T) return s
+        }
+        fail("no ${T::class.simpleName} state")
+        throw AssertionError()
+    }
+
+    /** Minimal host: challenge, verify hello, welcome. Returns I/O helpers for the test. */
+    private class FakeHostSide(val socket: Socket, key: ByteArray, acceptProof: Boolean = true) {
+        private val decoder = FrameDecoder()
+        private val pending = ArrayDeque<Frame>()
+        private val hostNonce = ByteArray(32) { 7 }
+
+        init {
+            socket.soTimeout = 5_000
+            send(JSONObject().put("type", "challenge").put("host_nonce", Base64.getEncoder().encodeToString(hostNonce)))
+            val hello = recv()
+            val auth = hello.getJSONObject("auth")
+            val clientNonce = Base64.getDecoder().decode(auth.getString("client_nonce"))
+            val ok = acceptProof &&
+                Proofs.compute(key, Proofs.LABEL_HELLO, hostNonce, clientNonce) == auth.getString("proof")
+            if (ok) {
+                send(
+                    JSONObject().put("type", "welcome")
+                        .put("protocol", JSONObject().put("major", 1).put("minor", 0))
+                        .put("session_id", "s-${socket.port}").put("host_version", "fake")
+                        .put("capabilities", org.json.JSONArray(listOf("video.h264")))
+                        .put("heartbeat_ms", 100)
+                        .put("auth", JSONObject().put("proof", Proofs.compute(key, Proofs.LABEL_WELCOME, hostNonce, clientNonce))),
+                )
+            } else {
+                send(ProtocolException("auth_failed", "proof rejected").toMessage())
+            }
+        }
+
+        fun send(m: JSONObject) {
+            socket.getOutputStream().write(Framing.encode(Messages.encode(m)))
+            socket.getOutputStream().flush()
+        }
+
+        fun recv(): JSONObject {
+            val buf = ByteArray(65_536)
+            while (pending.isEmpty()) {
+                val n = socket.getInputStream().read(buf)
+                if (n < 0) throw java.io.EOFException()
+                pending.addAll(decoder.feed(buf, 0, n))
+            }
+            return Messages.decode(pending.removeFirst())
+        }
+
+        fun recvType(type: String): JSONObject {
+            while (true) recv().let { if (it.getString("type") == type) return it }
+        }
+    }
+
+    @Test
+    fun connectsAnswersPingsAndReconnectsAfterHostBye() {
+        connect(Credentials("pad-01", key))
+        val first = FakeHostSide(server.accept(), key)
+        val connected = awaitState<ConnectionState.Connected>()
+        assertEquals(100, connected.session.heartbeatMs)
+
+        first.send(JSONObject().put("type", "ping").put("t_us", 99))
+        assertEquals(99L, first.recvType("pong").getLong("echo_t_us"))
+        assertTrue(first.recvType("ping").getLong("t_us") > 0) // client heartbeat
+
+        first.send(JSONObject().put("type", "bye").put("reason", "restart"))
+        assertEquals("host bye (restart)", awaitState<ConnectionState.Disconnected>().reason)
+
+        FakeHostSide(server.accept(), key) // client comes back on its own
+        awaitState<ConnectionState.Connected>()
+    }
+
+    @Test
+    fun stopSendsByeToHost() {
+        val conn = connect(Credentials("pad-01", key))
+        val host = FakeHostSide(server.accept(), key)
+        awaitState<ConnectionState.Connected>()
+        conn.stop()
+        assertEquals("user", host.recvType("bye").getString("reason"))
+    }
+
+    @Test
+    fun silentHostTimesOut() {
+        connect(Credentials("pad-01", key))
+        FakeHostSide(server.accept(), key) // never sends heartbeats or replies
+        assertEquals("heartbeat timeout", awaitState<ConnectionState.Disconnected>().reason)
+    }
+
+    @Test
+    fun rejectedProofReportsAuthFailed() {
+        connect(Credentials("pad-01", key))
+        FakeHostSide(server.accept(), key, acceptProof = false)
+        assertEquals("proof rejected", awaitState<ConnectionState.AuthFailed>().detail)
+    }
+
+    @Test
+    fun missingCredentialsReportNotPaired() {
+        connect(null)
+        awaitState<ConnectionState.NotPaired>()
+    }
+
+    @Test
+    fun noListenerReportsDisconnectedAndRetries() {
+        server.close()
+        connect(Credentials("pad-01", key))
+        assertEquals("host not running", awaitState<ConnectionState.Disconnected>().reason)
+        awaitState<ConnectionState.Connecting>()
+    }
+}

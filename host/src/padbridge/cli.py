@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
+import base64
 import json
 import logging
 import platform
@@ -21,8 +23,14 @@ from padbridge.config import (
     with_overrides,
 )
 from padbridge.logging_setup import configure_logging
+from padbridge.pairing import KeyStore
+from padbridge.transport.adb import Adb, AdbError
 
 log = logging.getLogger("padbridge.cli")
+
+DEFAULT_PACKAGE = "local.padbridge.client.debug"
+PAIRING_RECEIVER = "local.padbridge.client.PairingReceiver"
+RESULT_OK = -1
 
 
 def version_string() -> str:
@@ -52,17 +60,24 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--fps", dest="video_fps", type=int)
     run.add_argument("--bitrate-kbps", dest="video_bitrate_kbps", type=int)
     run.add_argument("--encoder", dest="video_encoder", choices=ENCODERS)
+    run.add_argument("--no-adb", action="store_true", help="do not manage adb reverse (testing)")
+    pair = sub.add_parser("pair", parents=[common], help="pair the connected tablet over ADB")
+    pair.add_argument("--serial", dest="adb_serial", help="ADB serial of the tablet")
+    pair.add_argument("--package", default=DEFAULT_PACKAGE, help="Android application ID")
     return parser
 
 
 def resolve_config(args: argparse.Namespace) -> Config:
     path = getattr(args, "config", None)
     config = load_config(path, required=path is not None)
-    overrides = {k: v for k, v in vars(args).items() if k not in ("command", "config")}
+    skip = {"command", "config", "no_adb", "package"}
+    overrides = {k: v for k, v in vars(args).items() if k not in skip}
     return with_overrides(config, **overrides)
 
 
-def run(config: Config) -> int:
+def run(config: Config, *, use_adb: bool = True) -> int:
+    from padbridge.app import run_host
+
     log.info(
         "host starting",
         extra={
@@ -76,8 +91,32 @@ def run(config: Config) -> int:
             }
         },
     )
-    # Transport, display, capture, and input services are added in P1.3-P1.9.
-    log.info("no host services implemented yet; exiting")
+    return asyncio.run(run_host(config, use_adb=use_adb))
+
+
+def pair(config: Config, package: str, keystore: KeyStore | None = None) -> int:
+    """Create a key and deliver it to the app over ADB (PROTOCOL.md §5.1)."""
+    keystore = keystore or KeyStore()
+    adb = Adb(serial=config.adb_serial)
+    try:
+        adb.select_device()
+        key_id, key = keystore.create()
+        result = adb.broadcast(
+            f"{package}/{PAIRING_RECEIVER}",
+            [("key_id", key_id), ("key", base64.b64encode(key).decode())],
+        )
+    except AdbError as exc:
+        print(f"padbridge: pairing failed: {exc}", file=sys.stderr)
+        return 1
+    if result != RESULT_OK:
+        print(
+            f"padbridge: pairing failed: app did not accept the key (result={result}); "
+            f"is {package} installed?",
+            file=sys.stderr,
+        )
+        return 1
+    keystore.save(key_id, key)
+    print(f"paired {key_id}")
     return 0
 
 
@@ -97,4 +136,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(config.to_dict(), indent=2))
         return 0
     configure_logging(config.log_level, config.log_format)
-    return run(config)
+    if command == "pair":
+        return pair(config, args.package)
+    return run(config, use_adb=not args.no_adb)

@@ -14,6 +14,7 @@ data class Session(
     val minor: Int,
     val capabilities: Set<String>,
     val keyId: String,
+    val heartbeatMs: Int = 1000,
 )
 
 object Proofs {
@@ -95,7 +96,8 @@ class ClientHandshake(
         val caps = welcome.optJSONArray("capabilities")
             ?.let { arr -> (0 until arr.length()).map { arr.getString(it) }.toSet() }
             .orEmpty()
-        return Session(welcome.optString("session_id"), protocol.optInt("minor", 0), caps, keyId)
+        val heartbeatMs = welcome.optInt("heartbeat_ms", 1000).coerceIn(100, 10_000)
+        return Session(welcome.optString("session_id"), protocol.optInt("minor", 0), caps, keyId, heartbeatMs)
             .also { session = it }
     }
 

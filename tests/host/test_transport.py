@@ -1,0 +1,210 @@
+"""Server lifecycle tests using the Python ClientHandshake as a stand-in tablet."""
+
+import asyncio
+import contextlib
+
+import pytest
+from padbridge.protocol.errors import ProtocolError
+from padbridge.protocol.framing import FrameDecoder, encode_frame
+from padbridge.protocol.handshake import ClientHandshake
+from padbridge.protocol.messages import decode_message, encode_message
+from padbridge.transport.server import AuthThrottle, HostServer
+
+KEY = bytes(range(32))
+KEYS = {"pad-01": KEY, "pad-02": bytes(32)}
+
+
+class FakeTablet:
+    def __init__(self, port, key_id="pad-01", key=KEY):
+        self.port, self.key_id, self.key = port, key_id, key
+        self.decoder = FrameDecoder()
+        self.pending = []
+
+    async def open(self):
+        self.reader, self.writer = await asyncio.open_connection("127.0.0.1", self.port)
+
+    async def send(self, message):
+        self.writer.write(encode_frame(encode_message(message)))
+        await self.writer.drain()
+
+    async def send_raw(self, data):
+        self.writer.write(data)
+        await self.writer.drain()
+
+    async def recv(self, timeout=3.0):
+        while not self.pending:
+            chunk = await asyncio.wait_for(self.reader.read(65536), timeout)
+            if not chunk:
+                raise ConnectionResetError
+            self.pending += self.decoder.feed(chunk)
+        return decode_message(self.pending.pop(0))
+
+    async def recv_until(self, msg_type, timeout=3.0):
+        while True:
+            message = await self.recv(timeout)
+            if message["type"] == msg_type:
+                return message
+
+    async def connect(self):
+        await self.open()
+        hs = ClientHandshake(
+            self.key_id, self.key, capabilities=["video.h264", "input.touch"],
+            app_version="test", model="test", android_sdk=34,
+        )  # fmt: skip
+        await self.send(hs.receive_challenge(await self.recv()))
+        reply = await self.recv()
+        return hs.receive_welcome(reply)
+
+    async def closed(self, timeout=3.0):
+        with contextlib.suppress(ProtocolError):
+            while True:
+                if not await asyncio.wait_for(self.reader.read(65536), timeout):
+                    return True
+
+    def close(self):
+        self.writer.close()
+
+
+@pytest.fixture
+async def server():
+    srv = HostServer(KEYS.get, port=0, heartbeat_ms=100, handshake_timeout=0.5)
+    await srv.start()
+    yield srv
+    await srv.close()
+
+
+async def until(predicate, timeout=2.0):
+    for _ in range(int(timeout / 0.01)):
+        if predicate():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("condition not reached")
+
+
+async def test_authenticated_session_then_bye(server):
+    tablet = FakeTablet(server.port)
+    session = await tablet.connect()
+    assert session.capabilities == {"video.h264", "input.touch"}
+    await until(lambda: server.active is not None)
+    await tablet.send({"type": "bye", "reason": "user"})
+    assert await tablet.closed()
+    await until(lambda: server.active is None)
+
+
+async def test_ping_gets_pong_and_host_sends_heartbeats(server):
+    tablet = FakeTablet(server.port)
+    await tablet.connect()
+    await tablet.send({"type": "ping", "t_us": 42})
+    pong = await tablet.recv_until("pong")
+    assert pong["echo_t_us"] == 42
+    assert (await tablet.recv_until("ping"))["t_us"] > 0
+    tablet.close()
+
+
+async def test_silent_client_times_out(server):
+    tablet = FakeTablet(server.port)
+    await tablet.connect()
+    await until(lambda: server.active is not None)
+    # Do not answer; 5 x 100 ms heartbeats later the host drops the session.
+    await until(lambda: server.active is None, timeout=3)
+
+
+async def test_wrong_key_gets_auth_failed(server):
+    tablet = FakeTablet(server.port, key=b"\x09" * 32)
+    with pytest.raises(ProtocolError) as info:
+        await tablet.connect()
+    assert info.value.code == "auth_failed"
+    assert await tablet.closed()
+
+
+async def test_handshake_timeout_closes_connection(server):
+    tablet = FakeTablet(server.port)
+    await tablet.open()
+    assert (await tablet.recv())["type"] == "challenge"
+    assert await tablet.closed(timeout=3)
+
+
+async def test_malformed_frame_is_fatal(server):
+    tablet = FakeTablet(server.port)
+    await tablet.open()
+    await tablet.recv()
+    await tablet.send_raw(b"XX" + bytes(10))
+    error = await tablet.recv()
+    assert (error["code"], error["fatal"]) == ("malformed_frame", True)
+    assert await tablet.closed()
+
+
+async def test_non_fatal_error_keeps_session(server):
+    tablet = FakeTablet(server.port)
+    await tablet.connect()
+    payload = b'{"type":"nope"}'
+    header = encode_frame(encode_message({"type": "ping", "t_us": 1}))[:8]
+    bogus = header + len(payload).to_bytes(4, "big") + payload
+    await tablet.send_raw(bogus)
+    assert (await tablet.recv_until("error"))["code"] == "unknown_type"
+    await tablet.send({"type": "ping", "t_us": 7})
+    assert (await tablet.recv_until("pong"))["echo_t_us"] == 7
+    tablet.close()
+
+
+async def test_second_tablet_is_busy(server):
+    first = FakeTablet(server.port)
+    await first.connect()
+    second = FakeTablet(server.port, key_id="pad-02", key=bytes(32))
+    with pytest.raises(ProtocolError) as info:
+        await second.connect()
+    assert info.value.code == "busy"
+    assert server.active is not None and server.active.session.key_id == "pad-01"
+    first.close()
+
+
+async def test_same_tablet_reconnect_replaces_stale_session(server):
+    old = FakeTablet(server.port)
+    await old.connect()
+    new = FakeTablet(server.port)
+    await new.connect()
+    assert (await old.recv_until("bye"))["reason"] == "restart"
+    assert await old.closed()
+    assert server.active is not None
+    assert server.sessions_started == 2
+    new.close()
+
+
+async def test_shutdown_sends_bye(server):
+    tablet = FakeTablet(server.port)
+    await tablet.connect()
+    await server.close()
+    assert (await tablet.recv_until("bye"))["reason"] == "shutdown"
+
+
+async def test_throttle_locks_out_after_failures(server):
+    clock = [0.0]
+    server.throttle = AuthThrottle(max_failures=2, window=60, lockout=60, clock=lambda: clock[0])
+    for _ in range(2):
+        with pytest.raises(ProtocolError, match="auth_failed"):
+            await FakeTablet(server.port, key=b"\x01" * 32).connect()
+    with pytest.raises(ProtocolError, match="auth_failed"):  # correct key, but locked out
+        await FakeTablet(server.port).connect()
+    clock[0] = 61
+    assert (await FakeTablet(server.port).connect()).key_id == "pad-01"
+
+
+def test_throttle_window_forgets_old_failures():
+    clock = [0.0]
+    throttle = AuthThrottle(max_failures=3, window=10, lockout=5, clock=lambda: clock[0])
+    for t in (0, 1, 12, 12.5):  # 0 and 1 fall out of the 10 s window
+        clock[0] = t
+        throttle.record_failure()
+    assert not throttle.blocked()
+    clock[0] = 13
+    throttle.record_failure()  # 12, 12.5, 13 -> third failure in window
+    assert throttle.blocked()
+    clock[0] = 18.5
+    assert not throttle.blocked()
+
+
+async def test_busy_port_falls_back_to_ephemeral(server):
+    other = HostServer(KEYS.get, port=server.port)
+    port = await other.start()
+    assert port not in (0, server.port)
+    await other.close()

@@ -30,22 +30,39 @@ def test_bad_config_exits_2(tmp_path, capsys):
     assert "loopback" in capsys.readouterr().err
 
 
-def test_run_logs_startup_and_exits_cleanly(tmp_path):
-    env = {"XDG_CONFIG_HOME": str(tmp_path), "PATH": ""}
-    proc = subprocess.run(
-        [sys.executable, "-m", "padbridge", "--log-format", "json", "run", "--fps", "60"],
-        capture_output=True,
-        text=True,
-        env=env,
-        timeout=20,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stderr
-    first = json.loads(proc.stderr.splitlines()[0])
+def test_run_serves_until_sigterm_then_exits_cleanly(tmp_path):
+    import signal
+    import socket
+
+    with socket.socket() as probe:  # pick a free port for this run
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    env = {"XDG_CONFIG_HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path), "PATH": ""}
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "padbridge", "--log-format", "json", "run", "--no-adb",
+         "--port", str(port), "--fps", "60"],
+        stderr=subprocess.PIPE, text=True, env=env,
+    )  # fmt: skip
+    lines = []
+    try:
+        for line in proc.stderr:
+            lines.append(json.loads(line))
+            if lines[-1]["msg"] == "listening":
+                break
+        proc.send_signal(signal.SIGTERM)
+        assert proc.wait(timeout=10) == 0
+    finally:
+        proc.kill()
+    lines += [json.loads(line) for line in proc.stderr.read().splitlines()]
+    first = lines[0]
     assert first["msg"] == "host starting"
     assert first["version"] == __version__
-    assert first["bind"] == "127.0.0.1:27200"
     assert first["video"] == "1280x720@60"
+    assert {"msg": "listening", "bind": f"127.0.0.1:{port}"}.items() <= next(
+        r for r in lines if r["msg"] == "listening"
+    ).items()
+    assert any(r["msg"] == "no paired tablets; run `padbridge pair` first" for r in lines)
+    assert lines[-1]["msg"] == "host stopping"
 
 
 def test_shared_options_work_after_subcommand(tmp_path, capsys):

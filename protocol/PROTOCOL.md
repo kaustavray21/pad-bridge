@@ -14,7 +14,7 @@ Android client ──TCP──▶ tablet 127.0.0.1:PORT ──adb reverse──�
 
 - v1 runs over one TCP connection created with `adb reverse tcp:PORT tcp:PORT`. The default port is **27200** (chosen to avoid scrcpy's 27183).
 - The host MUST listen on `127.0.0.1` only. v1 MUST NOT be exposed on any non-loopback interface (Wi-Fi, USB tethering, TV browser). Those transports require TLS and are out of scope for v1.
-- The host accepts **one** authenticated client at a time. Any extra connection receives `error{code:"busy"}` and is closed.
+- The host accepts **one** authenticated client at a time. A connection authenticated with a *different* `key_id` receives `error{code:"busy"}` and is closed. A new connection with the *same* `key_id` replaces the old one (which receives `bye{reason:"restart"}`), so a tablet recovers immediately after a cable replug instead of waiting for the old session's heartbeat timeout.
 - All multi-byte integers are **big-endian**.
 
 ## 2. Framing
