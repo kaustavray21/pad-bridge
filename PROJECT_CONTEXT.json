@@ -1,5 +1,5 @@
 {
-  "context_version": "1.10",
+  "context_version": "1.11",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
@@ -330,6 +330,18 @@
       {
         "hash": "338f74d",
         "message": "feat(host): start with the session and connect the tablet automatically"
+      },
+      {
+        "hash": "40ee9b7",
+        "message": "docs(context): record monitor recovery, login service, and app plan"
+      },
+      {
+        "hash": "876ba97",
+        "message": "fix(capture): stop stale frames flashing on the tablet"
+      },
+      {
+        "hash": "525a709",
+        "message": "feat(display): match the tablet's 1.4:1 shape at 1792x1280"
       }
     ],
     "remote": "Not configured",
@@ -482,6 +494,14 @@
     {
       "id": "App-step-2",
       "result": "338f74d: systemd user service (padbridge service install|uninstall|status); virtual monitor only while the tablet is plugged in (10 s unplug grace); host opens the tablet app automatically. Verified hands-off start with the app closed."
+    },
+    {
+      "id": "flicker-fix",
+      "result": "876ba97: stale frames (empty desktop) flashed on the tablet while a window moved; caused by shallow copies sharing PipeWire memory. Frames are now deep-copied and the PipeWire buffer returned at once; corrupt/empty buffers skipped; Android decoder waits for a keyframe after any dropped frame. Burst check: 1/8 stale frames before, 0/12 after."
+    },
+    {
+      "id": "resolution",
+      "result": "Default virtual monitor 1792x1280@30, 16 Mbit/s (tablet's 1.4:1 shape, no letterbox, 1.34x upscale). Verified full screen, 30 fps, 0 dropped."
     }
   ],
   "padbridge_runtime": {
@@ -507,12 +527,11 @@
     }
   ],
   "test_status": {
-    "host_unit": 237,
+    "host_unit": 238,
     "smoke": 11,
     "android_unit": 44,
     "all_passing": true,
-    "clean_clone_verified": true,
-    "as_of_commit": "338f74d"
+    "as_of_commit": "see git_state"
   },
   "next_steps": {
     "before_p1_6": [
@@ -594,18 +613,18 @@
     "immediately_next": [
       {
         "id": "App-step-3",
-        "action": "GTK4/libadwaita 'PadBridge' control window + .desktop launcher installed by `make install`",
-        "how": "Read status.json for live status; buttons: Pair tablet, Install/update tablet app (make android-install equivalent via adb), Start/Stop service, resolution/encoder settings (config.toml), Start at login (service install/uninstall), Open logs. Optional tray icon later as a separate GTK3 Ayatana process."
-      },
-      {
-        "id": "P1.10",
-        "action": "test(integration): verify walking skeleton",
-        "how": "Scripted pair/display/tap/stop/reconnect plus the manual checklist."
+        "action": "GTK4/libadwaita 'PadBridge' control window + .desktop launcher via `make install`",
+        "how": "Status from status.json; buttons for pair, install/update tablet app, start/stop service, resolution/encoder (config.toml), start at login, logs."
       },
       {
         "id": "U1",
         "action": "User checks",
-        "how": "Physical unplug: monitor should disappear 10 s after unplugging and come back on replug; tap a real window's button on the tablet."
+        "how": "Watch for any remaining flicker while dragging windows; unplug test (monitor gone after 10 s, back on replug); tap a real window's button."
+      },
+      {
+        "id": "P1.10",
+        "action": "test(integration): verify walking skeleton",
+        "how": "Scripted end-to-end check plus manual checklist."
       }
     ]
   },
@@ -677,9 +696,17 @@
     {
       "topic": "Packaging choice",
       "finding": "Python + GTK4/libadwaita control window plus a systemd user service; Flatpak/Snap rejected because their sandboxes block raw USB for adb and the private Mutter ScreenCast/RemoteDesktop D-Bus APIs. GTK4, libadwaita, and AyatanaAppIndicator3 (GTK3, separate process) are installed."
+    },
+    {
+      "topic": "VA width alignment",
+      "finding": "vapostproc + vah264enc (Intel iHD) garbles frames when the width is not a multiple of 128 (1680x1200 sheared, wrong colours); videoconvert at 1680 or vapostproc at 1792 is correct. encoder_chain falls back to videoconvert for unaligned widths."
+    },
+    {
+      "topic": "Possible cause of GNOME removing Meta-0",
+      "finding": "Plausibly the same shared-PipeWire-buffer bug fixed in 876ba97; unconfirmed. Watch the journal for 'Removed virtual monitor' while windows move."
     }
   ],
-  "runtime_now": "padbridge.service active; tablet app opened automatically; display, encoder, input ok",
+  "runtime_now": "padbridge.service active at 1792x1280; tablet connected, display/encoder/input ok",
   "handoff": {
     "date": "2026-11-21",
     "reason": "User is continuing in a different Claude account; this section is the resume point.",
