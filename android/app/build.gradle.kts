@@ -55,4 +55,5 @@ kotlin {
 
 dependencies {
     testImplementation(libs.junit)
+    testImplementation(libs.orgjson)
 }

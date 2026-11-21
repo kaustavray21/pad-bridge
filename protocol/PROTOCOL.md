@@ -2,7 +2,7 @@
 
 Status: **draft 1.0**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
 
-Machine-readable message definitions live in [`schemas/v1/messages.schema.json`](schemas/v1/messages.schema.json). Examples live in [`examples/v1/`](examples/v1/) and are validated by `make test`.
+Machine-readable message definitions live in [`schemas/v1/messages.schema.json`](schemas/v1/messages.schema.json). Examples live in [`examples/v1/`](examples/v1/) and are validated by `make test`. Byte-level framing and handshake-proof vectors shared by the host and Android tests live in [`test-vectors/v1/`](test-vectors/v1/).
 
 The key words MUST, SHOULD, and MAY are used as in RFC 2119.
 

@@ -2,9 +2,12 @@
 agp = "8.7.3"
 kotlin = "2.1.0"
 junit = "4.13.2"
+orgjson = "20240303"
 
 [libraries]
 junit = { module = "junit:junit", version.ref = "junit" }
+# Real org.json for JVM unit tests; Android's framework copy is a stub off-device.
+orgjson = { module = "org.json:json", version.ref = "orgjson" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -1,0 +1,87 @@
+{
+  "description": "Shared protocol v1 vectors. Host (Python) and client (Kotlin) tests must both pass these.",
+  "frames": [
+    {
+      "name": "control_empty_object",
+      "channel": 0,
+      "flags": 0,
+      "payload_hex": "7b7d",
+      "encoded_hex": "5042010000000000000000027b7d"
+    },
+    {
+      "name": "control_ping",
+      "channel": 0,
+      "flags": 0,
+      "payload_hex": "7b2274797065223a2270696e67222c22745f7573223a317d",
+      "encoded_hex": "5042010000000000000000187b2274797065223a2270696e67222c22745f7573223a317d"
+    },
+    {
+      "name": "input_text_utf8",
+      "channel": 1,
+      "flags": 0,
+      "payload_hex": "7b2274797065223a2274657874222c22736571223a312c22745f7573223a322c2274657874223a22c3a9e28094e29c93227d",
+      "encoded_hex": "5042010100000000000000327b2274797065223a2274657874222c22736571223a312c22745f7573223a322c2274657874223a22c3a9e28094e29c93227d"
+    },
+    {
+      "name": "video_single_chunk",
+      "channel": 2,
+      "flags": 3,
+      "payload_hex": "0001020304050607",
+      "encoded_hex": "5042010203000000000000080001020304050607"
+    },
+    {
+      "name": "video_middle_chunk",
+      "channel": 2,
+      "flags": 0,
+      "payload_hex": "0000000165",
+      "encoded_hex": "5042010200000000000000050000000165"
+    }
+  ],
+  "decode_errors": [
+    {
+      "name": "bad_magic",
+      "bytes_hex": "585801000000000000000000",
+      "code": "malformed_frame"
+    },
+    {
+      "name": "unknown_version",
+      "bytes_hex": "504202000000000000000000",
+      "code": "version_unsupported"
+    },
+    {
+      "name": "unknown_channel",
+      "bytes_hex": "504201030000000000000000",
+      "code": "malformed_frame"
+    },
+    {
+      "name": "control_too_large",
+      "bytes_hex": "504201000000000000010001",
+      "code": "frame_too_large"
+    },
+    {
+      "name": "input_too_large",
+      "bytes_hex": "504201010000000000004001",
+      "code": "frame_too_large"
+    }
+  ],
+  "decode_ok_edge": [
+    {
+      "name": "control_at_limit_header_only",
+      "bytes_hex": "504201000000000000010000",
+      "complete_frames": 0
+    },
+    {
+      "name": "reserved_bytes_ignored",
+      "bytes_hex": "5042010000090909000000027b7d",
+      "complete_frames": 1
+    }
+  ],
+  "handshake": {
+    "key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "key_id": "pad-01",
+    "host_nonce_b64": "paWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaU=",
+    "client_nonce_b64": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=",
+    "hello_proof": "nWp2SuJV8WUxy+pam75Z4dbWo+FqrXx9DPXsuEF8ijA=",
+    "welcome_proof": "sJdAtTlyc0ueBBEZmDRdWZKRe1C0DYnLB72bcEQXaE0="
+  }
+}
