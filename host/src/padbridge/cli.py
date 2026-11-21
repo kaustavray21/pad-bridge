@@ -67,6 +67,9 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--source", dest="video_source", choices=("virtual", "test"))
     run.add_argument("--no-adb", action="store_true", help="do not manage adb reverse (testing)")
     run.add_argument("--no-display", action="store_true", help="do not create a virtual monitor")
+    sub.add_parser("gui", help="open the PadBridge control window")
+    desktop = sub.add_parser("desktop", help="add PadBridge to the application grid")
+    desktop.add_argument("desktop_action", choices=("install",))
     service = sub.add_parser("service", help="run the host automatically at login (systemd user)")
     service.add_argument("action", choices=("install", "uninstall", "status"))
     pair = sub.add_parser("pair", parents=[common], help="pair the connected tablet over ADB")
@@ -78,7 +81,8 @@ def build_parser() -> argparse.ArgumentParser:
 def resolve_config(args: argparse.Namespace) -> Config:
     path = getattr(args, "config", None)
     config = load_config(path, required=path is not None)
-    skip = {"command", "config", "no_adb", "no_display", "package", "json", "action"}
+    skip = {"command", "config", "no_adb", "no_display", "package", "json", "action",
+            "desktop_action"}  # fmt: skip
     overrides = {k: v for k, v in vars(args).items() if k not in skip}
     return with_overrides(config, **overrides)
 
@@ -203,6 +207,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if command == "service":
         return service_command(args.action)
+    if command == "gui":
+        from padbridge.gui import main as gui_main
+
+        return gui_main()
+    if command == "desktop":
+        from padbridge.gui import install_desktop_entry
+
+        print(f"installed {install_desktop_entry()}")
+        return 0
     try:
         config = resolve_config(args)
     except ConfigError as exc:

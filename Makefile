@@ -14,6 +14,12 @@ ANDROID_JDK    = $(shell tools/find-jdk.sh)
 GRADLE         = cd $(ANDROID_DIR) && JAVA_HOME="$(ANDROID_JDK)" ./gradlew --quiet
 
 .DEFAULT_GOAL := help
+
+.PHONY: install
+install: venv ## Install the launcher and start PadBridge at login
+	$(PY) -m padbridge desktop install
+	$(PY) -m padbridge service install
+
 .PHONY: help venv fmt fmt-check lint test smoke doctor android-test android-build android-install check clean
 
 help: ## Show available commands
