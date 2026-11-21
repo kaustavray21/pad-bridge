@@ -205,6 +205,20 @@ class CapturePipeline:
             s = self.stats
             return CaptureStats(s.frames, s.keyframes, s.bytes, s.last_frame_at, s.fps, s.kbps)
 
+    def force_keyframe(self) -> None:
+        """Ask the encoder for an immediate keyframe (thread-safe upstream event)."""
+        pipeline = self._pipeline
+        if pipeline is None:
+            return
+        import gi
+
+        gi.require_version("GstVideo", "1.0")
+        from gi.repository import GstVideo
+
+        Gst = self._gst_module()
+        event = GstVideo.video_event_new_upstream_force_key_unit(Gst.CLOCK_TIME_NONE, True, 0)
+        pipeline.get_by_name("sink").send_event(event)
+
     def poll_error(self) -> str | None:
         if self._pipeline is None:
             return None

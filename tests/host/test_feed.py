@@ -37,26 +37,31 @@ def test_subscribe_replays_gop_then_live_units():
     assert drain(feed) == [1, 2, 3]
 
 
-def test_slow_client_backlog_collapses_to_the_next_keyframe():
-    """Within one GOP the backlog is the GOP; a new keyframe resets a stale backlog."""
-    feed = VideoFeed()
+def test_slow_client_drops_backlog_and_waits_for_a_fresh_keyframe():
+    """Regression: overflow used to resend the cached GOP, replaying old frames on the tablet."""
+    forced = []
+    feed = VideoFeed(force_keyframe=lambda: forced.append(1))
     feed.push(unit(1, True))
     feed.subscribe()
-    for n in range(2, 12):  # client reads nothing
+    drain(feed)  # client has shown the keyframe
+    for n in range(2, 2 + MAX_LIVE_BACKLOG + 1):  # client reads nothing
         feed.push(unit(n))
-    assert feed.backlog == len(feed.gop) == 11  # bounded by the GOP, still decodable
-    feed.push(unit(12, key=True))
-    assert drain(feed) == [12]  # stale units replaced by the new keyframe
-    assert feed.stats.overflows == 1
+    assert forced == [1] and feed.backlog == 0 and feed.stats.overflows == 1
+    feed.push(unit(20))  # deltas after the overflow are not sent
+    assert feed.backlog == 0
+    feed.push(unit(21, key=True))  # the fresh keyframe resumes the stream
+    feed.push(unit(22))
+    assert drain(feed) == [21, 22]
 
 
-def test_backlog_never_exceeds_gop_plus_live_limit():
+def test_backlog_stays_bounded_and_never_starts_with_old_frames():
     feed = VideoFeed()
     feed.subscribe()
     for n in range(1, 200):
         feed.push(unit(n, key=n % 30 == 1))
-        assert feed.backlog <= len(feed.gop) + MAX_LIVE_BACKLOG
-    assert drain(feed)[0] % 30 == 1  # the queue always starts at a keyframe
+        assert feed.backlog <= MAX_LIVE_BACKLOG
+    queued = drain(feed)
+    assert queued == sorted(queued)  # only ever moves forward in time
 
 
 def test_replay_and_new_stream():
@@ -65,7 +70,7 @@ def test_replay_and_new_stream():
     feed.push(unit(2))
     feed.subscribe()
     drain(feed)
-    feed.replay()  # keyframe_request
+    feed.replay()  # new subscriber view
     assert drain(feed) == [1, 2]
     epoch = feed.new_stream()
     assert epoch == 2 and feed.gop == [] and feed.backlog == 0

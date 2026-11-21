@@ -142,7 +142,13 @@ async def run_host(
             "selected": components["encoder"].name or "none"}},
     )  # fmt: skip
     dirty = asyncio.Event()
-    feed = VideoFeed(asyncio.get_running_loop())
+
+    def force_keyframe() -> None:
+        pipeline = video.pipeline if video is not None else None
+        if pipeline is not None and hasattr(pipeline, "force_keyframe"):
+            pipeline.force_keyframe()
+
+    feed = VideoFeed(asyncio.get_running_loop(), force_keyframe=force_keyframe)
     video: VideoService | None = None
     touch: TouchInjector | None = None
 

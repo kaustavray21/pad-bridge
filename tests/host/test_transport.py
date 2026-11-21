@@ -324,12 +324,14 @@ async def test_keyframe_requests_are_rate_limited():
         await tablet.send({"type": "geometry", "epoch": 1, "surface": {"w": 1, "h": 1},
                            "content_rect": {"x": 0, "y": 0, "w": 1, "h": 1}})  # fmt: skip
         await tablet.recv_until("stream_config")
-        replays_before = feed.stats.replays
+        forced = []
+        feed.force_keyframe = lambda: forced.append(1)
         for _ in range(10):
             await tablet.send({"type": "keyframe_request", "stream_epoch": 1})
         await tablet.send({"type": "ping", "t_us": 1})
         await tablet.recv_until("pong")
-        assert feed.stats.replays - replays_before == 1  # 10 requests within 250 ms -> 1 replay
+        assert forced == [1]  # 10 requests within 250 ms -> one forced keyframe
+        assert feed.skip_until_key  # nothing more is sent until that keyframe
         tablet.close()
     finally:
         await srv.close()

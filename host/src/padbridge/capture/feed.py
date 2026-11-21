@@ -10,7 +10,9 @@ for a long time.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from padbridge.capture.pipeline import EncodedUnit
@@ -32,8 +34,15 @@ class FeedStats:
 class VideoFeed:
     """All methods run on the asyncio loop; use ``submit`` from encoder threads."""
 
-    def __init__(self, loop: asyncio.AbstractEventLoop | None = None) -> None:
+    def __init__(
+        self,
+        loop: asyncio.AbstractEventLoop | None = None,
+        force_keyframe: Callable[[], None] = lambda: None,
+    ) -> None:
         self._loop = loop
+        self.force_keyframe = force_keyframe
+        # True after an overflow or keyframe_request: send nothing until a fresh keyframe.
+        self.skip_until_key = False
         self.epoch = 1
         self.gop: list[AccessUnit] = []
         self._gop_bytes = 0
@@ -62,23 +71,40 @@ class VideoFeed:
             return
         if not self.gop:
             return  # nothing decodable to send yet
-        if len(self._queue) >= len(self.gop) + MAX_LIVE_BACKLOG:
-            # Client is behind: replace the backlog with the (shorter) decodable GOP.
-            self._queue = deque(self.gop)
+        if self.skip_until_key:
+            if not au.keyframe:
+                return
+            self.skip_until_key = False
+            self._queue.clear()
+        elif len(self._queue) >= MAX_LIVE_BACKLOG:
+            # Client is behind. Never resend frames it already showed (that replays the
+            # past: the window vanished/jumped on the tablet, 2026-11-22). Drop the backlog
+            # and resume at a fresh keyframe requested from the encoder.
             self.stats.overflows += 1
-        else:
-            self._queue.append(au)
+            self.request_fresh_keyframe()
+            return
+        self._queue.append(au)
         self._ready.set()
+
+    def request_fresh_keyframe(self) -> None:
+        """Drop the backlog and resume at the encoder's next (forced) keyframe."""
+        self._queue.clear()
+        self.skip_until_key = True
+        # Best effort: if forcing fails, the encoder's periodic keyframe still arrives.
+        with contextlib.suppress(Exception):
+            self.force_keyframe()
 
     def new_stream(self) -> int:
         """Start a new stream epoch (encoder restart); old units are discarded."""
         self.epoch += 1
         self.gop, self._gop_bytes = [], 0
         self._queue.clear()
+        self.skip_until_key = False
         return self.epoch
 
     def subscribe(self) -> None:
         self.subscribed = True
+        self.skip_until_key = False
         self.replay()
 
     def unsubscribe(self) -> None:
@@ -86,7 +112,7 @@ class VideoFeed:
         self._queue.clear()
 
     def replay(self) -> None:
-        """Queue the cached GOP (new client or keyframe_request)."""
+        """Queue the cached GOP for a client that has shown nothing yet (new subscriber)."""
         self._queue = deque(self.gop)
         self.stats.replays += 1
         if self._queue:

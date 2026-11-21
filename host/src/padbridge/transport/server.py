@@ -298,7 +298,7 @@ class HostServer:
             ready = self.video is not None and conn.video_task is not None
             if ready and now - conn.last_replay >= KEYFRAME_MIN_INTERVAL:
                 conn.last_replay = now
-                self.video.replay()
+                self.video.request_fresh_keyframe()
         elif kind == "bye":
             await conn.close(f"client bye ({message.get('reason', 'unspecified')})")
         elif kind == "error":
