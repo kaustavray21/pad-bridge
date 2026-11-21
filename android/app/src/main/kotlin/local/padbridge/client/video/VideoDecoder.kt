@@ -140,13 +140,19 @@ class VideoDecoder(
         }
         val index = c.dequeueInputBuffer(20_000)
         if (index < 0) {
+            // Dropping a frame breaks every later frame that references it (smearing until
+            // the next keyframe), so resume only at a keyframe.
             dropped++
+            waitingForKey = true
+            requestKeyframe()
             return
         }
         val buffer = c.getInputBuffer(index) ?: return
         if (unit.data.size > buffer.capacity()) {
             c.queueInputBuffer(index, 0, 0, 0, 0)
             dropped++
+            waitingForKey = true
+            requestKeyframe()
             return
         }
         buffer.clear()

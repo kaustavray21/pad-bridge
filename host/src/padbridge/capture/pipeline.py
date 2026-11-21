@@ -216,8 +216,11 @@ class CapturePipeline:
 class BridgedCapturePipeline(CapturePipeline):
     """Raw capture pipeline -> Python -> encode pipeline, repeating the last frame when idle.
 
-    Keeps a reference (not a copy) to the latest raw buffer and pushes a shallow copy
-    into the encoder whenever nothing new arrived for ``repeat_after`` seconds.
+    Each raw frame is deep-copied and the PipeWire buffer released at once. Pushing
+    shallow copies (sharing PipeWire memory) let Mutter reuse that memory while the
+    encoder still read it: on the tablet, stale frames (an empty desktop) flashed
+    between current ones (2026-11-22). Empty or corrupt buffers are skipped for the
+    same reason. The owned copy is re-pushed while the screen is idle.
     """
 
     def __init__(
@@ -242,6 +245,7 @@ class BridgedCapturePipeline(CapturePipeline):
         self._stop = threading.Event()
         self._repeater: threading.Thread | None = None
         self.source_frames = 0
+        self.skipped = 0
         self.repeats = 0
 
     def start(self) -> None:
@@ -267,14 +271,21 @@ class BridgedCapturePipeline(CapturePipeline):
     def _on_raw(self, sink: Any) -> Any:
         Gst = self._gst
         sample = sink.emit("pull-sample")
-        if sample is not None:
-            with self._push_lock:
-                if not self._caps_set:
-                    self._src.set_property("caps", sample.get_caps())
-                    self._caps_set = True
-                self._last = sample.get_buffer()
-                self.source_frames += 1
-                self._push(self._last)
+        if sample is None:
+            return Gst.FlowReturn.OK
+        buffer = sample.get_buffer()
+        bad = Gst.BufferFlags.CORRUPTED | Gst.BufferFlags.GAP
+        if buffer.get_size() == 0 or buffer.get_flags() & bad:
+            self.skipped += 1
+            return Gst.FlowReturn.OK
+        owned = buffer.copy_deep()  # our own pixels; the PipeWire buffer goes back now
+        with self._push_lock:
+            if not self._caps_set:
+                self._src.set_property("caps", sample.get_caps())
+                self._caps_set = True
+            self._last = owned
+            self.source_frames += 1
+            self._push(owned)
         return Gst.FlowReturn.OK
 
     def _push(self, buffer: Any) -> None:
