@@ -1,0 +1,122 @@
+"""Host configuration: defaults, optional TOML file, then CLI overrides.
+
+Secrets (pairing keys) are never stored here; they live in a separate
+0600 file introduced with pairing in a later commit.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import os
+import tomllib
+from dataclasses import asdict, dataclass, field, fields, replace
+from pathlib import Path
+from typing import Any
+
+DEFAULT_PORT = 27200
+LOG_LEVELS = ("debug", "info", "warning", "error")
+LOG_FORMATS = ("text", "json")
+ENCODERS = ("auto", "vah264enc", "x264enc", "openh264enc")
+
+
+class ConfigError(ValueError):
+    """Raised when configuration is missing, malformed, or unsafe."""
+
+
+def default_config_path() -> Path:
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "padbridge" / "config.toml"
+
+
+@dataclass(frozen=True)
+class VideoConfig:
+    width: int = 1280
+    height: int = 720
+    fps: int = 30
+    bitrate_kbps: int = 8000
+    encoder: str = "auto"
+
+
+@dataclass(frozen=True)
+class Config:
+    bind_host: str = "127.0.0.1"
+    port: int = DEFAULT_PORT
+    adb_serial: str | None = None
+    log_level: str = "info"
+    log_format: str = "text"
+    video: VideoConfig = field(default_factory=VideoConfig)
+
+    def validate(self) -> Config:
+        try:
+            loopback = ipaddress.ip_address(self.bind_host).is_loopback
+        except ValueError:
+            loopback = False
+        if not loopback:
+            raise ConfigError(
+                f"bind_host {self.bind_host!r} is not a loopback address; "
+                "protocol v1 must only listen on loopback (see protocol/PROTOCOL.md §1)"
+            )
+        if not 1024 <= self.port <= 65535:
+            raise ConfigError(f"port {self.port} must be in 1024-65535")
+        if self.log_level not in LOG_LEVELS:
+            raise ConfigError(f"log_level must be one of {LOG_LEVELS}")
+        if self.log_format not in LOG_FORMATS:
+            raise ConfigError(f"log_format must be one of {LOG_FORMATS}")
+        v = self.video
+        if v.encoder not in ENCODERS:
+            raise ConfigError(f"video.encoder must be one of {ENCODERS}")
+        for name in ("width", "height"):
+            value = getattr(v, name)
+            if not 320 <= value <= 4096 or value % 2:
+                raise ConfigError(f"video.{name} {value} must be an even number in 320-4096")
+        if not 1 <= v.fps <= 120:
+            raise ConfigError("video.fps must be in 1-120")
+        if not 500 <= v.bitrate_kbps <= 100_000:
+            raise ConfigError("video.bitrate_kbps must be in 500-100000")
+        return self
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def _build(cls: type, data: dict[str, Any], section: str) -> Any:
+    known = {f.name: f for f in fields(cls)}
+    unknown = sorted(set(data) - set(known))
+    if unknown:
+        raise ConfigError(f"unknown {section or 'top-level'} key(s): {', '.join(unknown)}")
+    values: dict[str, Any] = {}
+    for key, raw in data.items():
+        if key == "video":
+            if not isinstance(raw, dict):
+                raise ConfigError("[video] must be a table")
+            values[key] = _build(VideoConfig, raw, "video")
+            continue
+        default = getattr(cls(), key)
+        expected = type(default) if default is not None else str
+        if (expected is int and isinstance(raw, bool)) or not isinstance(raw, expected):
+            raise ConfigError(
+                f"{section + '.' if section else ''}{key} must be {expected.__name__}"
+            )
+        values[key] = raw
+    return cls(**values)
+
+
+def load_config(path: Path | None = None, *, required: bool = False) -> Config:
+    """Load config from TOML. A missing default file yields defaults."""
+    path = path or default_config_path()
+    if not path.exists():
+        if required:
+            raise ConfigError(f"config file not found: {path}")
+        return Config().validate()
+    try:
+        data = tomllib.loads(path.read_text())
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"{path}: {exc}") from exc
+    return _build(Config, data, "").validate()
+
+
+def with_overrides(config: Config, **overrides: Any) -> Config:
+    """Apply CLI overrides; None means 'not given'."""
+    top = {k: v for k, v in overrides.items() if v is not None and not k.startswith("video_")}
+    video = {k[6:]: v for k, v in overrides.items() if v is not None and k.startswith("video_")}
+    return replace(config, **top, video=replace(config.video, **video)).validate()

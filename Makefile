@@ -18,17 +18,17 @@ help: ## Show available commands
 # Prefer uv (no python3-venv package needed); fall back to stdlib venv + pip.
 UV := $(shell command -v uv 2>/dev/null)
 
-$(VENV)/.stamp: requirements-dev.txt
+$(VENV)/.stamp: requirements-dev.txt host/pyproject.toml
 ifdef UV
 	$(UV) venv --quiet --allow-existing --system-site-packages --python $(SYSTEM_PYTHON) $(VENV)
-	$(UV) pip install --quiet --python $(PY) -r requirements-dev.txt
+	$(UV) pip install --quiet --python $(PY) -r requirements-dev.txt -e host
 else
 	$(SYSTEM_PYTHON) -m venv --system-site-packages $(VENV)
-	$(PY) -m pip install --quiet -r requirements-dev.txt
+	$(PY) -m pip install --quiet -r requirements-dev.txt -e host
 endif
 	@touch $@
 
-venv: $(VENV)/.stamp ## Create the development virtualenv
+venv: $(VENV)/.stamp ## Create the dev virtualenv with the host installed editable
 
 fmt: venv ## Format Python sources
 	$(PY) -m ruff format $(PYTHON_PATHS)

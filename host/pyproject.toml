@@ -1,0 +1,18 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "padbridge"
+dynamic = ["version"]
+description = "Ubuntu GNOME host for using a OnePlus Pad Go as a wired touch display"
+readme = "README.md"
+requires-python = ">=3.12"
+# PyGObject and GStreamer come from Ubuntu packages (python3-gi, gir1.2-gst-*).
+dependencies = []
+
+[project.scripts]
+padbridge = "padbridge.cli:main"
+
+[tool.hatch.version]
+path = "src/padbridge/__init__.py"

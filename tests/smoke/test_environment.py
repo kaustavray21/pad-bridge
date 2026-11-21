@@ -39,3 +39,10 @@ def test_gstreamer_initialises():
 
     Gst.init(None)
     assert Gst.version()[0] == 1
+
+
+def test_host_package_imports_and_reports_version():
+    import padbridge
+    from padbridge.cli import version_string
+
+    assert version_string().startswith(f"padbridge {padbridge.__version__}")
