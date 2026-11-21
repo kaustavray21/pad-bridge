@@ -381,6 +381,14 @@ class HostServer:
             "dropped": conn.input_dropped,
         })  # fmt: skip
 
+    async def restart_stream(self, info: dict[str, Any]) -> None:
+        """Tell a streaming client about a new stream epoch (encoder/monitor restart, §7.2)."""
+        conn = self.active
+        if self.video is None or conn is None or conn.video_task is None:
+            return
+        with contextlib.suppress(Exception):
+            await conn.send({"type": "stream_config", "stream_epoch": self.video.epoch, **info})
+
     async def _pump_video(self, conn: Connection) -> None:
         assert self.video is not None
         try:

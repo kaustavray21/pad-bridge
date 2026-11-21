@@ -247,3 +247,43 @@ def test_check_reports_capture_loss_once_and_closes():
     lost = display.check()
     assert (lost.state, lost.detail) == ("failed", "capture stream ended")
     assert mutter.closed == 1 and display.check() is None
+
+
+def test_check_detects_monitor_removed_by_gnome_and_closes():
+    mutter = FakeMutter()
+    listing = {"now": [MonitorInfo("Meta-0", 1280, 720, 30.0)]}
+    calls = {"n": 0}
+
+    def list_monitors():
+        calls["n"] += 1
+        return [] if calls["n"] == 1 else listing["now"]
+
+    display = VirtualDisplay(
+        1280, 720, 30, mutter=mutter, consumer_factory=lambda *a: FakeConsumer(*a),
+        list_monitors=list_monitors, appear_timeout=0.3,
+    )  # fmt: skip
+    assert display.start().state == "ok"
+    assert display.check() is None  # still present
+    listing["now"] = []  # GNOME removed it
+    lost = display.check()
+    assert lost.state == "failed" and "removed by GNOME" in lost.detail
+    assert mutter.closed == 1 and display.check() is None
+
+
+def test_check_ignores_failed_monitor_queries():
+    calls = {"n": 0}
+
+    def list_monitors():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return []
+        if calls["n"] == 2:
+            return [MonitorInfo("Meta-0", 1280, 720, 30.0)]
+        raise RuntimeError("D-Bus timeout")
+
+    display = VirtualDisplay(
+        1280, 720, 30, mutter=FakeMutter(), consumer_factory=lambda *a: FakeConsumer(*a),
+        list_monitors=list_monitors, appear_timeout=0.3,
+    )  # fmt: skip
+    assert display.start().state == "ok"
+    assert display.check() is None  # query failed: keep running

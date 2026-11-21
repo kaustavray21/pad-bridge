@@ -80,12 +80,25 @@ class VirtualDisplay:
         return self._mutter
 
     def check(self) -> Component | None:
-        """A failure component if the capture stream broke since the last check."""
+        """A failure component if the capture stream broke or GNOME removed the monitor.
+
+        Mutter can remove the virtual monitor on its own (seen on GNOME 49) without any
+        pipeline error, and the idle repeat would otherwise keep the encoder looking alive.
+        """
         if self._consumer is None:
             return None
         error = self._consumer.poll_error()
+        if error is None and self.monitor is not None:
+            try:
+                present = {m.connector for m in self._list_monitors()}
+            except Exception as exc:  # D-Bus hiccup: do not tear down on a failed query
+                log.debug("monitor query failed", extra={"fields": {"detail": str(exc)}})
+                return None
+            if self.monitor.connector not in present:
+                error = f"virtual monitor {self.monitor.connector} was removed by GNOME"
         if error is None:
             return None
+        log.warning("virtual monitor lost", extra={"fields": {"detail": error}})
         self.close()
         return Component("failed", error)
 

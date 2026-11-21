@@ -27,6 +27,7 @@ from padbridge.transport.server import HostServer
 log = logging.getLogger("padbridge.app")
 
 ADB_POLL_SECONDS = 2.0
+RECOVERY_BACKOFF = (2.0, 5.0, 10.0)
 
 
 class ReverseSupervisor:
@@ -142,12 +143,16 @@ async def run_host(
     video: VideoService | None = None
     touch: TouchInjector | None = None
 
+    def stream_params() -> dict[str, Any]:
+        assert video is not None
+        return {"codec": "h264", "width": video.width, "height": video.height,
+                "fps": video.fps, "encoder": video.encoder}  # fmt: skip
+
     def stream_info() -> dict[str, Any] | None:
         """Stream parameters for stream_config, or None while no video is running."""
         if video is None or video.pipeline is None or not use_display:
             return None
-        return {"codec": "h264", "width": video.width, "height": video.height,
-                "fps": video.fps, "encoder": video.encoder}  # fmt: skip
+        return stream_params()
 
     server = HostServer(
         keystore.get,
@@ -190,11 +195,24 @@ async def run_host(
                     await asyncio.wait_for(dirty.wait(), ADB_POLL_SECONDS)
 
         publisher = asyncio.create_task(publish())
-        if use_display:
+        retry_at = 0.0
+        backoff = iter(RECOVERY_BACKOFF)
+
+        async def start_video(restart: bool) -> bool:
+            """(Re)start the video source and touch backend; True when everything is up."""
+            nonlocal touch
+            if touch is not None:
+                touch.release_all()
+                touch = None
             await server.set_component(
                 "display", Component("starting", f"starting {v.source} source")
             )
-            started = await asyncio.to_thread(video.start)
+            if restart:
+                # New epoch and stream_config first, so the new pipeline's first keyframe
+                # already carries the epoch the tablet expects.
+                feed.new_stream()
+                await server.restart_stream(stream_params())
+            started = await asyncio.to_thread(video.restart if restart else video.start)
             for key, component in started.items():
                 await server.set_component(key, component)
             backend = video.input_backend
@@ -207,12 +225,17 @@ async def run_host(
                 await server.set_component(
                     "input", Component("unavailable", "no virtual monitor to send input to")
                 )
-            if any(c.state == "failed" for c in started.values()):
-                detail = next(c.detail for c in started.values() if c.state == "failed")
-                log.warning("video unavailable", extra={"fields": {"detail": detail}})
-            else:
-                log.info("video started", extra={"fields": {"source": v.source,
-                                                            "encoder": video.encoder}})  # fmt: skip
+            failed = [c.detail for c in started.values() if c.state == "failed"]
+            if failed:
+                log.warning("video unavailable", extra={"fields": {"detail": failed[0]}})
+                return False
+            fields = {"source": v.source, "encoder": video.encoder, "restart": restart}
+            log.info("video started", extra={"fields": fields})
+            return True
+
+        if use_display:
+            if not await start_video(restart=False):
+                retry_at = loop.time() + next(backoff)
         else:
             await server.set_component(
                 "display", Component("unavailable", "video disabled (--no-display)")
@@ -225,7 +248,20 @@ async def run_host(
                 for key, component in (await asyncio.to_thread(video.check)).items():
                     if component.state == "failed" and server.components.get(key) != component:
                         log.warning("video failed", extra={"fields": {key: component.detail}})
+                        retry_at = loop.time() + RECOVERY_BACKOFF[0]
                     await server.set_component(key, component)
+                if video.failed and touch is not None:
+                    touch.release_all()
+                    touch = None
+                    await server.set_component(
+                        "input", Component("unavailable", "virtual monitor lost")
+                    )
+                if video.failed and loop.time() >= retry_at:
+                    log.info("recreating virtual monitor")
+                    if await start_video(restart=True):
+                        backoff = iter(RECOVERY_BACKOFF)
+                    else:
+                        retry_at = loop.time() + next(backoff, RECOVERY_BACKOFF[-1])
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), ADB_POLL_SECONDS)
     finally:

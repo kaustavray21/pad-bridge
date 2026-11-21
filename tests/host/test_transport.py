@@ -405,3 +405,26 @@ async def test_touch_needs_capability_and_reports_backend_failure():
         no_touch.close()
     finally:
         await srv.close()
+
+
+async def test_restart_stream_sends_new_stream_config_to_streaming_client():
+    from padbridge.capture.feed import VideoFeed
+    from padbridge.capture.pipeline import EncodedUnit
+
+    feed = VideoFeed(asyncio.get_running_loop())
+    feed.push(EncodedUnit(b"\x00\x00\x00\x01\x65key", 1, True))
+    info = {"codec": "h264", "width": 1280, "height": 720, "fps": 30, "encoder": "x264enc"}
+    srv = HostServer(KEYS.get, port=0, video=feed, stream_info=lambda: info)
+    await srv.start()
+    try:
+        tablet = FakeTablet(srv.port)
+        await tablet.connect()
+        await srv.restart_stream(info)  # no video client yet: nothing sent, no error
+        await tablet.send(GEOMETRY)
+        assert (await tablet.recv_until("stream_config"))["stream_epoch"] == 1
+        feed.new_stream()
+        await srv.restart_stream(info)
+        assert (await tablet.recv_until("stream_config"))["stream_epoch"] == 2
+        tablet.close()
+    finally:
+        await srv.close()

@@ -157,3 +157,12 @@ def test_test_source_needs_no_display():
     assert pipes[0].description.startswith("videotestsrc")
     svc.close()
     assert pipes[0].closed == 1
+
+
+def test_restart_recovers_after_failure():
+    svc, pipes, _ = service()
+    svc.start()
+    pipes[0].errors.append("capture stream ended")
+    assert svc.check()["capture"].state == "failed" and svc.failed
+    comps = svc.restart()
+    assert not svc.failed and comps["display"].state == "ok" and len(pipes) == 2

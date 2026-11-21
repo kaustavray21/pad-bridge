@@ -55,6 +55,16 @@ class VideoService:
         self._failed = False
 
     @property
+    def failed(self) -> bool:
+        return self._failed
+
+    def restart(self) -> dict[str, Component]:
+        """Tear down whatever is left and start again (monitor recovery)."""
+        self.close()
+        self._failed = False
+        return self.start()
+
+    @property
     def input_backend(self) -> Any:
         """Touch/pointer backend for the virtual monitor, or None (test source, failures)."""
         return self._display.input_backend if self._display is not None else None
