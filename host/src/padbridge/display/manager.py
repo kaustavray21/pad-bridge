@@ -28,9 +28,10 @@ class VirtualDisplay:
         consumer_factory: Callable[..., Any] = PipeWireConsumer,
         list_monitors: Callable[[], list[MonitorInfo]] = virtual_monitors,
         appear_timeout: float = 5.0,
+        cursor_mode: int = 1,
     ) -> None:
         self.width, self.height, self.fps = width, height, fps
-        self._mutter = mutter or MutterVirtualMonitor(remote_desktop=True)
+        self._mutter = mutter or MutterVirtualMonitor(remote_desktop=True, cursor_mode=cursor_mode)
         self._consumer_factory = consumer_factory
         self._list_monitors = list_monitors
         self._appear_timeout = appear_timeout

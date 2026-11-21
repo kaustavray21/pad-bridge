@@ -184,6 +184,7 @@ async def run_host(
     video = VideoService(
         v.source, choose_encoder(v.encoder, probed), v.width, v.height, v.fps, v.bitrate_kbps,
         on_unit=feed.submit,
+        cursor_mode={"hidden": 0, "embedded": 1, "metadata": 2}[v.cursor],
     )  # fmt: skip
     video.feed_overflows = lambda: feed.stats.overflows  # catch-ups in the status
     supervisor = (

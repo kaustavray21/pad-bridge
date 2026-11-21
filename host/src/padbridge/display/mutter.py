@@ -67,11 +67,13 @@ class MutterVirtualMonitor:
         node_timeout: float = 3.0,
         gio: tuple[Any, Any] | None = None,
         remote_desktop: bool = False,
+        cursor_mode: int = CURSOR_MODE_EMBEDDED,
     ) -> None:
         """With ``remote_desktop`` the ScreenCast session is linked to a RemoteDesktop
         session, so input can be injected into the virtual stream (P1.9)."""
         self._connection = connection
         self._remote_desktop = remote_desktop
+        self._cursor_mode = cursor_mode
         self._rd_path: str | None = None
         self._node_timeout = node_timeout
         self._gio = gio
@@ -108,7 +110,7 @@ class MutterVirtualMonitor:
                 GLib.Variant("(a{sv})", (sc_options,)),
             )[0]  # fmt: skip
             options = {
-                "cursor-mode": GLib.Variant("u", CURSOR_MODE_EMBEDDED),
+                "cursor-mode": GLib.Variant("u", self._cursor_mode),
                 "is-platform": GLib.Variant("b", True),
             }
             self._stream_path = self._call(

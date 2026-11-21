@@ -70,7 +70,7 @@ class FakePipeline:
 
 
 class FakeDisplay:
-    def __init__(self, w, h, fps, consumer_factory, state="ok"):
+    def __init__(self, w, h, fps, consumer_factory, state="ok", cursor_mode=1):
         self.consumer = None
         self.factory, self.state, self.closed = consumer_factory, state, 0
 

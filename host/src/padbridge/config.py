@@ -40,6 +40,7 @@ class VideoConfig:
     bitrate_kbps: int = 16000
     encoder: str = "auto"
     source: str = "virtual"
+    cursor: str = "embedded"  # embedded | hidden | metadata (Mutter cursor-mode)
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,8 @@ class Config:
         if self.log_format not in LOG_FORMATS:
             raise ConfigError(f"log_format must be one of {LOG_FORMATS}")
         v = self.video
+        if v.cursor not in ("embedded", "hidden", "metadata"):
+            raise ConfigError("video.cursor must be embedded, hidden, or metadata")
         if v.source not in SOURCES:
             raise ConfigError(f"video.source must be one of {SOURCES}")
         if v.encoder not in ENCODERS:

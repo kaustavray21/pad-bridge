@@ -40,7 +40,9 @@ class VideoService:
         display_factory: Callable[..., Any] = VirtualDisplay,
         pipeline_factory: Callable[..., Any] = make_pipeline,
         clock: Callable[[], float] = time.monotonic,
+        cursor_mode: int = 1,
     ) -> None:
+        self.cursor_mode = cursor_mode
         if source not in SOURCES:
             raise ValueError(f"unknown video source {source!r}")
         self.source, self.encoder = source, encoder
@@ -105,7 +107,7 @@ class VideoService:
                 "encoder": self._encoder_component(),
             }
         self._display = self._display_factory(
-            self.width, self.height, self.fps,
+            self.width, self.height, self.fps, cursor_mode=self.cursor_mode,
             consumer_factory=lambda node, w, h, fps: self._make_pipeline(node),
         )  # fmt: skip
         display = self._display.start()
