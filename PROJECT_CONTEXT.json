@@ -1,5 +1,5 @@
 {
-  "context_version": "1.2",
+  "context_version": "1.3",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
@@ -91,7 +91,7 @@
       "keyboard input",
       "pointer input"
     ],
-    "runtime_status_at_context_capture": "Running as of 2026-11-21: tui.py and tandemd.py processes active (--backend gnome --output EXT-1 --width 1280 --height 720 --fps 30 --bitrate 8M --codec h264 --encoder auto); ADB state 'device'.",
+    "runtime_status_at_context_capture": "Running as of 2026-11-21 (tui.py and tandemd.py, --backend gnome --output EXT-1 1280x720@30, --encoder auto). It was started before the Intel VA-API driver was installed and has not been restarted, so it is most likely still using a software H.264 encoder. Its adb reverse rule tcp:5000 is left untouched by PadBridge.",
     "pairing_secrets": "Intentionally omitted"
   },
   "observed_tandem_failures": [
@@ -274,28 +274,54 @@
       {
         "hash": "df17761",
         "message": "feat(diagnostics): add host and tablet status"
+      },
+      {
+        "hash": "39bb7a9",
+        "message": "docs(context): record Phase 1 progress through P1.5"
       }
     ],
     "remote": "Not configured",
     "push_status": "Nothing pushed",
     "untracked_files_at_capture": [],
     "commit_policy": "One coherent purpose per commit; use Conventional Commit-style messages; run git diff --check and relevant tests before each commit; keep host, Android, protocol, input, TV, and packaging changes separately identifiable.",
-    "untracked_file_policy": "PROJECT_CONTEXT.json tracked; prompt.txt and git.txt listed in .gitignore"
+    "untracked_file_policy": "PROJECT_CONTEXT.json tracked; prompt.txt and git.txt listed in .gitignore",
+    "commits_note": "Lists commits up to the one before the commit that last updated this file (a commit cannot contain its own hash)."
   },
   "repository_files": {
-    "CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md": "Main PadBridge architecture, touch, TV, phased implementation, commit sequence, verification, and change-ledger plan",
-    "ONEPLUS_PAD_GO_UBUNTU_PLAN.md": "Original Ubuntu and OnePlus Pad Go wired extended-display plan",
-    "ONEPLUS_PAD_GO_TV_DISPLAY_PLAN.md": "TV mirroring, Miracast, Chromecast, HDMI receiver, and extension feasibility plan",
-    "README.md": "Project overview and current scope",
-    ".gitignore": "Python, Android, IDE, local state, secrets, logs, and build-output exclusions",
-    "host/README.md": "Placeholder for the Linux host implementation",
-    "android/README.md": "Placeholder for the Android client implementation",
-    "protocol/PROTOCOL.md": "Placeholder for the versioned PadBridge protocol",
-    "tests/README.md": "Planned test areas",
-    "docs/README.md": "Documentation directory placeholder",
-    "prompt.txt": "Original user requirement input; local only (gitignored)",
-    "git.txt": "Original GitHub bootstrap notes; local only (gitignored)",
-    "PROJECT_CONTEXT.json": "This context snapshot"
+    "CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md": "Main architecture, phased plan, commit sequence, and verification criteria",
+    "ONEPLUS_PAD_GO_UBUNTU_PLAN.md": "Original Ubuntu and Pad Go wired extended-display plan",
+    "ONEPLUS_PAD_GO_TV_DISPLAY_PLAN.md": "TV mirroring and receiver feasibility plan",
+    "README.md": "Project overview, scope, and developer commands",
+    "PROJECT_CONTEXT.json": "This context snapshot",
+    ".gitignore": "Build output, local state, secrets; local-output rules anchored to the repo root; prompt.txt and git.txt kept local",
+    ".gitattributes": "LF normalisation; gradlew.bat checked out with CRLF; jar treated as binary",
+    "Makefile": "help, venv, fmt, fmt-check, lint, test, smoke, doctor, android-test, android-build, android-install, check, clean",
+    "requirements-dev.txt": "Pinned dev tools: jsonschema, pytest, pytest-asyncio, ruff",
+    "ruff.toml / pytest.ini": "Lint/format and test configuration (asyncio auto mode, smoke marker)",
+    "tools/doctor.py": "Read-only host prerequisite report (Wayland, GNOME, ADB, GStreamer elements, VA-API)",
+    "tools/find-jdk.sh": "Locates a JDK 17-23 with javac for Android builds",
+    "protocol/PROTOCOL.md": "Protocol v1 specification",
+    "protocol/schemas/v1/messages.schema.json": "JSON Schema for control/input messages",
+    "protocol/examples/v1/": "Valid and invalid example messages",
+    "protocol/test-vectors/v1/framing-handshake.json": "Frame bytes, decode errors, and HMAC proofs shared by host and Android tests",
+    "host/pyproject.toml": "padbridge host package (hatchling, no runtime pip dependencies)",
+    "host/src/padbridge/cli.py": "version, config, status, pair, run commands",
+    "host/src/padbridge/config.py": "Config dataclasses, TOML loading, loopback-only validation",
+    "host/src/padbridge/logging_setup.py": "Text/JSON structured logging with whole-word secret redaction",
+    "host/src/padbridge/protocol/": "errors, framing, messages, handshake",
+    "host/src/padbridge/transport/": "adb wrapper and asyncio protocol server",
+    "host/src/padbridge/app.py": "Host runtime: single-instance lock, adb reverse supervisor, status snapshot",
+    "host/src/padbridge/pairing.py": "0600 pairing key store with per-tablet revocation",
+    "host/src/padbridge/diagnostics/": "Component status model and padbridge status report",
+    "host/src/padbridge/encode/probe.py": "GStreamer H.264 encoder availability and auto choice",
+    "android/": "Gradle project (wrapper 8.11.1, AGP 8.7.3, Kotlin 2.1.0) with app module local.padbridge.client",
+    "android/app/src/main/kotlin/local/padbridge/client/": "MainActivity status screen, PairingReceiver, PairingStore, protocol/ (framing, messages, handshake, HostConnection, HostStatus)",
+    "tests/host/": "Host unit tests: config, logging, CLI, framing, messages, handshake, transport, adb/pairing, status",
+    "tests/protocol/": "Schema and example validation",
+    "tests/smoke/": "Repository layout, Python runtime, GStreamer, host import",
+    "host/README.md / android/README.md": "Component usage, pairing, running, and status documentation",
+    "tests/README.md / docs/README.md": "Bootstrap placeholders (not yet expanded)",
+    "prompt.txt / git.txt": "Original notes; local only (gitignored)"
   },
   "commit_sequence_next": [
     {
@@ -406,5 +432,20 @@
     "A rogue tablet app can trigger the 60 s auth lockout or hold half-open handshakes (5 s each); revisit in Phase 7",
     "Pairing key passes through the adb shell command line once during pairing",
     "Android pairing key is in app-private SharedPreferences, not yet Android Keystore-wrapped"
-  ]
+  ],
+  "updated_date": "2026-11-21",
+  "pending_decisions": [
+    {
+      "topic": "Stop Tandem during P1.6 testing",
+      "reason": "Tandem already creates a GNOME virtual monitor (EXT-1); P1.6 adds PadBridge's own, and running both would give two virtual monitors and make results ambiguous.",
+      "status": "awaiting user confirmation"
+    }
+  ],
+  "test_status": {
+    "host_unit": 172,
+    "smoke": 11,
+    "android_unit": 29,
+    "all_passing": true,
+    "clean_clone_verified": true
+  }
 }
