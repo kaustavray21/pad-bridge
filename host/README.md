@@ -55,3 +55,12 @@ make android-install            # install the debug app on the tablet
 - The pairing receiver requires `android.permission.DUMP`, which the ADB shell holds but ordinary apps cannot obtain.
 - `run` only adds and removes its own `tcp:27200` reverse rule (never `--remove-all`) and re-adds it when the tablet is reconnected.
 - If host port 27200 is taken, the host listens on an ephemeral port and maps device port 27200 to it.
+
+## Status
+
+```sh
+.venv/bin/padbridge status          # exit 0 if the host is running, 3 if not
+.venv/bin/padbridge status --json   # raw snapshot
+```
+
+While running, the host writes `~/.local/state/padbridge/status.json` (mode 0600; removed on exit) with transport, session (client app, model, Android API, RTT), and the display/capture/encoder/input components. The same components are sent to the tablet as protocol `status` messages and shown on its screen. Components not built yet report `unavailable` with the plan step that adds them.

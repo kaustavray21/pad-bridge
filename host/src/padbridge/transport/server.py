@@ -10,6 +10,7 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any
 
+from padbridge.diagnostics.status import Component, status_message
 from padbridge.protocol.errors import ProtocolError
 from padbridge.protocol.framing import Frame, FrameDecoder, encode_frame
 from padbridge.protocol.handshake import HostHandshake, Session
@@ -57,7 +58,22 @@ class Connection:
         self.last_rx = time.monotonic()
         self.closed = asyncio.Event()
         self.close_reason = ""
+        self.client: dict[str, Any] = {}
+        self.started_at = 0.0
+        self.rtt_ms: float | None = None
         self._write_lock = asyncio.Lock()
+
+    def describe(self) -> dict[str, Any]:
+        """Session summary for the status snapshot (no secrets)."""
+        assert self.session is not None
+        return {
+            "key_id": self.session.key_id,
+            "session_id": self.session.session_id,
+            "connected_for_s": round(time.monotonic() - self.started_at, 1),
+            "capabilities": sorted(self.session.capabilities),
+            "client": self.client,
+            "rtt_ms": None if self.rtt_ms is None else round(self.rtt_ms, 2),
+        }
 
     async def send(self, message: dict[str, Any]) -> None:
         data = encode_frame(encode_message(message))
@@ -98,6 +114,8 @@ class HostServer:
         heartbeat_ms: int = 1000,
         handshake_timeout: float = 5.0,
         throttle: AuthThrottle | None = None,
+        components: dict[str, Component] | None = None,
+        on_change: Callable[[], None] | None = None,
     ) -> None:
         self._key_lookup = key_lookup
         self._bind_host = bind_host
@@ -110,6 +128,8 @@ class HostServer:
         self.active: Connection | None = None
         self.port = 0
         self.sessions_started = 0
+        self.components: dict[str, Component] = dict(components or {})
+        self._on_change = on_change or (lambda: None)
 
     async def start(self) -> int:
         """Listen on the preferred port, or an ephemeral one if it is taken."""
@@ -151,6 +171,7 @@ class HostServer:
             await conn.close(conn.close_reason or "closed")
             if self.active is conn:
                 self.active = None
+                self._on_change()
             if conn.session is not None:
                 log.info(
                     "session ended",
@@ -183,9 +204,18 @@ class HostServer:
             # Same tablet reconnecting (e.g. cable replug): the new connection wins.
             await previous.close("replaced by new connection", bye="restart")
         conn.session = session
+        conn.client = {
+            "app_version": str(hello.get("app_version", ""))[:64],
+            "model": str((hello.get("device") or {}).get("model", ""))[:64],
+            "android_sdk": (hello.get("device") or {}).get("android_sdk"),
+        }
+        conn.started_at = time.monotonic()
         self.active = conn
         self.sessions_started += 1
         await conn.send(welcome)
+        if self.components:
+            await conn.send(status_message(self.components))
+        self._on_change()
         log.info(
             "session started",
             extra={"fields": {"key_id": session.key_id, "session_id": session.session_id,
@@ -221,7 +251,11 @@ class HostServer:
                 }
             )
         elif kind == "pong":
-            pass  # last_rx already updated; latency stats arrive with diagnostics (P1.5)
+            echo = message.get("echo_t_us")
+            if isinstance(echo, int) and echo > 0:
+                rtt = (time.monotonic_ns() // 1000 - echo) / 1000
+                if 0 <= rtt < 60_000:
+                    conn.rtt_ms = rtt if conn.rtt_ms is None else 0.8 * conn.rtt_ms + 0.2 * rtt
         elif kind == "bye":
             await conn.close(f"client bye ({message.get('reason', 'unspecified')})")
         elif kind == "error":
@@ -230,6 +264,16 @@ class HostServer:
                 await conn.close(f"client error {message.get('code')}")
         else:
             log.debug("message not handled yet", extra={"fields": {"type": kind}})
+
+    async def set_component(self, key: str, component: Component) -> None:
+        """Update one component and push a status message to the client if it changed."""
+        if self.components.get(key) == component:
+            return
+        self.components[key] = component
+        self._on_change()
+        if self.active and not self.active.closed.is_set():
+            with contextlib.suppress(Exception):
+                await self.active.send(status_message(self.components))
 
     async def _heartbeat(self, conn: Connection) -> None:
         interval = self.heartbeat_ms / 1000

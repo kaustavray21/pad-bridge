@@ -116,6 +116,33 @@ class HostConnectionTest {
     }
 
     @Test
+    fun hostStatusAndRttReachTheListener() {
+        connect(Credentials("pad-01", key))
+        val host = FakeHostSide(server.accept(), key)
+        awaitState<ConnectionState.Connected>()
+        host.send(
+            JSONObject().put("type", "status").put(
+                "components",
+                JSONObject()
+                    .put("display", JSONObject().put("state", "unavailable").put("detail", "P1.6"))
+                    .put("capture", JSONObject().put("state", "ok"))
+                    .put("encoder", JSONObject().put("state", "ok").put("name", "vah264enc"))
+                    .put("input", JSONObject().put("state", "failed")),
+            ),
+        )
+        val withStatus = generateSequence { awaitState<ConnectionState.Connected>() }
+            .first { it.hostStatus != null }
+        assertEquals("vah264enc", withStatus.hostStatus!!.components.getValue("encoder").name)
+        assertEquals("failed", withStatus.hostStatus!!.components.getValue("input").state)
+
+        val ping = host.recvType("ping") // client heartbeat; echo it back as the host would
+        host.send(JSONObject().put("type", "pong").put("t_us", 1).put("echo_t_us", ping.getLong("t_us")))
+        val withRtt = generateSequence { awaitState<ConnectionState.Connected>() }.first { it.rttMs != null }
+        assertTrue(withRtt.rttMs!! >= 0.0)
+        assertEquals(withStatus.hostStatus, withRtt.hostStatus) // status survives RTT updates
+    }
+
+    @Test
     fun stopSendsByeToHost() {
         val conn = connect(Credentials("pad-01", key))
         val host = FakeHostSide(server.accept(), key)

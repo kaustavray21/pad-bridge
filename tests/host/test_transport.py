@@ -218,3 +218,37 @@ def test_single_instance_lock(tmp_path):
         pass
     with single_instance(lock):  # released after exit
         pass
+
+
+async def test_status_sent_after_welcome_and_on_change():
+    from padbridge.diagnostics.status import Component, initial_components
+
+    changes = []
+    comps = initial_components("auto", {"vah264enc": True})
+    srv = HostServer(KEYS.get, port=0, components=comps, on_change=lambda: changes.append(1))
+    await srv.start()
+    try:
+        tablet = FakeTablet(srv.port)
+        await tablet.connect()
+        first = await tablet.recv_until("status")
+        assert first["components"]["encoder"]["name"] == "vah264enc"
+        await srv.set_component("display", Component("ok", "virtual monitor EXT-1"))
+        second = await tablet.recv_until("status")
+        assert second["components"]["display"] == {"state": "ok", "detail": "virtual monitor EXT-1"}
+        await srv.set_component("display", Component("ok", "virtual monitor EXT-1"))  # no-op
+        assert changes  # session start and component change both notify
+        tablet.close()
+    finally:
+        await srv.close()
+
+
+async def test_pong_updates_rtt_and_session_description(server):
+    tablet = FakeTablet(server.port)
+    await tablet.connect()
+    ping = await tablet.recv_until("ping")
+    await tablet.send({"type": "pong", "t_us": 1, "echo_t_us": ping["t_us"]})
+    await until(lambda: server.active is not None and server.active.rtt_ms is not None)
+    info = server.active.describe()
+    assert info["client"] == {"app_version": "test", "model": "test", "android_sdk": 34}
+    assert info["rtt_ms"] >= 0 and info["key_id"] == "pad-01"
+    tablet.close()

@@ -52,6 +52,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("version", help="print version")
     sub.add_parser("config", parents=[common], help="print the effective configuration as JSON")
+    status = sub.add_parser(
+        "status", parents=[common], help="show host, session, and component status"
+    )
+    status.add_argument("--json", action="store_true", help="print the raw status snapshot")
     run = sub.add_parser("run", parents=[common], help="start the host")
     run.add_argument("--port", type=int)
     run.add_argument("--serial", dest="adb_serial", help="ADB serial of the tablet")
@@ -70,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
 def resolve_config(args: argparse.Namespace) -> Config:
     path = getattr(args, "config", None)
     config = load_config(path, required=path is not None)
-    skip = {"command", "config", "no_adb", "package"}
+    skip = {"command", "config", "no_adb", "package", "json"}
     overrides = {k: v for k, v in vars(args).items() if k not in skip}
     return with_overrides(config, **overrides)
 
@@ -127,6 +131,35 @@ def pair(config: Config, package: str, keystore: KeyStore | None = None) -> int:
     return 0
 
 
+def status(config: Config, as_json: bool) -> int:
+    """Exit 0 when the host is running, 3 when it is not (like systemctl status)."""
+    from padbridge.app import default_status_path
+    from padbridge.diagnostics.report import format_report, host_running
+    from padbridge.diagnostics.status import StatusFile
+    from padbridge.encode.probe import probe_encoders
+    from padbridge.pairing import default_state_dir
+
+    running = host_running(default_state_dir() / "host.lock")
+    snapshot = StatusFile(default_status_path()).read() if running else None
+    if as_json:
+        print(json.dumps({"running": running, "snapshot": snapshot}, indent=2))
+        return 0 if running else 3
+    offline: dict[str, object] = {}
+    if not running:
+        try:
+            offline["paired_tablets"] = len(KeyStore().key_ids())
+        except (OSError, ValueError) as exc:
+            offline["paired_tablets"] = f"unreadable ({exc})"
+        try:
+            Adb(serial=config.adb_serial).select_device()
+            offline["adb"] = "tablet connected"
+        except AdbError as exc:
+            offline["adb"] = str(exc)
+        offline["encoders"] = probe_encoders()
+    print(format_report(snapshot, running=running, offline=offline))
+    return 0 if running else 3
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -142,6 +175,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if command == "config":
         print(json.dumps(config.to_dict(), indent=2))
         return 0
+    if command == "status":
+        return status(config, args.json)
     configure_logging(config.log_level, config.log_format)
     if command == "pair":
         return pair(config, args.package)

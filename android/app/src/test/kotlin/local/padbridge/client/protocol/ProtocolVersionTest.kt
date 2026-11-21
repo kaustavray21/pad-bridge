@@ -30,4 +30,29 @@ class ProtocolVersionTest {
         assertTrue(text.contains("protocol 1.0"))
         assertTrue(text.contains("padbridge pair"))
     }
+
+    @Test
+    fun statusTextShowsEveryHostComponent() {
+        val status = HostStatus(
+            mapOf(
+                "display" to ComponentStatus("ok", "virtual monitor EXT-1"),
+                "capture" to ComponentStatus("restarting", "PipeWire renegotiation"),
+                "encoder" to ComponentStatus("ok", "", "vah264enc"),
+                "input" to ComponentStatus("unavailable", "not implemented yet (P1.9)"),
+            ),
+        )
+        val state = ConnectionState.Connected(
+            Session("abcdef0123", 0, setOf("video.h264", "input.touch"), "pad-01"),
+            status,
+            rttMs = 2.04,
+        )
+        val text = MainActivity.statusText("0.1.0-dev", state)
+        assertTrue(text, text.contains("connected · session abcdef01 · rtt 2.0 ms"))
+        assertTrue(text, text.contains("display  ok"))
+        assertTrue(text, text.contains("capture  restarting"))
+        assertTrue(text, text.contains("encoder  ok (vah264enc)"))
+        assertTrue(text, text.contains("input    unavailable"))
+        assertTrue(text, text.contains("not implemented yet (P1.9)"))
+        assertTrue(text, text.contains("caps     input.touch, video.h264"))
+    }
 }

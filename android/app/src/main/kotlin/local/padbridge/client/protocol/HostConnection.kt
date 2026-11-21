@@ -13,7 +13,11 @@ class Credentials(val keyId: String, val key: ByteArray)
 sealed interface ConnectionState {
     data object NotPaired : ConnectionState
     data object Connecting : ConnectionState
-    data class Connected(val session: Session) : ConnectionState
+    data class Connected(
+        val session: Session,
+        val hostStatus: HostStatus? = null,
+        val rttMs: Double? = null,
+    ) : ConnectionState
     data class Disconnected(val reason: String) : ConnectionState
     data class AuthFailed(val detail: String) : ConnectionState
 }
@@ -100,7 +104,8 @@ class HostConnection(
         val hs = handshake(creds)
         io.send(hs.receiveChallenge(io.receiveBlocking()))
         val session = hs.receiveWelcome(io.receiveBlocking())
-        listener(ConnectionState.Connected(session))
+        var connected = ConnectionState.Connected(session)
+        listener(connected)
 
         val hbNanos = session.heartbeatMs * 1_000_000L
         socket.soTimeout = session.heartbeatMs
@@ -116,6 +121,19 @@ class HostConnection(
                         JSONObject().put("type", "pong").put("t_us", now / 1000)
                             .put("echo_t_us", message.optLong("t_us")),
                     )
+                    "pong" -> {
+                        val echo = message.optLong("echo_t_us", 0)
+                        val rtt = (now / 1000 - echo) / 1000.0
+                        if (echo > 0 && rtt in 0.0..60_000.0) {
+                            val smoothed = connected.rttMs?.let { 0.8 * it + 0.2 * rtt } ?: rtt
+                            connected = connected.copy(rttMs = smoothed)
+                            listener(connected)
+                        }
+                    }
+                    "status" -> {
+                        connected = connected.copy(hostStatus = HostStatus.fromMessage(message))
+                        listener(connected)
+                    }
                     "bye" -> return "host bye (${message.optString("reason", "unspecified")})"
                     "error" -> if (message.optBoolean("fatal")) {
                         return "host error ${message.optString("code")}"

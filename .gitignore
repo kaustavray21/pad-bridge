@@ -25,8 +25,8 @@ build/
 *.pem
 *.key
 pairing-key
-logs/
-diagnostics/
+/logs/
+/diagnostics/
 
 # Temporary test output
 coverage.xml

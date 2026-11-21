@@ -9,10 +9,14 @@ import logging
 import os
 import signal
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
-from padbridge import __version__
+from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__
 from padbridge.config import Config
+from padbridge.diagnostics.status import StatusFile, initial_components
+from padbridge.encode.probe import probe_encoders
 from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.transport.adb import Adb, AdbError
 from padbridge.transport.server import HostServer
@@ -34,6 +38,7 @@ class ReverseSupervisor:
         self.device_port = device_port
         self.host_port = host_port
         self.state = "unknown"
+        self.detail = ""
 
     def check(self) -> str:
         try:
@@ -50,6 +55,7 @@ class ReverseSupervisor:
                 fields["detail"] = detail
             log.info(f"adb reverse {state}", extra={"fields": fields})
             self.state = state
+        self.detail = detail
         return state
 
     def remove(self) -> None:
@@ -79,10 +85,40 @@ def single_instance(lock_path: Path | None = None) -> Iterator[None]:
         os.close(fd)  # releases the lock
 
 
+def default_status_path() -> Path:
+    return default_state_dir() / "status.json"
+
+
+def build_snapshot(
+    server: HostServer, supervisor: ReverseSupervisor | None, paired: int
+) -> dict[str, Any]:
+    active = server.active
+    return {
+        "version": __version__,
+        "protocol": f"{PROTOCOL_MAJOR}.{PROTOCOL_MINOR}",
+        "pid": os.getpid(),
+        "updated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "paired_tablets": paired,
+        "transport": {
+            "state": supervisor.state if supervisor else "disabled",
+            "detail": supervisor.detail if supervisor else "adb management disabled (--no-adb)",
+            "device_port": supervisor.device_port if supervisor else None,
+            "host_port": server.port,
+        },
+        "session": active.describe() if active and active.session else None,
+        "components": {k: c.to_wire() for k, c in server.components.items()},
+    }
+
+
 async def run_host(
-    config: Config, *, keystore: KeyStore | None = None, use_adb: bool = True
+    config: Config,
+    *,
+    keystore: KeyStore | None = None,
+    use_adb: bool = True,
+    status_file: StatusFile | None = None,
 ) -> int:
     keystore = keystore or KeyStore()
+    status_file = status_file or StatusFile(default_status_path())
     if not keystore.key_ids():
         log.warning("no paired tablets; run `padbridge pair` first")
     # Install signal handlers before listening so an early SIGTERM still cleans up.
@@ -90,8 +126,21 @@ async def run_host(
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
+    probed = await asyncio.to_thread(probe_encoders)
+    components = initial_components(config.video.encoder, probed)
+    log.info(
+        "encoder probe",
+        extra={"fields": {name: ok for name, ok in probed.items()} | {
+            "selected": components["encoder"].name or "none"}},
+    )  # fmt: skip
+    dirty = asyncio.Event()
     server = HostServer(
-        keystore.get, bind_host=config.bind_host, port=config.port, host_version=__version__
+        keystore.get,
+        bind_host=config.bind_host,
+        port=config.port,
+        host_version=__version__,
+        components=components,
+        on_change=dirty.set,
     )
     try:
         await server.start()
@@ -104,14 +153,29 @@ async def run_host(
         if use_adb
         else None
     )
+    paired = len(keystore.key_ids())
+
+    async def publish() -> None:
+        while not stop.is_set():
+            dirty.clear()
+            status_file.write(build_snapshot(server, supervisor, paired))
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(dirty.wait(), ADB_POLL_SECONDS)
+
+    publisher = asyncio.create_task(publish())
     try:
         while not stop.is_set():
             if supervisor:
                 await asyncio.to_thread(supervisor.check)
+                dirty.set()
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), ADB_POLL_SECONDS)
     finally:
         log.info("host stopping")
+        publisher.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await publisher
+        status_file.remove()
         await server.close()
         if supervisor:
             await asyncio.to_thread(supervisor.remove)
