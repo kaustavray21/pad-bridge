@@ -29,7 +29,9 @@ class VirtualDisplay:
         list_monitors: Callable[[], list[MonitorInfo]] = virtual_monitors,
         appear_timeout: float = 5.0,
         cursor_mode: int = 1,
+        layout: Any = None,
     ) -> None:
+        self._layout = layout
         self.width, self.height, self.fps = width, height, fps
         self._mutter = mutter or MutterVirtualMonitor(remote_desktop=True, cursor_mode=cursor_mode)
         self._consumer_factory = consumer_factory
@@ -60,6 +62,8 @@ class VirtualDisplay:
             new = [m for m in self._list_monitors() if m.connector not in self._before]
             if new:
                 self.monitor = m = new[0]
+                if self._layout is not None:
+                    self._layout.attach(m.connector)
                 actual = f"{m.width}x{m.height}@{m.refresh:g}"
                 log.info("virtual monitor ready", extra={"fields": {"connector": m.connector,
                                                                     "mode": actual}})  # fmt: skip
@@ -100,6 +104,8 @@ class VirtualDisplay:
             if self.monitor.connector not in present:
                 error = f"virtual monitor {self.monitor.connector} was removed by GNOME"
         if error is None:
+            if self._layout is not None:
+                self._layout.poll()
             return None
         log.warning("virtual monitor lost", extra={"fields": {"detail": error}})
         self.close()

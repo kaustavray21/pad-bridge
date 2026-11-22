@@ -9,6 +9,7 @@ from padbridge.display.mutter import _gio
 
 DISPLAY_BUS = "org.gnome.Mutter.DisplayConfig"
 DISPLAY_PATH = "/org/gnome/Mutter/DisplayConfig"
+METHOD_TEMPORARY = 1
 
 
 @dataclass(frozen=True)
@@ -34,11 +35,34 @@ def parse_virtual_monitors(state: tuple) -> list[MonitorInfo]:
     return found
 
 
-def virtual_monitors(connection: Any = None) -> list[MonitorInfo]:
+def current_state(connection: Any = None) -> tuple:
     Gio, GLib = _gio()
     conn = connection or Gio.bus_get_sync(Gio.BusType.SESSION, None)
     result = conn.call_sync(
         DISPLAY_BUS, DISPLAY_PATH, DISPLAY_BUS, "GetCurrentState",
         GLib.Variant("()", ()), None, 0, 2000, None,
     )  # fmt: skip
-    return parse_virtual_monitors(result.unpack())
+    return result.unpack()
+
+
+def virtual_monitors(connection: Any = None) -> list[MonitorInfo]:
+    return parse_virtual_monitors(current_state(connection))
+
+
+def apply_monitors(screen: Any, monitors: tuple, connection: Any = None) -> None:
+    """Apply a layout.Placed arrangement temporarily (no dialog, monitors.xml untouched)."""
+    Gio, GLib = _gio()
+    conn = connection or Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    logical = []
+    for m in monitors:
+        props = {}
+        if m.id in screen.color_modes:
+            props["color-mode"] = GLib.Variant("u", screen.color_modes[m.id])
+        spec = (screen.connectors[m.id], m.mode, props)
+        logical.append((m.x, m.y, m.scale, m.transform, m.primary, [spec]))
+    args = GLib.Variant(
+        "(uua(iiduba(ssa{sv}))a{sv})", (screen.serial, METHOD_TEMPORARY, logical, {})
+    )
+    conn.call_sync(
+        DISPLAY_BUS, DISPLAY_PATH, DISPLAY_BUS, "ApplyMonitorsConfig", args, None, 0, 3000, None
+    )

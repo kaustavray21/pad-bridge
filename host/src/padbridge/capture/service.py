@@ -73,7 +73,9 @@ class VideoService:
         clock: Callable[[], float] = time.monotonic,
         cursor_mode: int = 1,
         desktop_warning: Callable[[], str] = lambda: "",
+        layout: Any = None,
     ) -> None:
+        self._display_options = {} if layout is None else {"layout": layout}
         self._encoder_fault, self._capture_fault = Restarter(), Restarter()
         self._desktop_warning = desktop_warning
         self._warning = ""
@@ -194,6 +196,7 @@ class VideoService:
             }
         self._display = self._display_factory(
             self.width, self.height, self.fps, cursor_mode=self.cursor_mode,
+            **self._display_options,
             consumer_factory=lambda node, w, h, fps: self._make_pipeline(node),
         )  # fmt: skip
         display = self._display.start()
