@@ -18,6 +18,7 @@ from padbridge.capture.feed import VideoFeed
 from padbridge.capture.service import VideoService
 from padbridge.config import Config
 from padbridge.diagnostics.status import Component, StatusFile, initial_components
+from padbridge.display.conflicts import desktop_warning
 from padbridge.encode.probe import choose_encoder, probe_encoders
 from padbridge.input.touch import TouchInjector
 from padbridge.pairing import KeyStore, default_state_dir
@@ -184,6 +185,7 @@ async def run_host(
     video = VideoService(
         v.source, choose_encoder(v.encoder, probed), v.width, v.height, v.fps, v.bitrate_kbps,
         on_unit=feed.submit,
+        desktop_warning=desktop_warning,
         cursor_mode={"hidden": 0, "embedded": 1, "metadata": 2}[v.cursor],
     )  # fmt: skip
     video.feed_overflows = lambda: feed.stats.overflows  # catch-ups in the status

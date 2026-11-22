@@ -172,3 +172,18 @@ def test_vah264enc_uses_gpu_convert_only_for_128_aligned_widths():
     assert encoder_chain("vah264enc", 16000, 30, 1792).startswith("vapostproc")
     assert encoder_chain("vah264enc", 16000, 30, 1280).startswith("vapostproc")
     assert encoder_chain("vah264enc", 14000, 30, 1680).startswith("videoconvert")
+
+
+def test_display_warns_while_a_conflicting_extension_is_active():
+    warning = ["wobbly windows hides dragged windows"]
+    svc = VideoService(
+        "virtual", "vah264enc", 1280, 720, 30, 8000,
+        display_factory=FakeDisplay,
+        pipeline_factory=lambda desc, on_unit: FakePipeline(desc, on_unit),
+        desktop_warning=lambda: warning[0],
+    )  # fmt: skip
+    display = svc.start()["display"]
+    assert display.state == "degraded" and "Meta-0" in display.detail
+    assert warning[0] in display.detail and not svc.failed
+    warning[0] = ""  # the user disabled the extension
+    assert svc.check()["display"] == Component("ok", "virtual monitor Meta-0 1280x720@30")

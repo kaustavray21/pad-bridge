@@ -6,6 +6,7 @@ encoded access units to the tablet starts with P1.8, after the client's geometry
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 from typing import Any
@@ -19,6 +20,8 @@ from padbridge.capture.pipeline import (
 from padbridge.diagnostics.status import Component
 from padbridge.display.consumer import ConsumerError
 from padbridge.display.manager import VirtualDisplay
+
+log = logging.getLogger("padbridge.capture")
 
 STALL_SECONDS = 3.0  # only for the first frame; later gaps mean an idle desktop
 SOURCES = ("virtual", "test")
@@ -41,7 +44,11 @@ class VideoService:
         pipeline_factory: Callable[..., Any] = make_pipeline,
         clock: Callable[[], float] = time.monotonic,
         cursor_mode: int = 1,
+        desktop_warning: Callable[[], str] = lambda: "",
     ) -> None:
+        self._desktop_warning = desktop_warning
+        self._warning = ""
+        self._display_base: Component | None = None
         self.cursor_mode = cursor_mode
         if source not in SOURCES:
             raise ValueError(f"unknown video source {source!r}")
@@ -113,8 +120,9 @@ class VideoService:
         display = self._display.start()
         if display.state == "failed":
             return self._fail(display.detail, display=display)
+        self._display_base = display
         return {
-            "display": display,
+            "display": self._display_component(display),
             "capture": Component("ok", f"PipeWire virtual monitor {self.size}"),
             "encoder": self._encoder_component(),
         }
@@ -162,9 +170,24 @@ class VideoService:
             error = Component("failed", message) if message else None
         if error is not None:
             return self._fail(error.detail, display=Component("failed", error.detail))
-        return {"encoder": self._encoder_component()}
+        components = {"encoder": self._encoder_component()}
+        if self._display_base is not None:
+            components["display"] = self._display_component(self._display_base)
+        return components
+
+    def _display_component(self, display: Component) -> Component:
+        """The display's state, degraded while the desktop is known to break its picture."""
+        warning = self._desktop_warning()
+        if warning != self._warning:
+            self._warning = warning
+            if warning:
+                log.warning("desktop conflict", extra={"fields": {"detail": warning}})
+            else:
+                log.info("desktop conflict cleared")
+        return Component("degraded", f"{display.detail}; {warning}") if warning else display
 
     def close(self) -> None:
+        self._display_base = None
         if self._display is not None:
             self._display.close()  # closes the pipeline too (it is the display's consumer)
             self._display = None
