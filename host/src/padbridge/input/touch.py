@@ -25,19 +25,21 @@ class TouchInjector:
     """Maps normalized video coordinates to monitor pixels and tracks active contacts.
 
     N space is the video frame as encoded, which is the virtual monitor 1:1, so the
-    mapping is a scale by the monitor size (calibration stays identity until P3.3).
+    mapping is the monitor size over its display scale (calibration stays identity until P3.3).
     """
 
     def __init__(self, backend: TouchBackend, width: int, height: int) -> None:
         self._backend = backend
         self.width, self.height = width, height
+        # Mutter takes stream coordinates in logical pixels: encoded pixels / monitor scale.
+        self.scale = 1.0
         self.active: set[int] = set()
 
     def to_monitor(self, x: Any, y: Any) -> tuple[float, float]:
         # Pixel centres: N 0..1 covers 0..width, kept strictly inside the monitor.
         px = min(clamp01(x) * self.width, self.width - 0.5)
         py = min(clamp01(y) * self.height, self.height - 0.5)
-        return px, py
+        return px / self.scale, py / self.scale
 
     def apply(self, contacts: list[dict[str, Any]]) -> int:
         """Inject contacts in order and return how many were applied.

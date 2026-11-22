@@ -236,6 +236,7 @@ async def run_host(
             backend = video.input_backend
             if backend is not None:
                 touch = TouchInjector(backend, v.width, v.height)
+                touch.scale = video.input_scale
                 await server.set_component(
                     "input", Component("ok", "direct touch via Mutter RemoteDesktop")
                 )
@@ -313,6 +314,8 @@ async def run_host(
                         log.warning("video failed", extra={"fields": {key: component.detail}})
                         retry_at = loop.time() + RECOVERY_BACKOFF[0]
                     await server.set_component(key, component)
+                if touch is not None:
+                    touch.scale = video.input_scale
                 if video.encoder_restart_due:
                     # The monitor, and every window on it, stays. A new encoder restarts its
                     # timestamps, so the tablet gets a new stream epoch before its first unit.

@@ -77,6 +77,10 @@ class VirtualDisplay:
                                    f"{self._appear_timeout:g} s ({size})")  # fmt: skip
 
     @property
+    def scale(self) -> float:
+        return self._layout.scale if self._layout is not None else 1.0
+
+    @property
     def input_backend(self) -> Any:
         """The Mutter controller if it has a RemoteDesktop session for input, else None."""
         stream = getattr(self._mutter, "monitor", None)

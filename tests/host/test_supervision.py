@@ -3,6 +3,7 @@ from padbridge.capture.pipeline import CaptureStats
 from padbridge.capture.service import CAPTURE_ATTEMPTS, VideoService
 from padbridge.diagnostics.status import Component
 from padbridge.display.consumer import ConsumerError
+from padbridge.input.touch import TouchInjector
 
 
 class Bridged:
@@ -117,3 +118,9 @@ def test_capture_that_keeps_failing_falls_back_to_a_new_monitor(running):
         pipe.capture_down = "stream error"
         svc.check()
     assert svc.failed and pipe.closed
+
+
+def test_touch_uses_logical_pixels_on_a_scaled_monitor():
+    touch = TouchInjector(None, 1792, 1280)
+    touch.scale = 2.0
+    assert touch.to_monitor(0.5, 0.5) == (448, 320)

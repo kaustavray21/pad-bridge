@@ -110,6 +110,10 @@ class VideoService:
         return self._display.input_backend if self._display is not None else None
 
     @property
+    def input_scale(self) -> float:
+        return getattr(self._display, "scale", 1.0)
+
+    @property
     def encoder_restart_due(self) -> bool:
         return not self._failed and self._encoder_fault.due(self._clock())
 
