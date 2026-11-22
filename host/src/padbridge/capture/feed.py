@@ -43,8 +43,10 @@ class VideoFeed:
         self,
         loop: asyncio.AbstractEventLoop | None = None,
         force_keyframe: Callable[[], None] = lambda: None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._loop = loop
+        self._clock = clock
         self.force_keyframe = force_keyframe
         # True after an overflow or keyframe_request: send nothing until a fresh keyframe.
         self.skip_until_key = False
@@ -79,6 +81,9 @@ class VideoFeed:
             return  # nothing decodable to send yet
         if self.skip_until_key:
             if not au.keyframe:
+                # The request may have been rate-limited. The periodic keyframe is counted
+                # in frames, so on an idle (2 fps) screen it can be 30 s away: ask again.
+                self._force_if_due()
                 return
             self.skip_until_key = False
             self._queue.clear()
@@ -96,9 +101,12 @@ class VideoFeed:
         """Drop the backlog and resume at the encoder's next (forced) keyframe."""
         self._queue.clear()
         self.skip_until_key = True
-        now = time.monotonic()
+        self._force_if_due()
+
+    def _force_if_due(self) -> None:
+        now = self._clock()
         if now - self._last_forced < FORCE_KEYFRAME_MIN_INTERVAL:
-            return  # a forced keyframe is already on its way
+            return  # push() retries for as long as it is still waiting
         self._last_forced = now
         # Best effort: if forcing fails, the encoder's periodic keyframe still arrives.
         with contextlib.suppress(Exception):

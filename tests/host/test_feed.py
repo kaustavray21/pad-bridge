@@ -64,6 +64,22 @@ def test_backlog_stays_bounded_and_never_starts_with_old_frames():
     assert queued == sorted(queued)  # only ever moves forward in time
 
 
+def test_rate_limited_keyframe_request_is_retried_while_waiting():
+    """Regression: a second request within 1 s left an idle screen frozen for up to 30 s."""
+    now, forced = [10.0], []
+    feed = VideoFeed(force_keyframe=lambda: forced.append(now[0]), clock=lambda: now[0])
+    feed.subscribe()
+    feed.request_fresh_keyframe()
+    feed.push(unit(1, True))
+    now[0] = 10.2
+    feed.request_fresh_keyframe()  # inside the rate limit
+    feed.push(unit(2))
+    assert forced == [10.0]
+    now[0] = 11.1
+    feed.push(unit(3))
+    assert forced == [10.0, 11.1]
+
+
 def test_replay_and_new_stream():
     feed = VideoFeed()
     feed.push(unit(1, True))

@@ -12,7 +12,7 @@ Sources:
 - ``test``: a live videotestsrc pattern, for working without a desktop session.
 
 Encoders are configured for low latency: no B-frames, one slice, one reference
-frame, and a keyframe at least every two seconds.
+frame, and a keyframe every 2 x fps frames (two seconds in motion, up to 30 s idle).
 """
 
 from __future__ import annotations
