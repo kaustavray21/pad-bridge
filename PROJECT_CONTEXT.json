@@ -1,11 +1,11 @@
 {
-  "context_version": "1.18",
+  "context_version": "1.20",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
     "workspace": "/home/ricky/VScode/projects/something-for-me",
-    "stage": "phase_1_walking_skeleton",
-    "implementation_status": "Implemented and verified on the Pad Go / GNOME 49: protocol v1, ADB reverse transport, pairing, host/tablet status, GNOME virtual monitor, H.264 capture/encoding, tablet decoding/display, and direct touch (P1.9: adb taps map to the virtual monitor within 0.05 px; finger accuracy not measured). Remaining in Phase 1: P1.10 end-to-end verification.",
+    "stage": "phase_1_complete",
+    "implementation_status": "Implemented and verified on the Pad Go / GNOME 49: protocol v1, ADB reverse transport, pairing, host/tablet status, GNOME virtual monitor, H.264 capture/encoding, tablet decoding/display, and direct touch (P1.9: adb taps map to the virtual monitor within 0.05 px; finger accuracy not measured). Phase 1 verified end to end on 2026-11-23 (docs/P1.10_CHECKLIST.md). Next: Phase 2.",
     "working_branch": "feature/padbridge-mvp",
     "remote_configured": false,
     "remote_push_performed": false
@@ -188,13 +188,13 @@
     {
       "phase": "1",
       "name": "Walking skeleton",
-      "status": "in_progress (P1.1-P1.9 done; P1.10 remaining)",
+      "status": "done 2026-11-23 (P1.1-P1.10)",
       "focus": "ADB reverse, protocol handshake, GNOME virtual monitor, test stream, Android decoder, and one tap"
     },
     {
       "phase": "2",
       "name": "Stable display streaming",
-      "status": "planned",
+      "status": "next",
       "focus": "PipeWire negotiation, encoder fallback, bounded queues, keyframes, capture restarts, and reconnect"
     },
     {
@@ -414,6 +414,14 @@
       {
         "hash": "a523bf3",
         "message": "docs(readme): reflect working display, video, and touch"
+      },
+      {
+        "hash": "665ddfe",
+        "message": "docs(context): close the drag bug and record the deployment"
+      },
+      {
+        "hash": "10d6f4c",
+        "message": "test(integration): verify walking skeleton"
       }
     ],
     "remote": "Not configured",
@@ -467,7 +475,9 @@
     "host/src/padbridge/service.py": "systemd user service",
     "host/src/padbridge/display/conflicts.py": "Detects GNOME extensions that break the virtual monitor",
     "android/app/src/main/kotlin/local/padbridge/client/video/": "MediaCodec decoder",
-    "investigations/": "Experiment protocols: hypothesis and prediction written before running"
+    "investigations/": "Experiment protocols: hypothesis and prediction written before running",
+    "tools/verify_walking_skeleton.py": "P1.10 verification: health, replug timing, optional pairing",
+    "docs/P1.10_CHECKLIST.md": "P1.10 manual and automated checklist"
   },
   "safety_and_privacy": {
     "omitted_secrets": [
@@ -593,6 +603,10 @@
     {
       "id": "drag-vanish-fix",
       "result": "Cause was the wobbly-windows GNOME extension (disabled; host now warns). Also deployed: adb error redaction, keyframe-request retry, touch-up never dropped. See resolved_bugs and investigations/exp-001.md."
+    },
+    {
+      "id": "P1.10",
+      "result": "Pair, display, tap (user-reported), stop, reconnect, short replug (2.4 s) and long replug (2.2 s) all pass on the tablet."
     }
   ],
   "padbridge_runtime": {
@@ -600,8 +614,6 @@
     "paired": "One tablet paired; key material intentionally omitted",
     "measured_rtt_ms_over_usb": "about 4-8",
     "unverified": [
-      "Cable replug within the 5 s target (measured ~6 s)",
-      "Finger touch after the 2026-11-23 app update",
       "Keyframe retry and touch-up backlog fixes under real conditions (covered by tests and, for keyframes, a sandboxed host)"
     ]
   },
@@ -612,7 +624,8 @@
     "Android pairing key is in app-private SharedPreferences, not yet Android Keystore-wrapped",
     "ADB serial remains in old journal entries and ~/.local/state/padbridge/host.log from before the 2026-11-23 redaction",
     "A new subscriber replaying a GOP of 15+ units can count as an overflow on the next frame if not yet drained (now recovers in ~1 s)",
-    "Touch injection makes blocking D-Bus calls (2 s timeout) on the asyncio loop (Phase 3)"
+    "Touch injection makes blocking D-Bus calls (2 s timeout) on the asyncio loop (Phase 3)",
+    "After a long replug the tablet decoder starts twice for one epoch (stream_config seems to be sent by both the geometry handler and start_waiting); harmless so far, about 0.15 s extra"
   ],
   "updated_date": "2026-11-23",
   "pending_decisions": [
@@ -622,7 +635,7 @@
     }
   ],
   "test_status": {
-    "host_unit": 250,
+    "host_unit": 255,
     "smoke": 11,
     "android_unit": 45,
     "all_passing": true
@@ -649,17 +662,10 @@
         "action": "Physical cable unplug/replug test of the P1.4 transport",
         "detail": "With `padbridge run` and the app open, unplug and replug the USB cable; the app should show connected again within 5 s and `padbridge status` should show a new session.",
         "needs_user": "Physically moving the cable",
-        "status": "tested by the user 2026-11-21: reconnected in ~6 s, misses the 5 s target (P2.6); repeat in P1.10"
+        "status": "done: measured from cable-in: 2.4-3.1 s short, 0.9-3.6 s long; meets the 5 s target (investigations/exp-002.md)"
       }
     ],
-    "phase_1_remaining": [
-      {
-        "id": "P1.10",
-        "message": "test(integration): verify walking skeleton",
-        "scope": "End-to-end script plus manual checklist",
-        "verification": "Pair, display, tap, stop, reconnect, and cable replug all pass"
-      }
-    ],
+    "phase_1_remaining": [],
     "then_phase_2": [
       {
         "id": "P2.1",
@@ -691,7 +697,8 @@
       {
         "id": "P2.6",
         "message": "fix(transport): reconnect ADB without stale state",
-        "goal": "Replug recovers within 5 s with fingers, keys, and queues cleared"
+        "goal": "Replug recovers within 5 s with fingers, keys, and queues cleared",
+        "status": "5 s replug target already met; stale-state clearing still to verify"
       },
       {
         "id": "P2.7",
@@ -706,9 +713,9 @@
     ],
     "immediately_next": [
       {
-        "id": "P1.10",
-        "action": "End-to-end verification script and checklist",
-        "how": "Pair, display, tap, stop, reconnect, cable replug."
+        "id": "P2.5",
+        "action": "Restart capture/encoder without deleting the virtual monitor",
+        "how": "Today any pipeline error recreates the monitor and throws windows off the tablet."
       },
       {
         "id": "App-polish",
@@ -780,7 +787,7 @@
     },
     {
       "topic": "Cable replug",
-      "finding": "User test 2026-11-21: the tablet reconnected ~6 s after each unplug was detected (target 5 s)."
+      "finding": "Reconnect measured from cable-in: 2.4-3.1 s short, 0.9-3.6 s long; meets the 5 s target (investigations/exp-002.md). The earlier '~6 s' was timed from unplug and included the time the cable was out."
     },
     {
       "topic": "Packaging choice",
@@ -822,7 +829,8 @@
       "make doctor",
       "make android-test",
       "make android-install",
-      "./.venv/bin/padbridge status"
+      "./.venv/bin/padbridge status",
+      ".venv/bin/python tools/verify_walking_skeleton.py"
     ],
     "working_rules": [
       "One coherent purpose per commit, Conventional Commit messages, `make check` (and android tests) before each commit; nothing is pushed until repository ownership is confirmed",
@@ -834,7 +842,6 @@
     ],
     "known_open_items": [
       "Phase 0 Tandem baseline not taken (needs Tandem restarted and hands-on touch measurements)",
-      "Cable replug takes ~6 s, target 5 s (P2.6)",
       "Tandem's -22 capture error root cause unknown (P2.1)",
       "x264enc/openh264enc fallback selection when vah264enc fails is P2.2",
       "Forcing a fresh encoder keyframe on keyframe_request (currently GOP replay only) is P2.4"
