@@ -18,6 +18,7 @@ frame, and a keyframe at least every two seconds.
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from collections import deque
@@ -91,10 +92,16 @@ def virtual_descriptions(
     node_id: int, encoder: str, width: int, height: int, fps: int, bitrate_kbps: int
 ) -> tuple[str, str]:
     """(raw capture pipeline, encode pipeline) for BridgedCapturePipeline."""
-    raw = (
-        f"{source_chain('virtual', width, height, fps, node_id)} "
-        "! appsink name=raw sync=false emit-signals=true max-buffers=1 drop=true"
-    )
+    raw_sink = "appsink name=raw sync=false emit-signals=true max-buffers=1 drop=true"
+    dump = os.environ.get("PADBRIDGE_DEBUG_DUMP")
+    if dump:
+        # Diagnostics: thumbnails of every raw frame from the same pipewiresrc, before encoding.
+        raw_sink = (
+            f"tee name=dbg ! queue ! {raw_sink} dbg. ! queue ! videoconvert ! videoscale "
+            "! video/x-raw,format=GRAY8,width=224,height=160 "
+            f"! multifilesink location={dump}/r%05d.gray"
+        )
+    raw = f"{source_chain('virtual', width, height, fps, node_id)} ! {raw_sink}"
     encode = (
         "appsrc name=src is-live=true format=time do-timestamp=true "
         f"! {LEAKY_QUEUE} ! {encoder_chain(encoder, bitrate_kbps, fps, width)} {ENCODE_TAIL}"
