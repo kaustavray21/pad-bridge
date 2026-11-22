@@ -1,5 +1,5 @@
 {
-  "context_version": "1.15",
+  "context_version": "1.16",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
@@ -374,6 +374,18 @@
       {
         "hash": "50cfae7",
         "message": "feat(display): make the Mutter cursor mode configurable"
+      },
+      {
+        "hash": "cebc2ce",
+        "message": "docs(context): record drag-stutter progress and the cursor-mode test"
+      },
+      {
+        "hash": "b2300fc",
+        "message": "docs(context): pointer restored; cursor test undecided"
+      },
+      {
+        "hash": "a333cc9",
+        "message": "feat(capture): optional raw-frame dump for diagnosing capture bugs"
       }
     ],
     "remote": "Not configured",
@@ -652,8 +664,8 @@
     "immediately_next": [
       {
         "id": "BUG-drag-stutter",
-        "action": "Confirm with the user that dragging is smooth",
-        "how": "If not, check `padbridge status` for tablet catch-ups; record tablet frames during a drag."
+        "action": "Fix the raw capture consumer",
+        "how": "See open_bug.next_steps"
       },
       {
         "id": "App-polish",
@@ -745,7 +757,7 @@
       "finding": "Plausibly the same shared-PipeWire-buffer bug fixed in 876ba97; unconfirmed. Watch the journal for 'Removed virtual monitor' while windows move."
     }
   ],
-  "runtime_now": "padbridge.service active, 1792x1280, cursor embedded (default)",
+  "runtime_now": "padbridge.service active, 1792x1280, cursor embedded, debug dump off; control window installed",
   "handoff": {
     "date": "2026-11-21",
     "reason": "User is continuing in a different Claude account; this section is the resume point.",
@@ -796,19 +808,23 @@
       "Stale PipeWire memory from shallow copies: fixed in 876ba97 (deep copy), symptom remains",
       "GNOME raw frames with a STATIC window: 481 frames all consistent"
     ],
-    "leading_hypothesis": "Disproved (damage-only buffers): no metadata, raw frames clean.",
     "alternative_hypothesis": "Host feed overflow or keyframe_request replays the cached GOP, making the tablet decode older frames again (time travel). Less likely: overlay showed 0 dropped and no keyframe-request triggers were evident.",
     "how_to_reproduce": "Service running; drag Chrome on the virtual monitor by touch on the tablet. Note: Mutter only emits frames on change, so a second consumer (`gst-launch-1.0 pipewiresrc path=<meta-screen-cast-src node> ! video/x-raw,max-framerate=30/1 ! ...`) gets 0 frames while the screen is static; it must run DURING the drag. `adb shell input swipe` on Chrome's tab strip did NOT move the window, so automated drags need another method (e.g. Mutter RemoteDesktop pointer drag on the stream, or a test window that animates).",
     "next_steps": [
-      "Record GNOME raw frames (second pipewiresrc consumer) during a real drag and check for A-B-A flips; if present, the bug is Mutter damage handling -> implement damage-aware compositing in BridgedCapturePipeline (inspect buffer metas first: print GstBuffer meta API names during motion)",
-      "If raw frames are smooth, compare host encoded stream (decode the feed on the host) vs tablet to localize encoder vs decoder",
-      "Quick experiment: a single-pipeline consumer (pipewiresrc ! queue ! encoder, as in P1.7) during a drag, to see whether the bridged appsink path changes buffer-pool behaviour"
+      "Experiment with the raw pipeline in isolation using PADBRIDGE_DEBUG_DUMP and a user drag: (1) appsink max-buffers=2 drop=false, (2) pipewiresrc always-copy=true, (3) use-bufferpool=false; pick the variant with 0 flips and a sane frame count",
+      "Delete the dump directory after each test (it grew to ~5 GB in a few minutes)",
+      "Enable the dump via a systemd drop-in: ~/.config/systemd/user/padbridge.service.d/debug.conf with Environment=PADBRIDGE_DEBUG_DUMP=<dir>; remove it afterwards (currently removed)"
     ],
-    "status": "partly fixed: replay/time-travel and keyframe storm fixed (0 flips, 0 catch-ups); ~4 of 9 drag frames still show wallpaper without the window",
+    "status": "localized, not fixed: the window-less drag frames originate in PadBridge's own pipewiresrc consumer (raw capture, before encoding)",
     "root_cause": "Confirmed not GNOME: 2240 raw frames recorded during a real drag had 0 window-missing flips and no damage metadata. PadBridge's VideoFeed re-sent the cached GOP (from a possibly old keyframe) on overflow and keyframe_request, so the tablet replayed old frames. Fixed: drop backlog + force a fresh encoder keyframe + skip until it arrives; GOP replay only for new subscribers.",
     "note_205ba9d": "With a 3-unit backlog limit every large 1792x1280 keyframe looked like an overflow, causing a keyframe storm that made a dragged window nearly invisible.",
     "current_evidence": "After 205ba9d: during a drag, tablet frames alternate window/no-window; in window-less frames the mouse pointer is drawn where the window's title bar should be. Not drops or replays (decoded count rises, drops constant, 0 catch-ups). A separate pipewiresrc consumer recorded 2240 clean raw frames during a drag (own buffer pool).",
-    "hypothesis_now": "Mutter embedded-cursor (cursor-mode=1) pointer-only redraws land on stale pool buffers of PadBridge's consumer.",
-    "test_in_progress": "Cursor-hidden test reverted at the user's request (pointer must stay visible); config file removed, cursor back to embedded. Undecided whether hidden removed the window-less frames. Next: ask the user whether dragging looked smooth while the pointer was hidden; if yes, use cursor-mode=metadata and draw the pointer on the tablet from the cursor metadata."
+    "test_in_progress": "none; cursor test concluded (not the cause); pointer restored (embedded)",
+    "decisive_evidence": "With PADBRIDGE_DEBUG_DUMP on the service during a user drag: 155386 raw frames captured, 11486 changing, 5543 A-B-A flips (window present/absent alternating) in PadBridge's own raw frames. An independent consumer (pipewiresrc ! videoconvert ! ..., own buffer pool) recorded 0 flips during a drag. Pointer is not the cause (cursor hidden: still vanished, per user). Frame count far exceeds 30 fps, so buffer exchange with PipeWire is misbehaving.",
+    "suspects": [
+      "raw pipeline 'appsink max-buffers=1 drop=true' with emit-signals (buffer recycling/requeue behaviour)",
+      "pipewiresrc buffer pool settings (use-bufferpool, min-buffers, always-copy)",
+      "deep copy taken from a buffer PipeWire already handed back to Mutter"
+    ]
   }
 }
