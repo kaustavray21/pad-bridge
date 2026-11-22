@@ -164,6 +164,13 @@ class CapturePipeline:
         return self._gst
 
     def start(self) -> None:
+        try:
+            self._start_encode()
+        except ConsumerError:
+            self.close()
+            raise
+
+    def _start_encode(self) -> None:
         Gst = self._gst_module()
         try:
             self._pipeline = Gst.parse_launch(self.description)
@@ -171,9 +178,14 @@ class CapturePipeline:
             raise ConsumerError(f"cannot build capture pipeline: {exc}") from exc
         self._pipeline.get_by_name("sink").connect("new-sample", self._on_sample)
         if self._pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
-            error = self.poll_error()
-            self.close()
+            error = self._bus_error(self._pipeline)
+            self._stop_encode()
             raise ConsumerError(error or "capture pipeline failed to start")
+
+    def _stop_encode(self) -> None:
+        pipeline, self._pipeline = self._pipeline, None
+        if pipeline is not None:
+            pipeline.set_state(self._gst_module().State.NULL)
 
     def _on_sample(self, sink: Any) -> Any:
         Gst = self._gst
@@ -227,21 +239,22 @@ class CapturePipeline:
         pipeline.get_by_name("sink").send_event(event)
 
     def poll_error(self) -> str | None:
-        if self._pipeline is None:
+        return self._bus_error(self._pipeline)
+
+    def _bus_error(self, pipeline: Any, part: str = "capture") -> str | None:
+        if pipeline is None:
             return None
         Gst = self._gst_module()
-        msg = self._pipeline.get_bus().pop_filtered(Gst.MessageType.ERROR | Gst.MessageType.EOS)
+        msg = pipeline.get_bus().pop_filtered(Gst.MessageType.ERROR | Gst.MessageType.EOS)
         if msg is None:
             return None
         if msg.type == Gst.MessageType.EOS:
-            return "capture stream ended"
+            return f"{part} stream ended"
         err, _debug = msg.parse_error()
-        return f"capture pipeline error: {err.message}"
+        return f"{part} pipeline error: {err.message}"
 
     def close(self) -> None:
-        if self._pipeline is not None:
-            self._pipeline.set_state(self._gst_module().State.NULL)
-            self._pipeline = None
+        self._stop_encode()
 
 
 class BridgedCapturePipeline(CapturePipeline):
@@ -252,7 +265,12 @@ class BridgedCapturePipeline(CapturePipeline):
     encoder still read it: on the tablet, stale frames (an empty desktop) flashed
     between current ones (2026-11-22). Empty or corrupt buffers are skipped for the
     same reason. The owned copy is re-pushed while the screen is idle.
+
+    Either pipeline can be restarted alone (P2.5). Mutter keeps the virtual monitor while
+    its consumer is away, so neither restart moves the user's windows.
     """
+
+    self_healing = True
 
     def __init__(
         self,
@@ -272,6 +290,7 @@ class BridgedCapturePipeline(CapturePipeline):
         self._last: Any = None
         self._last_push = 0.0
         self._caps_set = False
+        self._caps: Any = None
         self._push_lock = threading.Lock()
         self._stop = threading.Event()
         self._repeater: threading.Thread | None = None
@@ -281,18 +300,12 @@ class BridgedCapturePipeline(CapturePipeline):
 
     def start(self) -> None:
         super().start()  # encode pipeline: appsrc -> encoder -> appsink
-        Gst = self._gst_module()
         self._src = self._pipeline.get_by_name("src")
         try:
-            self._raw = Gst.parse_launch(self.raw_description)
-        except Exception as exc:
+            self._start_raw()
+        except ConsumerError:
             self.close()
-            raise ConsumerError(f"cannot build capture pipeline: {exc}") from exc
-        self._raw.get_by_name("raw").connect("new-sample", self._on_raw)
-        if self._raw.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
-            error = self.poll_error()
-            self.close()
-            raise ConsumerError(error or "PipeWire capture failed to start")
+            raise
         self._stop.clear()
         self._repeater = threading.Thread(
             target=self._repeat_loop, name="capture-repeat", daemon=True
@@ -311,8 +324,9 @@ class BridgedCapturePipeline(CapturePipeline):
             return Gst.FlowReturn.OK
         owned = buffer.copy_deep()  # our own pixels; the PipeWire buffer goes back now
         with self._push_lock:
-            if not self._caps_set:
-                self._src.set_property("caps", sample.get_caps())
+            self._caps = sample.get_caps()
+            if self._src is not None and not self._caps_set:
+                self._src.set_property("caps", self._caps)
                 self._caps_set = True
             self._last = owned
             self.source_frames += 1
@@ -321,6 +335,8 @@ class BridgedCapturePipeline(CapturePipeline):
 
     def _push(self, buffer: Any) -> None:
         """Caller holds _push_lock. appsrc's do-timestamp stamps the shallow copy."""
+        if self._src is None:
+            return  # the encoder is down; the frame is kept for when it returns
         Gst = self._gst
         copy = buffer.copy()
         copy.pts = copy.dts = Gst.CLOCK_TIME_NONE
@@ -335,29 +351,65 @@ class BridgedCapturePipeline(CapturePipeline):
                     self.repeats += 1
                     self._push(self._last)
 
-    def poll_error(self) -> str | None:
-        error = super().poll_error()
-        if error or self._raw is None:
-            return error
+    def _start_raw(self) -> None:
         Gst = self._gst_module()
-        msg = self._raw.get_bus().pop_filtered(Gst.MessageType.ERROR | Gst.MessageType.EOS)
-        if msg is None:
-            return None
-        if msg.type == Gst.MessageType.EOS:
-            return "capture stream ended"
-        err, _debug = msg.parse_error()
-        return f"capture pipeline error: {err.message}"
+        try:
+            self._raw = Gst.parse_launch(self.raw_description)
+        except Exception as exc:
+            raise ConsumerError(f"cannot build capture pipeline: {exc}") from exc
+        self._raw.get_by_name("raw").connect("new-sample", self._on_raw)
+        if self._raw.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
+            error = self._bus_error(self._raw)
+            self._stop_raw()
+            raise ConsumerError(error or "PipeWire capture failed to start")
+
+    def _stop_raw(self) -> None:
+        raw, self._raw = self._raw, None
+        if raw is not None:
+            raw.set_state(self._gst_module().State.NULL)
+
+    @property
+    def has_frame(self) -> bool:
+        return self._last is not None
+
+    def encoder_error(self) -> str | None:
+        if self._pipeline is None:
+            return "encoder is not running"
+        return self._bus_error(self._pipeline, "encoder")
+
+    def capture_error(self) -> str | None:
+        if self._raw is None:
+            return "capture is not running"
+        return self._bus_error(self._raw)
+
+    def restart_encoder(self) -> None:
+        with self._push_lock:
+            self._src = None
+            self._stop_encode()
+            self._start_encode()
+            self._src = self._pipeline.get_by_name("src")
+            self._caps_set = self._caps is not None
+            if self._caps_set:
+                # An idle screen sends nothing new: restart from the frame we already have.
+                self._src.set_property("caps", self._caps)
+                if self._last is not None:
+                    self._push(self._last)
+
+    def restart_capture(self) -> None:
+        self._stop_raw()  # not under _push_lock: the streaming thread being joined takes it
+        self._start_raw()
+
+    def poll_error(self) -> str | None:
+        return super().poll_error() or self._bus_error(self._raw)
 
     def close(self) -> None:
         self._stop.set()
         if self._repeater is not None:
             self._repeater.join(timeout=1)
             self._repeater = None
-        if self._raw is not None:
-            self._raw.set_state(self._gst_module().State.NULL)
-            self._raw = None
+        self._stop_raw()
         with self._push_lock:
-            self._last = None
+            self._last = self._src = None
         super().close()
 
 

@@ -307,6 +307,13 @@ async def run_host(
                         log.warning("video failed", extra={"fields": {key: component.detail}})
                         retry_at = loop.time() + RECOVERY_BACKOFF[0]
                     await server.set_component(key, component)
+                if video.encoder_restart_due:
+                    # The monitor, and every window on it, stays. A new encoder restarts its
+                    # timestamps, so the tablet gets a new stream epoch before its first unit.
+                    feed.new_stream()
+                    await server.restart_stream(stream_params())
+                    restarted = await asyncio.to_thread(video.restart_encoder)
+                    await server.set_component("encoder", restarted)
                 if video.failed and touch is not None:
                     touch.release_all()
                     touch = None

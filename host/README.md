@@ -72,6 +72,12 @@ While running, the host writes `~/.local/state/padbridge/status.json` (mode 0600
 
 GNOME only sends frames when the virtual monitor's content changes, so `padbridge status` shows the encoder as `idle` on an unchanged screen. That is normal; pipeline failures are reported as `failed`.
 
+## Recovery
+
+A failed or stuck encoder, or a broken PipeWire capture, is restarted on its own. The
+virtual monitor and the windows on it stay. The monitor is recreated only if GNOME removed
+it or capture cannot be restarted after four attempts.
+
 ## Known desktop conflict
 
 The GNOME extension `compiz-windows-effect@hermes83.github.com` (wobbly windows) makes a

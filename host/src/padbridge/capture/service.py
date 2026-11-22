@@ -23,8 +23,36 @@ from padbridge.display.manager import VirtualDisplay
 
 log = logging.getLogger("padbridge.capture")
 
-STALL_SECONDS = 3.0  # only for the first frame; later gaps mean an idle desktop
+STALL_SECONDS = 3.0  # without a source frame: an idle desktop. With one: a stuck encoder,
+# because the bridged pipeline repeats the last frame every 0.5 s.
+RESTART_BACKOFF = (0.0, 2.0, 5.0, 10.0)
+STABLE_SECONDS = 15.0
+CAPTURE_ATTEMPTS = 4  # then recreate the monitor as the last resort
 SOURCES = ("virtual", "test")
+
+
+class Restarter:
+    """When to restart one failed part of the pipeline."""
+
+    def __init__(self) -> None:
+        self.error = ""
+        self.attempts = 0
+        self.last_try = float("-inf")
+
+    def failed(self, error: str) -> None:
+        self.error = error
+
+    def due(self, now: float) -> bool:
+        wait = RESTART_BACKOFF[min(self.attempts, len(RESTART_BACKOFF) - 1)]
+        return bool(self.error) and now - self.last_try >= wait
+
+    def attempt(self, now: float) -> None:
+        self.attempts += 1
+        self.last_try, self.error = now, ""
+
+    def settle(self, now: float) -> None:
+        if not self.error and now - self.last_try >= STABLE_SECONDS:
+            self.attempts = 0
 
 
 class VideoService:
@@ -46,6 +74,7 @@ class VideoService:
         cursor_mode: int = 1,
         desktop_warning: Callable[[], str] = lambda: "",
     ) -> None:
+        self._encoder_fault, self._capture_fault = Restarter(), Restarter()
         self._desktop_warning = desktop_warning
         self._warning = ""
         self._display_base: Component | None = None
@@ -79,6 +108,55 @@ class VideoService:
         return self._display.input_backend if self._display is not None else None
 
     @property
+    def encoder_restart_due(self) -> bool:
+        return not self._failed and self._encoder_fault.due(self._clock())
+
+    def restart_encoder(self) -> Component:
+        """Replace only the encoder. The caller starts a new stream epoch first."""
+        fault, reason = self._encoder_fault, self._encoder_fault.error
+        fault.attempt(self._clock())
+        log.warning("restarting encoder", extra={"fields": {"detail": reason}})
+        try:
+            self.pipeline.restart_encoder()
+        except ConsumerError as exc:
+            fault.failed(str(exc))
+            return Component("failed", str(exc), name=self.encoder or "")
+        return Component("starting", f"restarted after: {reason}", name=self.encoder or "")
+
+    def _supervise_encoder(self) -> Component:
+        fault, now = self._encoder_fault, self._clock()
+        error = self.pipeline.encoder_error()
+        if not error and not fault.error and self.pipeline.has_frame:
+            last = self.pipeline.snapshot().last_frame_at or 0.0
+            if now - max(last, self._started_at, fault.last_try) > STALL_SECONDS:
+                error = f"encoder produced nothing for {STALL_SECONDS:g} s"
+        if error and not fault.error:
+            fault.failed(error)
+        fault.settle(now)
+        if fault.error:
+            return Component("failed", fault.error, name=self.encoder or "")
+        return self._encoder_component()
+
+    def _supervise_capture(self) -> Component:
+        fault, now = self._capture_fault, self._clock()
+        if not fault.error and (error := self.pipeline.capture_error()):
+            fault.failed(error)
+        if fault.due(now) and fault.attempts < CAPTURE_ATTEMPTS:
+            reason = fault.error
+            fault.attempt(now)
+            log.warning("restarting capture", extra={"fields": {"detail": reason}})
+            try:
+                self.pipeline.restart_capture()
+            except ConsumerError as exc:
+                fault.failed(str(exc))
+            else:
+                return Component("starting", f"restarted after: {reason}")
+        fault.settle(now)
+        if fault.error:
+            return Component("failed", fault.error)
+        return Component("ok", f"PipeWire virtual monitor {self.size}")
+
+    @property
     def size(self) -> str:
         return f"{self.width}x{self.height}@{self.fps}"
 
@@ -103,6 +181,7 @@ class VideoService:
                 "encoder": Component("failed", reason),
             }
         self._started_at = self._clock()
+        self._encoder_fault, self._capture_fault = Restarter(), Restarter()
         if self.source == "test":
             try:
                 self._make_pipeline(None).start()
@@ -165,12 +244,21 @@ class VideoService:
         if self._failed or self.pipeline is None:
             return {}
         error = self._display.check() if self._display else None
+        components: dict[str, Component] = {}
         if error is None:
-            message = self.pipeline.poll_error()
-            error = Component("failed", message) if message else None
+            if getattr(self.pipeline, "self_healing", False):
+                components["capture"] = self._supervise_capture()
+                fault = self._capture_fault
+                if fault.error and fault.attempts >= CAPTURE_ATTEMPTS:
+                    error = Component("failed", fault.error)
+            elif message := self.pipeline.poll_error():
+                error = Component("failed", message)
         if error is not None:
             return self._fail(error.detail, display=Component("failed", error.detail))
-        components = {"encoder": self._encoder_component()}
+        if "capture" in components:
+            components["encoder"] = self._supervise_encoder()
+        else:
+            components["encoder"] = self._encoder_component()
         if self._display_base is not None:
             components["display"] = self._display_component(self._display_base)
         return components

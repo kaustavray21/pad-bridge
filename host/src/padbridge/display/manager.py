@@ -88,7 +88,9 @@ class VirtualDisplay:
         """
         if self._consumer is None:
             return None
-        error = self._consumer.poll_error()
+        # A self-healing consumer restarts its own pipelines; only a lost monitor is fatal.
+        supervised = getattr(self._consumer, "self_healing", False)
+        error = None if supervised else self._consumer.poll_error()
         if error is None and self.monitor is not None:
             try:
                 present = {m.connector for m in self._list_monitors()}
