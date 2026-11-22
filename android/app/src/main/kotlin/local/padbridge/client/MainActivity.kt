@@ -159,6 +159,13 @@ class MainActivity : Activity() {
         val playing = state is ConnectionState.Connected && s != null && s.streamDecoded > 0
         cover.visibility = if (playing) View.GONE else View.VISIBLE
         overlay.textSize = if (playing) 12f else 18f
+        // The one-line stats sit bottom-right over the video; the full status stays top-left.
+        val corner = if (playing) Gravity.BOTTOM or Gravity.END else Gravity.TOP or Gravity.START
+        val params = overlay.layoutParams as FrameLayout.LayoutParams
+        if (params.gravity != corner) {
+            params.gravity = corner
+            overlay.layoutParams = params
+        }
         overlay.setBackgroundColor(if (playing) 0x66000000 else Color.TRANSPARENT)
         overlay.text = if (playing) overlayText(state as ConnectionState.Connected, s!!) else statusText(BuildConfig.VERSION_NAME, state)
     }
