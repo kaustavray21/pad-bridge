@@ -28,7 +28,16 @@ class Adb:
         self.serial = serial
         self._runner = runner
 
-    def _run(self, *args: str, device: bool = True, timeout: float = 10) -> str:
+    def _redact(self, text: str, secrets: Sequence[str] = ()) -> str:
+        """Error text reaches logs, status.json, and the terminal: no serial, no key."""
+        for secret in secrets:
+            if secret:
+                text = text.replace(secret, "[redacted]")
+        return text.replace(self.serial, "<tablet>") if self.serial else text
+
+    def _run(
+        self, *args: str, device: bool = True, timeout: float = 10, secrets: Sequence[str] = ()
+    ) -> str:
         cmd: list[str] = [self._adb]
         if device and self.serial:
             cmd += ["-s", self.serial]
@@ -38,9 +47,10 @@ class Adb:
         except FileNotFoundError:
             raise AdbError(f"{self._adb} not found; install android-tools-adb") from None
         except subprocess.TimeoutExpired:
-            raise AdbError(f"timed out: {' '.join(args)}") from None
+            raise AdbError(self._redact(f"timed out: {' '.join(args)}", secrets)) from None
         if proc.returncode != 0:
-            raise AdbError((proc.stderr or proc.stdout).strip() or f"adb exited {proc.returncode}")
+            error = (proc.stderr or proc.stdout).strip() or f"adb exited {proc.returncode}"
+            raise AdbError(self._redact(error, secrets))
         return proc.stdout
 
     def devices(self) -> list[Device]:
@@ -93,15 +103,16 @@ class Adb:
         """Open an activity on the tablet (``am start``); raises AdbError on failure."""
         out = self._run("shell", "am", "start", "-n", component)
         if "Error" in out:
-            raise AdbError(out.strip().splitlines()[-1])
+            raise AdbError(self._redact(out.strip().splitlines()[-1]))
 
     def broadcast(self, component: str, extras: Sequence[tuple[str, str]]) -> int:
         """Send an explicit broadcast; returns the receiver's result code."""
         args = ["shell", "am", "broadcast", "-n", component]
         for key, value in extras:
             args += ["--es", key, value]
-        out = self._run(*args)
+        secrets = [value for _key, value in extras]
+        out = self._run(*args, secrets=secrets)
         for token in out.split():
             if token.startswith("result="):
                 return int(token.split("=", 1)[1])
-        raise AdbError(f"unexpected am broadcast output: {out.strip()}")
+        raise AdbError(self._redact(f"unexpected am broadcast output: {out.strip()}", secrets))

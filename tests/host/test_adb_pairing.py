@@ -159,3 +159,34 @@ def test_start_activity_opens_the_app():
     adb = Adb(runner=fake, serial="SER1")
     adb.start_activity("pkg/local.padbridge.client.MainActivity")
     assert fake.calls[-1][-4:] == ["am", "start", "-n", "pkg/local.padbridge.client.MainActivity"]
+
+
+SERIAL = "FAKESERIAL123"
+KEY = "ZmFrZS1wYWlyaW5nLWtleQ=="
+
+
+def test_timeout_error_hides_the_pairing_key():
+    def run(cmd, **_kw):
+        raise subprocess.TimeoutExpired(cmd, 10)
+
+    with pytest.raises(AdbError) as caught:
+        Adb(serial=SERIAL, runner=run).broadcast("app/.Receiver", [("key", KEY)])
+    assert KEY not in str(caught.value) and SERIAL not in str(caught.value)
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_adb_output_in_errors_hides_key_and_serial(code):
+    def run(cmd, **_kw):
+        text = f"device '{SERIAL}' rejected --es key {KEY}"
+        return subprocess.CompletedProcess(cmd, code, text, text)
+
+    with pytest.raises(AdbError) as caught:
+        Adb(serial=SERIAL, runner=run).broadcast("app/.Receiver", [("key", KEY)])
+    assert KEY not in str(caught.value) and SERIAL not in str(caught.value)
+
+
+def test_supervisor_status_hides_the_serial():
+    supervisor = ReverseSupervisor(Adb(serial=SERIAL, runner=FakeAdb(devices="")), 27200, 27200)
+    supervisor.state = "ready"  # skips select_device, as when the cable is pulled
+    assert supervisor.check() == "waiting"
+    assert "not found" in supervisor.detail and SERIAL not in supervisor.detail
