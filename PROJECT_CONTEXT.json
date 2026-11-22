@@ -1,11 +1,11 @@
 {
-  "context_version": "1.16",
+  "context_version": "1.18",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
     "workspace": "/home/ricky/VScode/projects/something-for-me",
     "stage": "phase_1_walking_skeleton",
-    "implementation_status": "Implemented and verified on the Pad Go / GNOME 49: protocol v1, ADB reverse transport, pairing, host/tablet status, GNOME virtual monitor, H.264 capture/encoding, tablet decoding/display, and direct touch (P1.9: taps map to the virtual monitor within 0.05 px). Remaining in Phase 1: P1.10 end-to-end verification.",
+    "implementation_status": "Implemented and verified on the Pad Go / GNOME 49: protocol v1, ADB reverse transport, pairing, host/tablet status, GNOME virtual monitor, H.264 capture/encoding, tablet decoding/display, and direct touch (P1.9: adb taps map to the virtual monitor within 0.05 px; finger accuracy not measured). Remaining in Phase 1: P1.10 end-to-end verification.",
     "working_branch": "feature/padbridge-mvp",
     "remote_configured": false,
     "remote_push_performed": false
@@ -386,6 +386,34 @@
       {
         "hash": "a333cc9",
         "message": "feat(capture): optional raw-frame dump for diagnosing capture bugs"
+      },
+      {
+        "hash": "173414c",
+        "message": "docs(context): localize the drag stutter to PadBridge's raw capture"
+      },
+      {
+        "hash": "b196637",
+        "message": "fix(transport): redact pairing key and serial from adb errors"
+      },
+      {
+        "hash": "25afd9c",
+        "message": "fix(video): retry rate-limited keyframe requests"
+      },
+      {
+        "hash": "17b477d",
+        "message": "feat(display): warn when wobbly windows hides dragged windows"
+      },
+      {
+        "hash": "1ede024",
+        "message": "fix(android): never drop touch up or cancel under backlog"
+      },
+      {
+        "hash": "7fdea7b",
+        "message": "docs(protocol): describe the real backlog and keyframe limits"
+      },
+      {
+        "hash": "a523bf3",
+        "message": "docs(readme): reflect working display, video, and touch"
       }
     ],
     "remote": "Not configured",
@@ -395,7 +423,7 @@
     "untracked_file_policy": "PROJECT_CONTEXT.json tracked; prompt.txt and git.txt listed in .gitignore",
     "commits_note": "Lists commits up to the one before the commit that last updated this file (a commit cannot contain its own hash).",
     "concurrent_editing_note": "On 2026-11-21 another agent (sandboxed, without socket, D-Bus, or Gradle access) started P1.6 in this working tree without committing. The work was reviewed, fixed, verified live, and committed in 5b96308. Avoid running two agents on this folder at once.",
-    "working_tree": "clean at handoff (all work committed; nothing pushed; no remote configured)"
+    "working_tree": "clean (all work committed; nothing pushed; no remote configured)"
   },
   "repository_files": {
     "CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md": "Main architecture, phased plan, commit sequence, and verification criteria",
@@ -432,7 +460,14 @@
     "tests/smoke/": "Repository layout, Python runtime, GStreamer, host import",
     "host/README.md / android/README.md": "Component usage, pairing, running, and status documentation",
     "tests/README.md / docs/README.md": "Bootstrap placeholders (not yet expanded)",
-    "prompt.txt / git.txt": "Original notes; local only (gitignored)"
+    "prompt.txt / git.txt": "Original notes; local only (gitignored)",
+    "host/src/padbridge/capture/": "Capture/encode pipeline, video feed, video service",
+    "host/src/padbridge/input/": "Direct-touch injection",
+    "host/src/padbridge/gui.py": "Control window and launcher",
+    "host/src/padbridge/service.py": "systemd user service",
+    "host/src/padbridge/display/conflicts.py": "Detects GNOME extensions that break the virtual monitor",
+    "android/app/src/main/kotlin/local/padbridge/client/video/": "MediaCodec decoder",
+    "investigations/": "Experiment protocols: hypothesis and prediction written before running"
   },
   "safety_and_privacy": {
     "omitted_secrets": [
@@ -554,6 +589,10 @@
     {
       "id": "App-step-3",
       "result": "65114b2: `padbridge gui` GTK4/libadwaita window (status, start/stop, start-at-login, pair, install tablet app, logs), `padbridge desktop install` launcher (installed in ~/.local/share/applications), `make install`."
+    },
+    {
+      "id": "drag-vanish-fix",
+      "result": "Cause was the wobbly-windows GNOME extension (disabled; host now warns). Also deployed: adb error redaction, keyframe-request retry, touch-up never dropped. See resolved_bugs and investigations/exp-001.md."
     }
   ],
   "padbridge_runtime": {
@@ -561,17 +600,21 @@
     "paired": "One tablet paired; key material intentionally omitted",
     "measured_rtt_ms_over_usb": "about 4-8",
     "unverified": [
-      "Physical USB cable unplug/replug recovery (covered only by simulated adb tests)"
+      "Cable replug within the 5 s target (measured ~6 s)",
+      "Finger touch after the 2026-11-23 app update",
+      "Keyframe retry and touch-up backlog fixes under real conditions (covered by tests and, for keyframes, a sandboxed host)"
     ]
   },
   "known_issues": [
     "Tandem listens on *:5000 (all interfaces), not only loopback",
-    "Android activity recreation on rotation briefly reconnects; to fix with the display surface in P1.8",
     "A rogue tablet app can trigger the 60 s auth lockout or hold half-open handshakes (5 s each); revisit in Phase 7",
     "Pairing key passes through the adb shell command line once during pairing",
-    "Android pairing key is in app-private SharedPreferences, not yet Android Keystore-wrapped"
+    "Android pairing key is in app-private SharedPreferences, not yet Android Keystore-wrapped",
+    "ADB serial remains in old journal entries and ~/.local/state/padbridge/host.log from before the 2026-11-23 redaction",
+    "A new subscriber replaying a GOP of 15+ units can count as an overflow on the next frame if not yet drained (now recovers in ~1 s)",
+    "Touch injection makes blocking D-Bus calls (2 s timeout) on the asyncio loop (Phase 3)"
   ],
-  "updated_date": "2026-11-22",
+  "updated_date": "2026-11-23",
   "pending_decisions": [
     {
       "topic": "Stop Tandem during P1.6 testing",
@@ -579,9 +622,9 @@
     }
   ],
   "test_status": {
-    "host_unit": 240,
+    "host_unit": 250,
     "smoke": 11,
-    "android_unit": 44,
+    "android_unit": 45,
     "all_passing": true
   },
   "next_steps": {
@@ -606,7 +649,7 @@
         "action": "Physical cable unplug/replug test of the P1.4 transport",
         "detail": "With `padbridge run` and the app open, unplug and replug the USB cable; the app should show connected again within 5 s and `padbridge status` should show a new session.",
         "needs_user": "Physically moving the cable",
-        "status": "still outstanding"
+        "status": "tested by the user 2026-11-21: reconnected in ~6 s, misses the 5 s target (P2.6); repeat in P1.10"
       }
     ],
     "phase_1_remaining": [
@@ -663,19 +706,14 @@
     ],
     "immediately_next": [
       {
-        "id": "BUG-drag-stutter",
-        "action": "Fix the raw capture consumer",
-        "how": "See open_bug.next_steps"
+        "id": "P1.10",
+        "action": "End-to-end verification script and checklist",
+        "how": "Pair, display, tap, stop, reconnect, cable replug."
       },
       {
         "id": "App-polish",
         "action": "Control window follow-ups",
         "how": "Resolution/encoder settings editor (config.toml), tray icon (separate Ayatana GTK3 process), signed release APK, .deb packaging (Phase 7)."
-      },
-      {
-        "id": "P1.10",
-        "action": "End-to-end verification script and checklist",
-        "how": "Pair, display, tap, stop, reconnect, cable replug."
       }
     ]
   },
@@ -754,10 +792,14 @@
     },
     {
       "topic": "Possible cause of GNOME removing Meta-0",
-      "finding": "Plausibly the same shared-PipeWire-buffer bug fixed in 876ba97; unconfirmed. Watch the journal for 'Removed virtual monitor' while windows move."
+      "finding": "Plausibly the same shared-PipeWire-buffer bug fixed in 876ba97; unconfirmed. Watch the journal for 'Removed virtual monitor' while windows move. The 876ba97 flicker evidence may also have been the wobbly-windows effect (see resolved_bugs)."
+    },
+    {
+      "topic": "gsettings on this machine",
+      "finding": "Homebrew's gsettings shadows /usr/bin/gsettings and does not see GNOME's dconf settings. Use /usr/bin/gsettings, dconf, or gnome-extensions."
     }
   ],
-  "runtime_now": "padbridge.service active, 1792x1280, cursor embedded, debug dump off; control window installed",
+  "runtime_now": "2026-11-23: padbridge.service and tablet app deployed from a523bf3; 1792x1280; compiz-windows-effect disabled",
   "handoff": {
     "date": "2026-11-21",
     "reason": "User is continuing in a different Claude account; this section is the resume point.",
@@ -792,39 +834,33 @@
     ],
     "known_open_items": [
       "Phase 0 Tandem baseline not taken (needs Tandem restarted and hands-on touch measurements)",
-      "Physical USB cable unplug/replug test not done",
+      "Cable replug takes ~6 s, target 5 s (P2.6)",
       "Tandem's -22 capture error root cause unknown (P2.1)",
       "x264enc/openh264enc fallback selection when vah264enc fails is P2.2",
       "Forcing a fresh encoder keyframe on keyframe_request (currently GOP replay only) is P2.4"
     ]
   },
-  "open_bug": {
-    "id": "BUG-drag-stutter",
-    "symptom": "While a window (Chrome) is dragged on the tablet (touch or mouse), the tablet stutters: in a 70-frame tablet screenshot recording, during the drag every other frame showed the wallpaper WITHOUT the window (with small fragments where it was), alternating with correct frames (r1/rec f57-f64 on 2026-11-22).",
-    "ruled_out": [
-      "Dropped/skipped frames: tablet 0 dropped, host 0 empty/corrupt skipped, 30 fps, no host warnings",
-      "Second/orphan pipeline: only one 'video started' since service start",
-      "Encoder quality: scrolling 1792x1280 test pattern encodes at 38 dB PSNR (16 Mbit/s); tu4 vs tu7 identical",
-      "Stale PipeWire memory from shallow copies: fixed in 876ba97 (deep copy), symptom remains",
-      "GNOME raw frames with a STATIC window: 481 frames all consistent"
-    ],
-    "alternative_hypothesis": "Host feed overflow or keyframe_request replays the cached GOP, making the tablet decode older frames again (time travel). Less likely: overlay showed 0 dropped and no keyframe-request triggers were evident.",
-    "how_to_reproduce": "Service running; drag Chrome on the virtual monitor by touch on the tablet. Note: Mutter only emits frames on change, so a second consumer (`gst-launch-1.0 pipewiresrc path=<meta-screen-cast-src node> ! video/x-raw,max-framerate=30/1 ! ...`) gets 0 frames while the screen is static; it must run DURING the drag. `adb shell input swipe` on Chrome's tab strip did NOT move the window, so automated drags need another method (e.g. Mutter RemoteDesktop pointer drag on the stream, or a test window that animates).",
-    "next_steps": [
-      "Experiment with the raw pipeline in isolation using PADBRIDGE_DEBUG_DUMP and a user drag: (1) appsink max-buffers=2 drop=false, (2) pipewiresrc always-copy=true, (3) use-bufferpool=false; pick the variant with 0 flips and a sane frame count",
-      "Delete the dump directory after each test (it grew to ~5 GB in a few minutes)",
-      "Enable the dump via a systemd drop-in: ~/.config/systemd/user/padbridge.service.d/debug.conf with Environment=PADBRIDGE_DEBUG_DUMP=<dir>; remove it afterwards (currently removed)"
-    ],
-    "status": "localized, not fixed: the window-less drag frames originate in PadBridge's own pipewiresrc consumer (raw capture, before encoding)",
-    "root_cause": "Confirmed not GNOME: 2240 raw frames recorded during a real drag had 0 window-missing flips and no damage metadata. PadBridge's VideoFeed re-sent the cached GOP (from a possibly old keyframe) on overflow and keyframe_request, so the tablet replayed old frames. Fixed: drop backlog + force a fresh encoder keyframe + skip until it arrives; GOP replay only for new subscribers.",
-    "note_205ba9d": "With a 3-unit backlog limit every large 1792x1280 keyframe looked like an overflow, causing a keyframe storm that made a dragged window nearly invisible.",
-    "current_evidence": "After 205ba9d: during a drag, tablet frames alternate window/no-window; in window-less frames the mouse pointer is drawn where the window's title bar should be. Not drops or replays (decoded count rises, drops constant, 0 catch-ups). A separate pipewiresrc consumer recorded 2240 clean raw frames during a drag (own buffer pool).",
-    "test_in_progress": "none; cursor test concluded (not the cause); pointer restored (embedded)",
-    "decisive_evidence": "With PADBRIDGE_DEBUG_DUMP on the service during a user drag: 155386 raw frames captured, 11486 changing, 5543 A-B-A flips (window present/absent alternating) in PadBridge's own raw frames. An independent consumer (pipewiresrc ! videoconvert ! ..., own buffer pool) recorded 0 flips during a drag. Pointer is not the cause (cursor hidden: still vanished, per user). Frame count far exceeds 30 fps, so buffer exchange with PipeWire is misbehaving.",
-    "suspects": [
-      "raw pipeline 'appsink max-buffers=1 drop=true' with emit-signals (buffer recycling/requeue behaviour)",
-      "pipewiresrc buffer pool settings (use-bufferpool, min-buffers, always-copy)",
-      "deep copy taken from a buffer PipeWire already handed back to Mutter"
-    ]
-  }
+  "resolved_bugs": [
+    {
+      "id": "BUG-drag-stutter",
+      "status": "closed 2026-11-23: user confirmed dragging works on the tablet with the extension disabled",
+      "symptom": "A window dragged on the virtual monitor breaks into fragments and is invisible until it settles; only the pointer remains.",
+      "root_cause": "GNOME extension compiz-windows-effect@hermes83.github.com (wobbly windows). Upstream of PadBridge: the raw Mutter stream already lacks the window.",
+      "evidence": "investigations/exp-001.md: extension off, 0 window-less drag frames; on, about 80-93%; pointer and touch.",
+      "user_fix": "gnome-extensions disable compiz-windows-effect@hermes83.github.com",
+      "padbridge_change": "display/conflicts.py: display reports degraded with the fix while the extension is active.",
+      "retracted": [
+        "'155386 raw frames, 5543 flips in PadBridge's own capture': sorted(glob) misorders r%05d names above 99999; one picture change simulated that way gives 5538 flips.",
+        "'An independent consumer recorded 2240 clean frames': 1117 of those frames have no window (30 runs). The A-B-A detector only finds single-frame flips.",
+        "'Frame count far exceeds 30 fps': the dump ran from 00:59 to 21:28 on 2026-11-22, about 5 fps while streaming.",
+        "Suspects appsink settings, pipewiresrc buffer pool, and deep-copy timing: do not change the capture pipeline for this bug."
+      ],
+      "evidence_backup": "~/.local/share/padbridge-backup/2026-11-23 (raw6 recording, tablet contact sheet, git bundle; same disk as the repo)",
+      "lessons": [
+        "Sort numbered dumps numerically",
+        "Look at the frames before trusting a detector that reports zero",
+        "Check enabled GNOME extensions first for compositor symptoms"
+      ]
+    }
+  ]
 }
