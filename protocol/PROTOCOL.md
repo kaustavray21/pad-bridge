@@ -188,9 +188,9 @@ Later chunks contain bitstream bytes only. The receiver MUST discard a partial a
 
 ### 7.2 Flow and recovery
 
-- The host keeps at most **3** access units in its video queue. When full, it drops the oldest non-key unit and the dependent frames after it, then forces a keyframe.
+- The host keeps at most **15** live access units in its video queue (a new subscriber first receives the cached GOP, which may be longer). When full, it drops the whole backlog, forces a keyframe, and sends nothing until that keyframe arrives.
 - Each `stream_config` starts a new `stream_epoch`. The client discards frames from other epochs, and frames of the current epoch until a keyframe arrives.
-- The client sends `keyframe_request` after a decoder error or a discarded frame. The host rate-limits responses to one keyframe per 250 ms.
+- The client sends `keyframe_request` after a decoder error or a discarded frame. The host accepts one request per 250 ms and forces at most one encoder keyframe per second; a request inside that second is honoured at the first new frame after it.
 
 ## 8. Input channel
 
