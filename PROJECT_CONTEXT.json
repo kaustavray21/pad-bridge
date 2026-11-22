@@ -1,5 +1,5 @@
 {
-  "context_version": "1.20",
+  "context_version": "1.21",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
@@ -422,6 +422,26 @@
       {
         "hash": "10d6f4c",
         "message": "test(integration): verify walking skeleton"
+      },
+      {
+        "hash": "7a0ff0a",
+        "message": "docs(context): mark Phase 1 complete"
+      },
+      {
+        "hash": "53882f5",
+        "message": "fix(capture): supervise encoder restarts"
+      },
+      {
+        "hash": "fc59032",
+        "message": "feat(display): remember the tablet's display arrangement"
+      },
+      {
+        "hash": "d9f1cb6",
+        "message": "fix(input): use logical pixels on a scaled monitor"
+      },
+      {
+        "hash": "5f1068a",
+        "message": "feat(android): move the stats overlay to the bottom right"
       }
     ],
     "remote": "Not configured",
@@ -477,7 +497,8 @@
     "android/app/src/main/kotlin/local/padbridge/client/video/": "MediaCodec decoder",
     "investigations/": "Experiment protocols: hypothesis and prediction written before running",
     "tools/verify_walking_skeleton.py": "P1.10 verification: health, replug timing, optional pairing",
-    "docs/P1.10_CHECKLIST.md": "P1.10 manual and automated checklist"
+    "docs/P1.10_CHECKLIST.md": "P1.10 manual and automated checklist",
+    "host/src/padbridge/display/layout.py": "Remembers and restores the tablet's display arrangement"
   },
   "safety_and_privacy": {
     "omitted_secrets": [
@@ -607,6 +628,22 @@
     {
       "id": "P1.10",
       "result": "Pair, display, tap (user-reported), stop, reconnect, short replug (2.4 s) and long replug (2.2 s) all pass on the tablet."
+    },
+    {
+      "id": "P2.5",
+      "result": "Encoder and capture restart alone; the virtual monitor survives. Sandboxed GNOME: encoder error 1.2-1.7 s, stuck encoder 2.8 s, capture error 0.6 s gap, same monitor serial (exp-003)."
+    },
+    {
+      "id": "layout-memory",
+      "result": "display/layout.py saves the arrangement per set of displays in ~/.local/state/padbridge/layout.json and restores it as a temporary config. Seeded with the user's last TV arrangement (824,1080); laptop only: below, centred (64,1080)."
+    },
+    {
+      "id": "touch-scale",
+      "result": "Touch injection divides by the monitor scale; it was wrong at every scale other than 100%."
+    },
+    {
+      "id": "overlay-corner",
+      "result": "The one-line stats overlay sits bottom-right while video plays."
     }
   ],
   "padbridge_runtime": {
@@ -625,7 +662,10 @@
     "ADB serial remains in old journal entries and ~/.local/state/padbridge/host.log from before the 2026-11-23 redaction",
     "A new subscriber replaying a GOP of 15+ units can count as an overflow on the next frame if not yet drained (now recovers in ~1 s)",
     "Touch injection makes blocking D-Bus calls (2 s timeout) on the asyncio loop (Phase 3)",
-    "After a long replug the tablet decoder starts twice for one epoch (stream_config seems to be sent by both the geometry handler and start_waiting); harmless so far, about 0.15 s extra"
+    "After a long replug the tablet decoder starts twice for one epoch (stream_config seems to be sent by both the geometry handler and start_waiting); harmless so far, about 0.15 s extra",
+    "The first tap after each monitor creation never reaches the application (virtual touch device created lazily, exp-003)",
+    "Windows are not moved back to the tablet when the monitor is recreated (unplug over 10 s, suspend, host restart)",
+    "Touch on a rotated virtual monitor is untested"
   ],
   "updated_date": "2026-11-23",
   "pending_decisions": [
@@ -635,7 +675,7 @@
     }
   ],
   "test_status": {
-    "host_unit": 255,
+    "host_unit": 269,
     "smoke": 11,
     "android_unit": 45,
     "all_passing": true
@@ -692,7 +732,8 @@
       {
         "id": "P2.5",
         "message": "fix(capture): supervise encoder restarts",
-        "goal": "Restart the consumer without deleting the virtual monitor"
+        "goal": "Restart the consumer without deleting the virtual monitor",
+        "status": "done 2026-11-23"
       },
       {
         "id": "P2.6",
@@ -713,9 +754,14 @@
     ],
     "immediately_next": [
       {
-        "id": "P2.5",
-        "action": "Restart capture/encoder without deleting the virtual monitor",
-        "how": "Today any pipeline error recreates the monitor and throws windows off the tablet."
+        "id": "AUDIO",
+        "action": "Tablet speakers (awaiting the user's choice; recommended: built in)",
+        "how": "A 'Pad Go speakers' PipeWire sink that exists while connected, PCM 48 kHz stereo on a new audio channel behind an audio.output capability, AudioTrack on the tablet. protocol-simple verified on loopback in exp-003."
+      },
+      {
+        "id": "BUG-first-tap",
+        "action": "Fix the first tap after each reconnect not reaching apps",
+        "how": "Mutter creates the touch device on first use; create it harmlessly when the session starts (exp-003)."
       },
       {
         "id": "App-polish",
@@ -804,9 +850,13 @@
     {
       "topic": "gsettings on this machine",
       "finding": "Homebrew's gsettings shadows /usr/bin/gsettings and does not see GNOME's dconf settings. Use /usr/bin/gsettings, dconf, or gnome-extensions."
+    },
+    {
+      "topic": "Why GNOME forgot the arrangement",
+      "finding": "Each virtual monitor gets a new serial, so monitors.xml never matches; GNOME also removes the monitor on suspend."
     }
   ],
-  "runtime_now": "2026-11-23: padbridge.service and tablet app deployed from a523bf3; 1792x1280; compiz-windows-effect disabled",
+  "runtime_now": "2026-11-23: deployed 5f1068a; tablet below the laptop at 64,1080",
   "handoff": {
     "date": "2026-11-21",
     "reason": "User is continuing in a different Claude account; this section is the resume point.",
