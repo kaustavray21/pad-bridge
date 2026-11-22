@@ -47,7 +47,7 @@ class HostConnection(
     private val video: VideoSink? = null,
 ) {
     private val keyframeWanted = AtomicBoolean(false)
-    private val outgoingInput = LinkedBlockingQueue<JSONObject>(MAX_PENDING_INPUT)
+    private val outgoingInput = LinkedBlockingQueue<JSONObject>()
     private val inputSeq = AtomicLong(0)
     @Volatile private var currentIo: FrameIo? = null
     private var inputThread: Thread? = null
@@ -56,9 +56,18 @@ class HostConnection(
      * Thread-safe: send an input message (touch, pointer, ...) as soon as possible on the
      * input writer thread, ahead of anything the connection loop is doing (§2.1). `seq` is
      * assigned here and increases across all input types (§8). Dropped while not connected.
+     * Under backlog only moves are dropped: losing an up or cancel would leave a finger stuck
+     * down on the host.
      */
     fun sendInput(message: JSONObject) {
-        if (currentIo != null) outgoingInput.offer(message.put("seq", inputSeq.incrementAndGet()))
+        if (currentIo == null) return
+        if (outgoingInput.size >= MAX_PENDING_INPUT && isMove(message)) return
+        outgoingInput.offer(message.put("seq", inputSeq.incrementAndGet()))
+    }
+
+    private fun isMove(message: JSONObject): Boolean {
+        val contacts = message.optJSONArray("contacts") ?: return false
+        return (0 until contacts.length()).all { contacts.getJSONObject(it).optString("action") == "move" }
     }
 
     private fun inputLoop() {

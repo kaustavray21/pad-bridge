@@ -206,6 +206,43 @@ class HostConnectionTest {
     }
 
     @Test
+    fun touchUpSurvivesAFullInputQueue() {
+        val conn = connect(Credentials("pad-01", key))
+        val host = FakeHostSide(server.accept(), key)
+        awaitState<ConnectionState.Connected>()
+        fun touch(action: String) = JSONObject().put("type", "touch").put("t_us", 1).put("epoch", 1)
+            .put("contacts", org.json.JSONArray().put(JSONObject().put("id", 0).put("action", action).put("x", 0.5).put("y", 0.5)))
+        val moves = List(30_000) { touch("move") }
+        val up = touch("up")
+        val keepAlive = Thread {
+            try {
+                while (true) {
+                    host.send(JSONObject().put("type", "ping").put("t_us", 1))
+                    Thread.sleep(50)
+                }
+            } catch (e: InterruptedException) {
+                // test finished
+            } catch (e: java.io.IOException) {
+                // socket closed
+            }
+        }.apply { start() }
+        try {
+            moves.forEach(conn::sendInput) // far faster than the writer: the queue fills
+            conn.sendInput(up)
+            val deadline = System.nanoTime() + 10_000_000_000L
+            var released = false
+            while (!released && System.nanoTime() < deadline) {
+                val message = host.recv()
+                released = message.optString("type") == "touch" &&
+                    message.getJSONArray("contacts").getJSONObject(0).getString("action") == "up"
+            }
+            assertTrue("touch up was dropped", released)
+        } finally {
+            keepAlive.interrupt()
+        }
+    }
+
+    @Test
     fun stopSendsByeToHost() {
         val conn = connect(Credentials("pad-01", key))
         val host = FakeHostSide(server.accept(), key)
