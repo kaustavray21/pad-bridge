@@ -55,6 +55,7 @@ def test_arrangement_survives_a_new_serial_and_a_host_restart(tmp_path):
     memory = desk.memory(tmp_path)
     desk.move("Meta-0", 100, 1080)
     memory.poll()
+    memory.poll()
     desk.plug(LAPTOP)
     memory.attach("Meta-0")
     assert desk.placed["Meta-0"][:2] == (100, 1080)
@@ -69,6 +70,7 @@ def test_each_set_of_displays_has_its_own_arrangement(tmp_path):
     memory = desk.memory(tmp_path)
     desk.move("Meta-0", 100, 1080)
     memory.poll()
+    memory.poll()
 
     desk.plug(LAPTOP, TV)  # unseen set: the side used last, centred on the primary
     memory.poll()
@@ -76,6 +78,7 @@ def test_each_set_of_displays_has_its_own_arrangement(tmp_path):
     desk.move("HDMI-1", 0, 0)
     desk.move("eDP-1", 1920, 0)
     desk.move("Meta-0", 824, 1080)
+    memory.poll()
     memory.poll()
 
     desk.plug(LAPTOP)
@@ -91,6 +94,7 @@ def test_gnomes_reset_is_not_learned(tmp_path):
     memory = desk.memory(tmp_path)
     desk.move("Meta-0", 100, 1080)
     memory.poll()
+    memory.poll()
     saved = (tmp_path / "layout.json").read_text()
     desk.plug(LAPTOP, TV)
     memory.poll()
@@ -104,6 +108,7 @@ def test_tablet_left_of_the_desktop_is_normalized_to_the_origin(tmp_path):
     desk.move("Meta-0", 0, 0)
     desk.move("eDP-1", 1792, 0)
     memory.poll()
+    memory.poll()
     desk.plug(LAPTOP, TV)
     memory.poll()
     assert min(p[0] for p in desk.placed.values()) == 0
@@ -115,6 +120,7 @@ def test_scale_is_restored_and_reported_for_touch(tmp_path):
     desk = Desktop()
     memory = desk.memory(tmp_path)
     desk.move("Meta-0", 512, 1080, scale=2.0)
+    memory.poll()
     memory.poll()
     assert memory.scale == 2.0
     desk.plug(LAPTOP)
@@ -136,6 +142,7 @@ def test_broken_file_and_refused_apply_never_raise(tmp_path):
     memory = desk.memory(tmp_path)
     desk.move("Meta-0", 100, 1080)
     memory.poll()
+    memory.poll()
 
     def refuse(screen, monitors):
         raise RuntimeError("refused")
@@ -144,3 +151,35 @@ def test_broken_file_and_refused_apply_never_raise(tmp_path):
     again = LayoutMemory(tmp_path / "layout.json", get_state=desk.state, apply=refuse)
     again.attach("Meta-0")
     again.poll()
+
+
+def test_a_change_is_learned_only_once_it_holds_still(tmp_path):
+    desk = Desktop()
+    memory = LayoutMemory(tmp_path / "layout.json", get_state=desk.state, apply=desk.apply)
+    memory.attach("Meta-0")
+    desk.move("Meta-0", 100, 1080)
+    memory.poll()  # first sight of the change: Settings may still be mid-update
+    assert not (tmp_path / "layout.json").exists()
+    memory.poll()
+    assert (tmp_path / "layout.json").exists()
+
+
+def test_a_saved_layout_with_two_primaries_is_repaired(tmp_path):
+    """Seen on the real desktop (2026-11-23): GNOME refused it, and the tablet stayed right."""
+    desk = Desktop()
+    memory = desk.memory(tmp_path)
+    desk.move("Meta-0", 0, 0)
+    desk.move("eDP-1", 1792, 0)
+    desk.placed["Meta-0"] = (*desk.placed["Meta-0"][:4], True)  # transient double primary
+    memory.poll()
+    memory.poll()
+
+    def strict(screen, monitors):
+        assert sum(m.primary for m in monitors) == 1, "GNOME: multiple primary monitors"
+        desk.apply(screen, monitors)
+
+    desk.plug(LAPTOP)
+    again = LayoutMemory(tmp_path / "layout.json", get_state=desk.state, apply=strict)
+    again.attach("Meta-0")
+    assert desk.placed["Meta-0"][:2] == (0, 0) and desk.placed["eDP-1"][:2] == (1792, 0)
+    assert desk.placed["eDP-1"][4] and not desk.placed["Meta-0"][4]

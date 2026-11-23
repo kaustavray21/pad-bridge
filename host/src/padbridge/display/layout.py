@@ -5,8 +5,9 @@ never matches again and each new monitor lands at the far right. PadBridge keeps
 copy, one arrangement per set of physical displays, and applies it as a *temporary*
 configuration: no confirmation dialog, and no new dead entries in monitors.xml.
 
-Only changes made while the set of displays stays the same are learned. GNOME's own
-placement after a display appears or disappears is replaced, never remembered.
+Only changes made while the set of displays stays the same, and that hold for two polls,
+are learned. GNOME's own placement after a display appears or disappears is replaced,
+never remembered.
 """
 
 from __future__ import annotations
@@ -125,8 +126,20 @@ def side_of(tablet: Placed, others: list[Placed]) -> str | None:
     return None
 
 
+def one_primary(monitors: list[Placed]) -> list[Placed]:
+    """Mutter requires exactly one primary display. Settings can briefly report two while it
+    applies a change (seen 2026-11-23); keep a physical display primary in that case."""
+    primaries = [m for m in monitors if m.primary]
+    if len(primaries) == 1:
+        return monitors
+    physical = [m for m in primaries if m.id != TABLET] or [m for m in monitors if m.id != TABLET]
+    keep = (physical or monitors)[0].id
+    return [replace(m, primary=m.id == keep) for m in monitors]
+
+
 def normalized(monitors: list[Placed]) -> tuple[Placed, ...]:
-    """Mutter requires the layout to start at (0, 0)."""
+    """Mutter requires the layout to start at (0, 0) and exactly one primary display."""
+    monitors = one_primary(monitors)
     left, top = min(m.x for m in monitors), min(m.y for m in monitors)
     moved = [replace(m, x=m.x - left, y=m.y - top) for m in monitors]
     return tuple(sorted(moved, key=lambda m: m.id))
@@ -173,6 +186,7 @@ class LayoutMemory:
         self._connector: str | None = None
         self._key: str | None = None
         self._seen: tuple[Placed, ...] | None = None
+        self._pending: tuple[Placed, ...] | None = None
         self._attempts = 0
         self.scale = 1.0  # monitor pixels per layout unit, for touch injection
 
@@ -186,7 +200,7 @@ class LayoutMemory:
     def attach(self, connector: str) -> None:
         """A new virtual monitor exists: put it where it was."""
         self._connector = connector
-        self._key = self._seen = None
+        self._key = self._seen = self._pending = None
         self.scale = 1.0
         self.poll()
 
@@ -200,11 +214,15 @@ class LayoutMemory:
                 return
             self._update_scale(screen)
             if screen.key != self._key:
-                self._key, self._seen, self._attempts = screen.key, None, 0
+                self._key, self._seen, self._pending, self._attempts = screen.key, None, None, 0
             if self._seen is None:
                 self._restore(screen)
-            elif screen.monitors != self._seen:
-                self._seen = screen.monitors
+            elif screen.monitors == self._seen:
+                self._pending = None
+            elif screen.monitors != self._pending:
+                self._pending = screen.monitors  # learn it only if it holds until the next poll
+            else:
+                self._seen, self._pending = screen.monitors, None
                 self.remember(screen)
         except Exception as exc:  # a layout problem must never take the video down
             log.warning("display layout failed", extra={"fields": {"detail": str(exc)}})
@@ -229,7 +247,7 @@ class LayoutMemory:
 
     def remember(self, screen: Screen) -> None:
         layouts = self._saved.setdefault("layouts", {})
-        layouts[screen.key] = [asdict(m) for m in screen.monitors]
+        layouts[screen.key] = [asdict(m) for m in normalized(list(screen.monitors))]
         if side := side_of(screen.tablet, screen.others):
             self._saved["last_side"] = side
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)

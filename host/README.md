@@ -76,7 +76,7 @@ GNOME only sends frames when the virtual monitor's content changes, so `padbridg
 
 Arrange the tablet once in Settings > Displays. The host saves the arrangement (position,
 scale, primary) for that set of displays in `~/.local/state/padbridge/layout.json` within
-2 s and restores it whenever the monitor is recreated: replug, suspend, or host restart.
+4 s and restores it whenever the monitor is recreated: replug, suspend, or host restart.
 With a set of displays it has not seen, it uses the side you used last, centred on the
 primary display. Delete the file to forget every arrangement.
 
