@@ -1,5 +1,5 @@
 {
-  "context_version": "1.21",
+  "context_version": "1.22",
   "generated_date": "2026-11-21",
   "project": {
     "name": "PadBridge",
@@ -451,7 +451,7 @@
     "untracked_file_policy": "PROJECT_CONTEXT.json tracked; prompt.txt and git.txt listed in .gitignore",
     "commits_note": "Lists commits up to the one before the commit that last updated this file (a commit cannot contain its own hash).",
     "concurrent_editing_note": "On 2026-11-21 another agent (sandboxed, without socket, D-Bus, or Gradle access) started P1.6 in this working tree without committing. The work was reviewed, fixed, verified live, and committed in 5b96308. Avoid running two agents on this folder at once.",
-    "working_tree": "clean (all work committed; nothing pushed; no remote configured)"
+    "working_tree": "speakers and first-tap fix uncommitted"
   },
   "repository_files": {
     "CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md": "Main architecture, phased plan, commit sequence, and verification criteria",
@@ -498,7 +498,9 @@
     "investigations/": "Experiment protocols: hypothesis and prediction written before running",
     "tools/verify_walking_skeleton.py": "P1.10 verification: health, replug timing, optional pairing",
     "docs/P1.10_CHECKLIST.md": "P1.10 manual and automated checklist",
-    "host/src/padbridge/display/layout.py": "Remembers and restores the tablet's display arrangement"
+    "host/src/padbridge/display/layout.py": "Remembers and restores the tablet's display arrangement",
+    "host/src/padbridge/audio.py": "Pad Go speakers output (pw-record) and audio backlog",
+    "android/app/src/main/kotlin/local/padbridge/client/audio/": "AudioPlayer and JitterBuffer"
   },
   "safety_and_privacy": {
     "omitted_secrets": [
@@ -644,6 +646,22 @@
     {
       "id": "overlay-corner",
       "result": "The one-line stats overlay sits bottom-right while video plays."
+    },
+    {
+      "id": "tablet-speakers",
+      "result": "Protocol 1.1: audio.output capability, channel 3 PCM 48 kHz S16LE stereo. Host runs pw-record as a 'Pad Go speakers' Audio/Sink; Android plays it with AudioTrack behind a 40-150 ms jitter buffer. Sandbox: exact peak, 37 ms host-side, silence not sent (exp-004)."
+    },
+    {
+      "id": "first-tap",
+      "result": "TouchInjector.prime creates Mutter's touch device at session start with a touch far outside every monitor; the first tap now lands (exp-004)."
+    },
+    {
+      "id": "layout-fix",
+      "result": "A saved layout with two primaries (Settings mid-change) made GNOME refuse the restore. Changes are now learned only after holding for two polls, and every layout is repaired to one primary. Verified on the desktop: tablet restored left of the laptop (0,0)."
+    },
+    {
+      "id": "speakers-on-device",
+      "result": "Deployed: 'Pad Go speakers' listed, default output unchanged, an inaudible -72 dB test signal started AudioTrack on the tablet (42 ms buffer)."
     }
   ],
   "padbridge_runtime": {
@@ -663,9 +681,11 @@
     "A new subscriber replaying a GOP of 15+ units can count as an overflow on the next frame if not yet drained (now recovers in ~1 s)",
     "Touch injection makes blocking D-Bus calls (2 s timeout) on the asyncio loop (Phase 3)",
     "After a long replug the tablet decoder starts twice for one epoch (stream_config seems to be sent by both the geometry handler and start_waiting); harmless so far, about 0.15 s extra",
-    "The first tap after each monitor creation never reaches the application (virtual touch device created lazily, exp-003)",
     "Windows are not moved back to the tablet when the monitor is recreated (unplug over 10 s, suspend, host restart)",
-    "Touch on a rotated virtual monitor is untested"
+    "Touch on a rotated virtual monitor is untested",
+    "Mutter does not clip touch to the stream: points beside the tablet land on neighbouring monitors (touch.py clamps, so real touches are safe)",
+    "Audio latency on the tablet and A/V sync are not measured on the device",
+    "The tablet app's audio stops while it is in the background (connection is per activity)"
   ],
   "updated_date": "2026-11-23",
   "pending_decisions": [
@@ -675,9 +695,9 @@
     }
   ],
   "test_status": {
-    "host_unit": 269,
+    "host_unit": 282,
     "smoke": 11,
-    "android_unit": 45,
+    "android_unit": 51,
     "all_passing": true
   },
   "next_steps": {
@@ -753,16 +773,6 @@
       "Expand tests/README.md and docs/README.md placeholders"
     ],
     "immediately_next": [
-      {
-        "id": "AUDIO",
-        "action": "Tablet speakers (awaiting the user's choice; recommended: built in)",
-        "how": "A 'Pad Go speakers' PipeWire sink that exists while connected, PCM 48 kHz stereo on a new audio channel behind an audio.output capability, AudioTrack on the tablet. protocol-simple verified on loopback in exp-003."
-      },
-      {
-        "id": "BUG-first-tap",
-        "action": "Fix the first tap after each reconnect not reaching apps",
-        "how": "Mutter creates the touch device on first use; create it harmlessly when the session starts (exp-003)."
-      },
       {
         "id": "App-polish",
         "action": "Control window follow-ups",
@@ -854,9 +864,13 @@
     {
       "topic": "Why GNOME forgot the arrangement",
       "finding": "Each virtual monitor gets a new serial, so monitors.xml never matches; GNOME also removes the monitor on suspend."
+    },
+    {
+      "topic": "PyGObject + PipeWire audio",
+      "finding": "GStreamer pipewiresrc as an Audio/Sink hung the probe process twice; pw-record in a subprocess works and needs node.want-driver."
     }
   ],
-  "runtime_now": "2026-11-23: deployed 5f1068a; tablet below the laptop at 64,1080",
+  "runtime_now": "2026-11-23 03:01: host and app deployed from the working tree; tablet left of the laptop; Pad Go speakers available, not selected",
   "handoff": {
     "date": "2026-11-21",
     "reason": "User is continuing in a different Claude account; this section is the resume point.",
