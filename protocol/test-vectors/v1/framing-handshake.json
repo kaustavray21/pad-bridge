@@ -50,7 +50,7 @@
     },
     {
       "name": "unknown_channel",
-      "bytes_hex": "504201030000000000000000",
+      "bytes_hex": "504201040000000000000000",
       "code": "malformed_frame"
     },
     {

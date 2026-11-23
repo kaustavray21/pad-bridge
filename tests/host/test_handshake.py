@@ -60,7 +60,7 @@ def test_successful_handshake_negotiates_session():
     session = client.receive_welcome(wire(welcome))
     assert session == host.session
     assert session.capabilities == {"video.h264", "input.touch"}  # stylus not offered by host
-    assert (session.minor, session.key_id, session.session_id) == (0, "pad-01", "sess-0001")
+    assert (session.minor, session.key_id, session.session_id) == (1, "pad-01", "sess-0001")
 
 
 def test_handshake_messages_satisfy_schema():
@@ -107,6 +107,14 @@ def test_higher_client_minor_negotiates_down():
     host, client = make_pair()
     hello = client.receive_challenge(host.challenge())
     hello["protocol"]["minor"] = 7
+    assert host.receive_hello(hello)["protocol"] == {"major": 1, "minor": 1}
+
+
+def test_older_client_minor_is_kept():
+    """A 1.0 tablet app keeps working with a 1.1 host; it is never sent audio."""
+    host, client = make_pair()
+    hello = client.receive_challenge(host.challenge())
+    hello["protocol"]["minor"] = 0
     assert host.receive_hello(hello)["protocol"] == {"major": 1, "minor": 0}
 
 

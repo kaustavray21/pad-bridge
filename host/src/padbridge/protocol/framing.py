@@ -21,9 +21,12 @@ class Channel(IntEnum):
     CONTROL = 0
     INPUT = 1
     VIDEO = 2
+    AUDIO = 3  # protocol 1.1, only after audio.output is granted
 
 
-MAX_PAYLOAD = {Channel.CONTROL: 65_536, Channel.INPUT: 16_384, Channel.VIDEO: 65_536}
+MAX_PAYLOAD = {
+    Channel.CONTROL: 65_536, Channel.INPUT: 16_384, Channel.VIDEO: 65_536, Channel.AUDIO: 16_384,
+}  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)

@@ -22,7 +22,7 @@ NONCE_SIZE = 32
 LABEL_HELLO = b"padbridge/1 hello"
 LABEL_WELCOME = b"padbridge/1 welcome"
 HOST_CAPABILITIES = frozenset(
-    {"video.h264", "input.touch", "input.pointer", "input.keyboard", "input.text"}
+    {"video.h264", "input.touch", "input.pointer", "input.keyboard", "input.text", "audio.output"}
 )
 
 Message = dict[str, Any]

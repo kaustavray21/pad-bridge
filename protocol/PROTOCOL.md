@@ -37,6 +37,7 @@ Maximum payload length per channel:
 | 0 control | UTF-8 JSON object | 65 536 |
 | 1 input | UTF-8 JSON object | 16 384 |
 | 2 video | binary chunk (§7) | 65 536 |
+| 3 audio | PCM (§7.3), protocol 1.1 | 16 384 |
 
 A wrong `magic`, an unknown `version_major` or `channel`, or a `length` above the limit is a fatal protocol error (§10).
 
@@ -74,7 +75,7 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 - Minor versions are backward compatible. The session uses `min(client.minor, host.minor)`, returned in `welcome`.
 - Receivers MUST ignore unknown JSON fields.
 - An unknown `type` on a known channel gets a non-fatal `error{code:"unknown_type"}` and is otherwise ignored.
-- A minor version may add optional fields, new message types, new capabilities, and new error codes. Anything else (removing or renaming fields, changing units or framing) requires a new major version.
+- A minor version may add optional fields, new message types, new capabilities, new error codes, and new channels that are only used after a capability is granted (1.1 adds channel 3). Anything else (removing or renaming fields, changing units or framing) requires a new major version.
 - Features are enabled only through capabilities (§5.3), never by checking version numbers.
 
 ## 5. Session lifecycle
@@ -127,6 +128,7 @@ The host compares proofs in constant time. After 5 failed attempts in 60 s it MU
 | `input.pointer` | `pointer` messages |
 | `input.keyboard` | `key` messages |
 | `input.text` | `text` messages |
+| `audio.output` | 1.1: the host sends PC audio on channel 3 (§7.3) |
 | `input.stylus` | Reserved: pressure and tilt on `touch` contacts |
 | `clipboard.text` | Reserved for a later minor version |
 | `control.calibration` | `geometry.calibration` is honoured |
@@ -192,6 +194,18 @@ Later chunks contain bitstream bytes only. The receiver MUST discard a partial a
 - Each `stream_config` starts a new `stream_epoch`. The client discards frames from other epochs, and frames of the current epoch until a keyframe arrives.
 - The client sends `keyframe_request` after a decoder error or a discarded frame. The host accepts one request per 250 ms and forces at most one encoder keyframe per second; a request inside that second is honoured at the first new frame after it.
 
+### 7.3 Audio (protocol 1.1)
+
+- Sent only to a client granted `audio.output`, so a 1.0 client never sees channel 3.
+- Payload: interleaved signed 16-bit little-endian PCM, 48 000 Hz, 2 channels (left, right),
+  a whole number of 4-byte sample frames; no header, flags `0`. The host sends chunks of
+  about 21 ms.
+- Audio is real-time: the host keeps at most 200 ms queued and drops the oldest chunks
+  beyond that. It stops sending during sustained silence (after 500 ms of zeros), so a gap
+  means silence, not loss.
+- The client plays chunks in order with a small jitter buffer and MAY drop the oldest audio
+  to keep its latency bounded.
+
 ## 8. Input channel
 
 - `seq` is a `uint32` per connection, incremented by 1 on every input message across all input types, starting at 1.
@@ -241,7 +255,6 @@ Later chunks contain bitstream bytes only. The receiver MUST discard a partial a
 - TLS and non-loopback transports.
 - Clipboard.
 - Stylus pressure and tilt.
-- Audio.
 - Multiple simultaneous clients.
 - The TV browser receiver.
 

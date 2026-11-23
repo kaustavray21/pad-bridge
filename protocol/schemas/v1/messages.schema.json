@@ -135,6 +135,7 @@
           "input.pointer",
           "input.keyboard",
           "input.text",
+          "audio.output",
           "input.stylus",
           "clipboard.text",
           "control.calibration"

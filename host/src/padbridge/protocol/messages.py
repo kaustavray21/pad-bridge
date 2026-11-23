@@ -31,8 +31,8 @@ def encode_message(message: Message) -> Frame:
 
 
 def decode_message(frame: Frame) -> Message:
-    if frame.channel is Channel.VIDEO:
-        raise ValueError("video frames are binary, not JSON")
+    if frame.channel in (Channel.VIDEO, Channel.AUDIO):
+        raise ValueError(f"{frame.channel.name.lower()} frames are binary, not JSON")
     try:
         message = json.loads(frame.payload.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:

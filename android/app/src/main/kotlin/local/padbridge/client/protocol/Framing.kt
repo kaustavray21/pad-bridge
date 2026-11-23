@@ -8,6 +8,7 @@ enum class Channel(val id: Int, val maxPayload: Int) {
     CONTROL(0, 65_536),
     INPUT(1, 16_384),
     VIDEO(2, 65_536),
+    AUDIO(3, 16_384), // protocol 1.1, only after audio.output is granted
     ;
 
     companion object {

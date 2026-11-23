@@ -65,6 +65,12 @@ class FramingTest {
     }
 
     @Test
+    fun audioChannelRoundTrips() {
+        val frame = Frame(Channel.AUDIO, ByteArray(4096) { it.toByte() })
+        assertEquals(listOf(frame), FrameDecoder().feed(Framing.encode(frame)))
+    }
+
+    @Test
     fun flagsOnJsonChannelsAreRejected() {
         assertThrows(IllegalArgumentException::class.java) {
             Framing.encode(Frame(Channel.CONTROL, "{}".toByteArray(), flags = 1))
