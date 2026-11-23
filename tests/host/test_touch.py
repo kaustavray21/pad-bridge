@@ -70,3 +70,20 @@ def test_orphan_move_and_up_are_ignored_and_repeated_down_restarts_contact():
 def test_malformed_contacts_raise_value_error(contact):
     with pytest.raises(ValueError):
         TouchInjector(FakeBackend(), 1280, 720).apply([contact])
+
+
+def test_prime_touches_far_outside_every_monitor_and_lifts():
+    from padbridge.input.touch import MAX_SLOT, PRIME_AT, TouchInjector
+
+    calls = []
+
+    class Backend:
+        def touch_down(self, slot, x, y):
+            calls.append(("down", slot, x, y))
+
+        def touch_up(self, slot):
+            calls.append(("up", slot))
+
+    TouchInjector(Backend(), 1792, 1280).prime()
+    assert calls == [("down", MAX_SLOT, PRIME_AT, PRIME_AT), ("up", MAX_SLOT)]
+    assert PRIME_AT < -50_000

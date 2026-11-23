@@ -237,6 +237,10 @@ async def run_host(
             if backend is not None:
                 touch = TouchInjector(backend, v.width, v.height)
                 touch.scale = video.input_scale
+                try:
+                    await asyncio.to_thread(touch.prime)
+                except Exception as exc:  # only costs the first tap
+                    log.warning("touch priming failed", extra={"fields": {"detail": str(exc)}})
                 await server.set_component(
                     "input", Component("ok", "direct touch via Mutter RemoteDesktop")
                 )

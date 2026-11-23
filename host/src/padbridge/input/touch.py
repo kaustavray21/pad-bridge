@@ -8,6 +8,7 @@ from typing import Any, Protocol
 log = logging.getLogger("padbridge.input")
 
 MAX_SLOT = 31
+PRIME_AT = -100_000.0  # stream coordinates; beyond any GNOME layout
 
 
 class TouchBackend(Protocol):
@@ -72,6 +73,17 @@ class TouchInjector:
                 raise ValueError(f"bad contact action {action!r}")
             applied += 1
         return applied
+
+    def prime(self) -> None:
+        """Make Mutter create its virtual touchscreen now (exp-004).
+
+        Mutter creates it on the first touch, and apps only start listening for touch once
+        it exists, so that first real tap was always lost. This touch is far outside every
+        monitor: Mutter does not clip touch to the stream, so a point just beside the
+        tablet would land on the neighbouring monitor.
+        """
+        self._backend.touch_down(MAX_SLOT, PRIME_AT, PRIME_AT)
+        self._backend.touch_up(MAX_SLOT)
 
     def release_all(self) -> None:
         """Lift every active contact (disconnect, PROTOCOL.md §5.4)."""
