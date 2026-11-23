@@ -45,6 +45,7 @@ class HostConnection(
     /** Current geometry message (with its epoch), or null until the surface is laid out. */
     private val geometry: () -> JSONObject? = { null },
     private val video: VideoSink? = null,
+    private val audio: AudioSink? = null,
 ) {
     private val keyframeWanted = AtomicBoolean(false)
     private val outgoingInput = LinkedBlockingQueue<JSONObject>()
@@ -203,7 +204,7 @@ class HostConnection(
                 lastKeyframeRequest = System.nanoTime()
                 io.send(JSONObject().put("type", "keyframe_request").put("stream_epoch", epoch).put("reason", "decoder_error"))
             }
-            val messages = io.poll(onVideo)
+            val messages = io.poll(onVideo) { pcm -> audio?.onPcm(pcm) }
             val now = System.nanoTime()
             if (messages != null) lastRx = now
             for (message in messages.orEmpty()) {
@@ -287,7 +288,7 @@ class HostConnection(
          * Returns decoded control/input messages (video frames go to [onVideo]), or null if
          * nothing arrived before the socket timeout.
          */
-        fun poll(onVideo: (Frame) -> Unit = {}): List<JSONObject>? {
+        fun poll(onVideo: (Frame) -> Unit = {}, onAudio: (ByteArray) -> Unit = {}): List<JSONObject>? {
             try {
                 read()
             } catch (e: SocketTimeoutException) {
@@ -298,6 +299,10 @@ class HostConnection(
                 val frame = pending.removeFirst()
                 if (frame.channel == Channel.VIDEO) {
                     onVideo(frame)
+                    continue
+                }
+                if (frame.channel == Channel.AUDIO) {
+                    onAudio(frame.payload)
                     continue
                 }
                 try {

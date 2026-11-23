@@ -85,6 +85,11 @@ data class StreamConfig(val streamEpoch: Long, val width: Int, val height: Int, 
     }
 }
 
+/** Receives 48 kHz S16LE stereo PCM chunks from [HostConnection] on its connection thread. */
+fun interface AudioSink {
+    fun onPcm(chunk: ByteArray)
+}
+
 /** Receives video from [HostConnection] on its connection thread. */
 interface VideoSink {
     fun onStreamConfig(config: StreamConfig)

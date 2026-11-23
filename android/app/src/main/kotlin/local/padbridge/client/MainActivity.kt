@@ -28,6 +28,7 @@ import local.padbridge.client.protocol.ProtocolVersion
 import local.padbridge.client.protocol.TouchAction
 import local.padbridge.client.protocol.TouchMapper
 import local.padbridge.client.video.DecoderStats
+import local.padbridge.client.audio.AudioPlayer
 import local.padbridge.client.video.VideoDecoder
 import org.json.JSONObject
 
@@ -42,6 +43,7 @@ class MainActivity : Activity() {
     private lateinit var cover: View
     private lateinit var connection: HostConnection
     private lateinit var decoder: VideoDecoder
+    private val speaker = AudioPlayer()
     private val geometryMessage = AtomicReference<JSONObject?>(null)
     private var geometry: Geometry? = null
     private var geometryEpoch = 0L
@@ -55,6 +57,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC // volume keys = PC sound
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         surfaceView = SurfaceView(this)
         overlay = TextView(this).apply {
@@ -86,6 +89,7 @@ class MainActivity : Activity() {
             listener = { s -> runOnUiThread { onState(s) } },
             geometry = { geometryMessage.get() },
             video = decoder,
+            audio = speaker,
         )
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) = decoder.setSurface(holder.surface)
@@ -111,6 +115,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         decoder.close()
+        speaker.close()
         super.onDestroy()
     }
 
@@ -204,7 +209,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        val CAPABILITIES = listOf("video.h264", "input.touch", "input.pointer", "input.keyboard", "input.text")
+        val CAPABILITIES = listOf("video.h264", "input.touch", "input.pointer", "input.keyboard", "input.text", "audio.output")
         private const val DEFAULT_W = 1792
         private const val DEFAULT_H = 1280
 
