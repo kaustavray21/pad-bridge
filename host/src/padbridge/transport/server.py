@@ -10,11 +10,12 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any
 
+from padbridge.audio import AudioBacklog
 from padbridge.capture.feed import VideoFeed
 from padbridge.diagnostics.status import Component, status_message
 from padbridge.input.touch import TouchInjector
 from padbridge.protocol.errors import ProtocolError
-from padbridge.protocol.framing import Frame, FrameDecoder, encode_frame
+from padbridge.protocol.framing import Channel, Frame, FrameDecoder, encode_frame
 from padbridge.protocol.handshake import HostHandshake, Session
 from padbridge.protocol.messages import decode_message, encode_message
 from padbridge.protocol.video import chunk_access_unit
@@ -70,6 +71,8 @@ class Connection:
         self.last_replay = 0.0
         self.geometry_epochs: deque[int] = deque(maxlen=2)  # §6.2: latest two are valid
         self.input_dropped = 0
+        self.audio = AudioBacklog()
+        self.audio_task: asyncio.Task[None] | None = None
         self._write_lock = asyncio.Lock()
 
     async def send_frames(self, frames: list[Frame]) -> None:
@@ -244,7 +247,26 @@ class HostServer:
             extra={"fields": {"key_id": session.key_id, "session_id": session.session_id,
                               "capabilities": ",".join(sorted(session.capabilities))}},
         )  # fmt: skip
+        if "audio.output" in session.capabilities:
+            conn.audio_task = asyncio.create_task(self._pump_audio(conn))
         await self._run_session(conn)
+
+    @property
+    def wants_audio(self) -> bool:
+        conn = self.active
+        return bool(conn and conn.audio_task and not conn.closed.is_set())
+
+    def push_audio(self, chunk: bytes) -> None:
+        """PCM for the tablet's speakers (§7.3); dropped when no client plays audio."""
+        if self.wants_audio:
+            assert self.active is not None
+            self.active.audio.push(chunk)
+
+    async def _pump_audio(self, conn: Connection) -> None:
+        with contextlib.suppress(ConnectionError, RuntimeError):
+            while not conn.closed.is_set():
+                chunk = await conn.audio.next()
+                await conn.send_frames([Frame(Channel.AUDIO, chunk)])
 
     async def _run_session(self, conn: Connection) -> None:
         heartbeat = asyncio.create_task(self._heartbeat(conn))
@@ -268,6 +290,10 @@ class HostServer:
             with contextlib.suppress(asyncio.CancelledError):
                 await heartbeat
             await self._stop_video(conn)
+            if conn.audio_task is not None:
+                conn.audio_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await conn.audio_task
             injector = self._touch()
             if injector is not None and self.active in (None, conn):
                 injector.release_all()

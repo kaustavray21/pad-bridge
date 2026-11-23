@@ -80,6 +80,14 @@ scale, primary) for that set of displays in `~/.local/state/padbridge/layout.jso
 With a set of displays it has not seen, it uses the side you used last, centred on the
 primary display. Delete the file to forget every arrangement.
 
+## Tablet speakers
+
+While the tablet is connected, GNOME's Settings > Sound lists an output called
+**Pad Go speakers**. Pick it once; PipeWire remembers the choice and switches back to it
+whenever the tablet reconnects, and to your previous output while it is away. The PC's
+volume slider and the tablet's volume keys both apply. Nothing is sent while the PC is
+silent. Needs `pw-record` (package pipewire-bin) and tablet app protocol 1.1.
+
 ## Recovery
 
 A failed or stuck encoder, or a broken PipeWire capture, is restarted on its own. The

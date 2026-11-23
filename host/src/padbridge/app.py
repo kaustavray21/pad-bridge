@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__
+from padbridge.audio import AudioOutput
 from padbridge.capture.feed import VideoFeed
 from padbridge.capture.service import VideoService
 from padbridge.config import Config
@@ -201,6 +202,7 @@ async def run_host(
         else None
     )
     publisher: asyncio.Task[None] | None = None
+    audio = AudioOutput(server.push_audio)
     try:
         # Everything after the server starts runs inside try so `finally` always
         # removes the virtual monitor, the status file, and the adb reverse rule.
@@ -278,6 +280,7 @@ async def run_host(
             except AdbError as exc:
                 log.warning("could not open the tablet app", extra={"fields": {"detail": str(exc)}})
 
+        audio_unwanted_since: float | None = None
         video_on = False  # video wanted and started (possibly retrying after a failure)
         absent_since: float | None = None
         tablet_was_ready = False
@@ -339,10 +342,20 @@ async def run_host(
                         backoff = iter(RECOVERY_BACKOFF)
                     else:
                         retry_at = loop.time() + next(backoff, RECOVERY_BACKOFF[-1])
+            # Speakers follow a client that plays audio, with the unplug grace period, so a
+            # quick replug does not send the sound to the laptop speakers.
+            if server.wants_audio:
+                audio_unwanted_since = None
+                audio.start()
+            elif audio.running:
+                audio_unwanted_since = audio_unwanted_since or loop.time()
+                if loop.time() - audio_unwanted_since >= UNPLUG_GRACE:
+                    await audio.stop()
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), ADB_POLL_SECONDS)
     finally:
         log.info("host stopping")
+        await audio.stop()
         if publisher is not None:
             publisher.cancel()
             with contextlib.suppress(asyncio.CancelledError):

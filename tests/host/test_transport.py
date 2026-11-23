@@ -430,3 +430,35 @@ async def test_restart_stream_sends_new_stream_config_to_streaming_client():
         tablet.close()
     finally:
         await srv.close()
+
+
+async def test_audio_reaches_only_a_client_that_asked_for_it():
+    srv = HostServer(KEYS.get, port=0, heartbeat_ms=100)
+    await srv.start()
+    try:
+        plain = FakeTablet(srv.port)
+        await plain.connect()
+        await until(lambda: srv.active is not None)
+        assert not srv.wants_audio
+        srv.push_audio(b"\x01" * 16)
+        plain.close()
+        await until(lambda: srv.active is None)
+
+        listener = FakeTablet(srv.port)
+        await listener.open()
+        hs = ClientHandshake(
+            "pad-01", KEY, capabilities=["video.h264", "audio.output"],
+            app_version="t", model="t", android_sdk=34,
+        )  # fmt: skip
+        await listener.send(hs.receive_challenge(await listener.recv()))
+        assert "audio.output" in hs.receive_welcome(await listener.recv()).capabilities
+        await until(lambda: srv.wants_audio)
+        srv.push_audio(b"\x02" * 16)
+        decoder, audio = FrameDecoder(), []
+        while not audio:
+            chunk = await asyncio.wait_for(listener.reader.read(65536), 3)
+            audio += [f.payload for f in decoder.feed(chunk) if f.channel is Channel.AUDIO]
+        assert audio == [b"\x02" * 16]
+        listener.close()
+    finally:
+        await srv.close()
