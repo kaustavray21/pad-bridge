@@ -292,6 +292,13 @@ class MirrorRelay:
                 await self._report("showing")
             elif line.startswith("error "):
                 error = line[6:]
+            elif line.startswith("monitor "):
+                level = logging.INFO if line[8:] == self.display else logging.WARNING
+                log.log(
+                    level,
+                    "viewer placed",
+                    extra={"fields": {"monitor": line[8:], "wanted": self.display}},
+                )
             elif line.startswith("input ") and self._on_input is not None:
                 with contextlib.suppress(ValueError):
                     event = json.loads(line[6:])

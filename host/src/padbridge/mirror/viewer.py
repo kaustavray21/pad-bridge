@@ -30,6 +30,7 @@ UNIT_HEADER = struct.Struct("!I")
 MAX_UNIT = 8 * 1024 * 1024
 TITLE = "Pad Go mirror"
 EXIT_DISPLAY_GONE = 3
+MAX_PLACEMENT_RETRIES = 5
 
 
 def encode_unit(data: bytes) -> bytes:
@@ -210,9 +211,36 @@ def run(
     bus.add_signal_watch()
     bus.connect("message", on_bus)
 
+    # GNOME may put the window elsewhere: when a monitor layout changes (PadBridge removes the
+    # tablet's virtual monitor right after a mirror starts), fullscreen windows can be moved
+    # to the primary monitor. Watch where it really is and ask for the right monitor again.
+    placement = {"retries": 0, "pending": False}
+
+    def place() -> bool:
+        placement["pending"] = False
+        monitor = find_monitor()
+        if monitor is not None:
+            window.fullscreen_on_monitor(monitor)
+        return False
+
+    def place_soon(delay_ms: int = 300) -> None:
+        if not placement["pending"] and placement["retries"] < MAX_PLACEMENT_RETRIES:
+            placement["pending"] = True
+            placement["retries"] += 1
+            GLib.timeout_add(delay_ms, place)
+
+    def on_enter_monitor(_surface, monitor) -> None:
+        connector = monitor.get_connector() or "?"
+        emit(f"monitor {connector}")
+        if connector != monitor_id:
+            place_soon()
+
     def on_monitors_changed(*_args) -> None:
         if find_monitor() is None:
             quit_with(EXIT_DISPLAY_GONE, f"error display {monitor_id} disconnected")
+            return
+        placement["retries"] = 0  # a new layout: allow fresh corrections
+        place_soon(500)
 
     monitors.connect("items-changed", on_monitors_changed)
 
@@ -229,6 +257,9 @@ def run(
 
     window.fullscreen_on_monitor(target)
     window.present()
+    surface = window.get_surface()
+    if surface is not None:
+        surface.connect("enter-monitor", on_enter_monitor)
     pipeline.set_state(Gst.State.PLAYING)
     threading.Thread(target=feed, name="mirror-feed", daemon=True).start()
     emit("ready")
