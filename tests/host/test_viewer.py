@@ -56,3 +56,20 @@ def test_element_choice(prefer, available, expected):
 def test_pipeline_shows_frames_without_waiting():
     desc = pipeline_description("avdec_h264", "gtk4paintablesink")
     assert "alignment=au" in desc and "sync=false" in desc and "name=sink" in desc
+
+
+@pytest.mark.parametrize(
+    ("point", "widget", "video", "expected"),
+    [
+        ((960, 540), (1920, 1080), (1920, 1072), (0.5, 0.5)),
+        ((0, 4), (1920, 1080), (1920, 1072), (0.0, 0.0)),  # 4 px bar above the picture
+        ((1920, 1080), (1920, 1080), (1920, 1072), (1.0, 1.0)),
+        ((480, 0), (1920, 1080), (1372, 1920), (0.0, 0.0)),  # pillarbox: left of the picture
+        ((960, 540), (0, 0), (1920, 1072), (0.0, 0.0)),
+    ],
+)
+def test_window_points_map_to_the_picture(point, widget, video, expected):
+    from padbridge.mirror.viewer import to_picture
+
+    fx, fy = to_picture(*point, widget, video)
+    assert (round(fx, 3), round(fy, 3)) == expected

@@ -1,4 +1,8 @@
-"""Relays the tablet's mirror stream (channel 4) to a ``padbridge viewer`` process (§7.5).
+"""Relays a stream from the tablet to a ``padbridge viewer`` process on a PC display.
+
+It serves two kinds of picture, never at once: the tablet's mirror (channel 4, §7.5) and
+the second screen (scrcpy video, §7.8). For the second screen the viewer also captures the
+PC's mouse and keyboard and the relay hands those events back (``on_input``).
 
 One relay serves the active connection. It reassembles access units, drops frames of old
 epochs, waits for a keyframe after every (re)start, bounds its queue, and supervises the
@@ -34,8 +38,18 @@ KEYFRAME_REQUEST_INTERVAL = 0.5
 Send = Callable[[dict[str, Any]], Awaitable[None]]
 
 
-def viewer_command(display: str, decoder: str) -> list[str]:
-    return [sys.executable, "-m", "padbridge", "viewer", "--monitor", display, "--decoder", decoder]
+def viewer_command(display: str, decoder: str, interactive: bool = False) -> list[str]:
+    command = [
+        sys.executable,
+        "-m",
+        "padbridge",
+        "viewer",
+        "--monitor",
+        display,
+        "--decoder",
+        decoder,
+    ]
+    return command + (["--input"] if interactive else [])
 
 
 class MirrorChoice:
@@ -60,7 +74,7 @@ class MirrorRelay:
     def __init__(
         self,
         *,
-        command: Callable[[str, str], list[str]] = viewer_command,
+        command: Callable[..., list[str]] = viewer_command,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._command = command
@@ -82,6 +96,9 @@ class MirrorRelay:
         self._task: asyncio.Task[None] | None = None
         self.units_shown = 0
         self.units_dropped = 0
+        self.kind = "mirror"
+        self._keyframe: Callable[[], Awaitable[None]] | None = None
+        self._on_input: Callable[[dict[str, Any]], Awaitable[None]] | None = None
 
     @property
     def active(self) -> bool:
@@ -89,13 +106,13 @@ class MirrorRelay:
 
     def describe(self) -> dict[str, Any]:
         return {
-            "state": self.state, "display": self.display, "detail": self.detail,
+            "kind": self.kind, "state": self.state, "display": self.display, "detail": self.detail,
             "decoder": self._decoder, "units": self.units_shown, "dropped": self.units_dropped,
         }  # fmt: skip
 
     async def _report(self, state: str, detail: str = "") -> None:
         self.state, self.detail = state, detail
-        message: dict[str, Any] = {"type": "mirror_state", "state": state}
+        message: dict[str, Any] = {"type": f"{self.kind}_state", "state": state}
         if self.display:
             message["display"] = self.display
         if detail:
@@ -104,10 +121,23 @@ class MirrorRelay:
             with contextlib.suppress(Exception):
                 await self._send(message)
 
-    async def start(self, send: Send, display: str, epoch: int) -> None:
-        """Handle mirror_start: a new mirror, a new epoch (rotation), or another display."""
+    async def start(
+        self,
+        send: Send,
+        display: str,
+        epoch: int,
+        *,
+        kind: str = "mirror",
+        keyframe: Callable[[], Awaitable[None]] | None = None,
+        on_input: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
+    ) -> None:
+        """A new picture, a new epoch of the same one (rotation), or another display.
+
+        ``keyframe`` asks the source for a keyframe (default: a mirror_keyframe_request to
+        the tablet); ``on_input`` makes the viewer capture mouse and keyboard for it.
+        """
         self._send = send
-        if self.active and display == self.display:
+        if self.active and display == self.display and kind == self.kind:
             # Same window, new stream: drop the old epoch and wait for its keyframe.
             self.epoch = epoch
             self._config = b""
@@ -116,6 +146,7 @@ class MirrorRelay:
             return
         await self.stop(None)
         self._send = send
+        self.kind, self._keyframe, self._on_input = kind, keyframe, on_input
         self.display, self.epoch = display, epoch
         self._decoder = "auto"
         self._restarts.clear()
@@ -124,7 +155,7 @@ class MirrorRelay:
         self.units_shown = self.units_dropped = 0
         self._task = asyncio.create_task(self._supervise())
         await self._report("starting")
-        log.info("mirror started", extra={"fields": {"display": display, "epoch": epoch}})
+        log.info(f"{kind} started", extra={"fields": {"display": display, "epoch": epoch}})
 
     async def stop(self, reason: str | None = "stopped") -> None:
         """End the mirror; ``reason`` None ends it silently (replaced by a new one)."""
@@ -133,7 +164,7 @@ class MirrorRelay:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
-            log.info("mirror stopped", extra={"fields": {"reason": reason or "replaced"}})
+            log.info(f"{self.kind} stopped", extra={"fields": {"reason": reason or "replaced"}})
         self._queue.clear()
         self._reassembler = Reassembler(Channel.MIRROR)
         if reason is not None and self.state != "stopped":
@@ -147,7 +178,12 @@ class MirrorRelay:
         except ProtocolError:
             self._reassembler = Reassembler(Channel.MIRROR)
             raise
-        if unit is None or not self.active or unit.stream_epoch != self.epoch:
+        if unit is not None and self.kind == "mirror":
+            self.push_unit(unit)
+
+    def push_unit(self, unit: AccessUnit) -> None:
+        """A whole access unit for the viewer (the mirror's, or the second screen's)."""
+        if not self.active or unit.stream_epoch != self.epoch:
             return
         if unit.config_only:
             # Android sends SPS/PPS once per stream; every keyframe gets them, so a restarted
@@ -186,6 +222,10 @@ class MirrorRelay:
         if self._send is None or now - self._last_key_request < KEYFRAME_REQUEST_INTERVAL:
             return
         self._last_key_request = now
+        if self._keyframe is not None:
+            task = asyncio.get_running_loop().create_task(self._keyframe())
+            task.add_done_callback(lambda t: t.cancelled() or t.exception())
+            return
         message: dict[str, Any] = {"type": "mirror_keyframe_request"}
         if self.epoch is not None:
             message["stream_epoch"] = self.epoch
@@ -197,7 +237,7 @@ class MirrorRelay:
         while True:
             try:
                 proc = await asyncio.create_subprocess_exec(
-                    *self._command(self.display, self._decoder),
+                    *self._command(self.display, self._decoder, self._on_input is not None),
                     stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.DEVNULL,
                 )  # fmt: skip
@@ -232,7 +272,7 @@ class MirrorRelay:
             if error:
                 self._decoder = "cpu"  # a VA-API problem should not repeat
             fields = {"code": code, "detail": error, "decoder": self._decoder}
-            log.warning("mirror viewer exited; restarting", extra={"fields": fields})
+            log.warning(f"{self.kind} viewer exited; restarting", extra={"fields": fields})
             await self._report("starting", "restarting the viewer")
 
     async def _read(self, proc: asyncio.subprocess.Process) -> str:
@@ -244,6 +284,11 @@ class MirrorRelay:
                 await self._report("showing")
             elif line.startswith("error "):
                 error = line[6:]
+            elif line.startswith("input ") and self._on_input is not None:
+                with contextlib.suppress(ValueError):
+                    event = json.loads(line[6:])
+                    if isinstance(event, dict):
+                        await self._on_input(event)
         return error
 
     async def _write(self, proc: asyncio.subprocess.Process) -> None:

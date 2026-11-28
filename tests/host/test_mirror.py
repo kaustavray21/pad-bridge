@@ -31,7 +31,9 @@ class Harness:
     def __init__(self, tmp_path, behaviour="ok"):
         self.out = tmp_path / "units.jsonl"
         cmd = [sys.executable, str(FAKE_VIEWER)]
-        self.relay = MirrorRelay(command=lambda d, dec: [*cmd, d, dec, str(self.out), behaviour])
+        self.relay = MirrorRelay(
+            command=lambda d, dec, interactive=False: [*cmd, d, dec, str(self.out), behaviour]
+        )
         self.choice = MirrorChoice(tmp_path / "mirror.json")
         self.server = HostServer(KEYS.get, port=0, heartbeat_ms=2000,
                                  mirror=self.relay, mirror_choice=self.choice)  # fmt: skip

@@ -6,7 +6,9 @@ GStreamer stall or crash can never freeze the host. The pipe protocol is deliber
 - stdin: access units, each a 4-byte big-endian length followed by Annex-B bytes. Whole
   units (alignment=au) let the decoder start on a frame at once instead of waiting for the
   next start code.
-- stdout: one event per line: ``ready``, ``showing <w>x<h>``, ``error <detail>``.
+- stdout: one event per line: ``ready``, ``showing <w>x<h>``, ``error <detail>``, and with
+  ``--input`` also ``input <json>`` for the PC's mouse and keyboard over the picture
+  (coordinates are fractions of the picture, 0-1).
 
 The window goes fullscreen with ``Gtk.Window.fullscreen_on_monitor``, the supported way to
 pick a monitor on GNOME Wayland, and letterboxes the picture on black without a cursor.
@@ -15,10 +17,12 @@ pick a monitor on GNOME Wayland, and letterboxes the picture on black without a 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import struct
 import sys
 import threading
+import time
 from collections.abc import Callable, Iterator
 from typing import BinaryIO
 
@@ -79,7 +83,27 @@ def emit(line: str) -> None:
     print(line, flush=True)
 
 
-def run(monitor_id: str, prefer: str = "auto") -> int:  # pragma: no cover - needs a display
+def to_picture(
+    x: float, y: float, widget: tuple[int, int], video: tuple[int, int]
+) -> tuple[float, float]:
+    """Window point to a fraction of the letterboxed picture, clamped to it."""
+    (ww, wh), (vw, vh) = widget, video
+    if ww <= 0 or wh <= 0 or vw <= 0 or vh <= 0:
+        return 0.0, 0.0
+    scale = min(ww / vw, wh / vh)
+    left, top = (ww - vw * scale) / 2, (wh - vh * scale) / 2
+    fx = (x - left) / (vw * scale)
+    fy = (y - top) / (vh * scale)
+    return min(max(fx, 0.0), 1.0), min(max(fy, 0.0), 1.0)
+
+
+def emit_input(event: dict[str, object]) -> None:
+    emit("input " + json.dumps(event, separators=(",", ":")))
+
+
+def run(
+    monitor_id: str, prefer: str = "auto", interactive: bool = False
+) -> int:  # pragma: no cover
     import gi
 
     gi.require_version("Gst", "1.0")
@@ -126,7 +150,8 @@ def run(monitor_id: str, prefer: str = "auto") -> int:  # pragma: no cover - nee
     Gtk.StyleContext.add_provider_for_display(display, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     window = Gtk.Window(title=TITLE)
     window.add_css_class("padbridge-mirror")
-    window.set_cursor_from_name("none")
+    # A mirror hides the cursor; the second screen needs it, since Android draws no pointer.
+    window.set_cursor_from_name("default" if interactive else "none")
     picture = Gtk.Picture()
     picture.set_content_fit(Gtk.ContentFit.CONTAIN)  # letterbox, never stretch
     window.set_child(picture)
@@ -159,6 +184,9 @@ def run(monitor_id: str, prefer: str = "auto") -> int:  # pragma: no cover - nee
             return Gst.FlowReturn.OK
 
         sink.connect("new-sample", on_sample)
+
+    if interactive:
+        _add_input(Gtk, Gdk, window, picture)
 
     shown = threading.Event()
 
@@ -212,12 +240,79 @@ def run(monitor_id: str, prefer: str = "auto") -> int:  # pragma: no cover - nee
     return result["code"]
 
 
+def _add_input(Gtk, Gdk, window, picture) -> None:  # pragma: no cover - needs a display
+    """Mouse and keyboard over the picture become ``input`` events for the second screen."""
+    last_move = [0.0]
+
+    def where(x: float, y: float) -> tuple[float, float]:
+        paintable = picture.get_paintable()
+        video = (
+            (paintable.get_intrinsic_width(), paintable.get_intrinsic_height())
+            if paintable
+            else (0, 0)
+        )
+        fx, fy = to_picture(x, y, (picture.get_width(), picture.get_height()), video)
+        return round(fx, 5), round(fy, 5)
+
+    motion = Gtk.EventControllerMotion()
+
+    def on_motion(_c, x, y):
+        now = time.monotonic()
+        if now - last_move[0] >= 0.008:  # about 120 events a second is plenty
+            last_move[0] = now
+            fx, fy = where(x, y)
+            emit_input({"t": "move", "x": fx, "y": fy})
+
+    motion.connect("motion", on_motion)
+    picture.add_controller(motion)
+
+    click = Gtk.GestureClick()
+    click.set_button(0)  # every button
+
+    def on_button(gesture, down, x, y):
+        fx, fy = where(x, y)
+        emit_input(
+            {"t": "button", "b": gesture.get_current_button(), "down": down, "x": fx, "y": fy}
+        )
+
+    click.connect("pressed", lambda g, _n, x, y: on_button(g, True, x, y))
+    click.connect("released", lambda g, _n, x, y: on_button(g, False, x, y))
+    picture.add_controller(click)
+
+    scroll = Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.BOTH_AXES)
+
+    def on_scroll(_c, dx, dy):
+        emit_input({"t": "scroll", "dx": round(dx, 3), "dy": round(dy, 3)})
+        return True
+
+    scroll.connect("scroll", on_scroll)
+    picture.add_controller(scroll)
+
+    keys = Gtk.EventControllerKey()
+
+    def on_key(down: bool, keyval: int, state) -> bool:
+        mods = Gdk.ModifierType
+        unicode = Gdk.keyval_to_unicode(keyval)
+        emit_input({
+            "t": "key", "down": down, "name": Gdk.keyval_name(keyval) or "",
+            "text": chr(unicode) if unicode >= 32 and unicode != 127 else "",
+            "ctrl": bool(state & mods.CONTROL_MASK), "alt": bool(state & mods.ALT_MASK),
+            "shift": bool(state & mods.SHIFT_MASK), "super": bool(state & mods.SUPER_MASK),
+        })  # fmt: skip
+        return True  # everything goes to Android, nothing to this window
+
+    keys.connect("key-pressed", lambda _c, kv, _code, st: on_key(True, kv, st))
+    keys.connect("key-released", lambda _c, kv, _code, st: on_key(False, kv, st))
+    window.add_controller(keys)
+
+
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - thin CLI
     parser = argparse.ArgumentParser(prog="padbridge viewer", description=__doc__.split("\n")[0])
     parser.add_argument("--monitor", required=True, help="connector, e.g. HDMI-1")
     parser.add_argument("--decoder", choices=("auto", "cpu"), default="auto")
+    parser.add_argument("--input", action="store_true", help="forward mouse and keyboard")
     args = parser.parse_args(argv)
-    return run(args.monitor, args.decoder)
+    return run(args.monitor, args.decoder, args.input)
 
 
 if __name__ == "__main__":  # pragma: no cover

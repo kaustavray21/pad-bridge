@@ -75,6 +75,7 @@ def build_parser() -> argparse.ArgumentParser:
     viewer = sub.add_parser("viewer", help="show a mirror stream from stdin (used by the host)")
     viewer.add_argument("--monitor", required=True, help="connector, e.g. HDMI-1")
     viewer.add_argument("--decoder", choices=("auto", "cpu"), default="auto")
+    viewer.add_argument("--input", action="store_true", help="forward mouse and keyboard")
     desktop = sub.add_parser("desktop", help="add PadBridge to the application grid")
     desktop.add_argument("desktop_action", choices=("install",))
     service = sub.add_parser("service", help="run the host automatically at login (systemd user)")
@@ -230,7 +231,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if command == "viewer":
         from padbridge.mirror.viewer import run as run_viewer
 
-        return run_viewer(args.monitor, args.decoder)
+        return run_viewer(args.monitor, args.decoder, args.input)
     if command == "desktop":
         from padbridge.gui import install_desktop_entry
 
