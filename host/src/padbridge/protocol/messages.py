@@ -16,6 +16,7 @@ CONTROL_TYPES = frozenset(
         "displays", "mirror_start", "mirror_stop", "mirror_state", "mirror_keyframe_request",
         "audio_outputs", "audio_output", "open_url",
         "second_screen_start", "second_screen_state", "second_screen_stop", "second_screen_app",
+        "second_screen_key",
         "tablet_audio", "tablet_audio_state",
     }
 )  # fmt: skip

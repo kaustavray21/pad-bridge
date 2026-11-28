@@ -2,4 +2,4 @@
 
 __version__ = "0.1.0.dev0"
 PROTOCOL_MAJOR = 1
-PROTOCOL_MINOR = 5
+PROTOCOL_MINOR = 6

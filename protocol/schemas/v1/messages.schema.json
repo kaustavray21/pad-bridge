@@ -33,7 +33,8 @@
       "second_screen_stop",
       "second_screen_app",
       "tablet_audio",
-      "tablet_audio_state"
+      "tablet_audio_state",
+      "second_screen_key"
     ],
     "input": [
       "touch",
@@ -124,6 +125,9 @@
     },
     {
       "$ref": "#/$defs/second_screen_app"
+    },
+    {
+      "$ref": "#/$defs/second_screen_key"
     },
     {
       "$ref": "#/$defs/tablet_audio"
@@ -1077,6 +1081,13 @@
             "smooth",
             "sharp"
           ]
+        },
+        "size": {
+          "enum": [
+            "compact",
+            "comfortable",
+            "large"
+          ]
         }
       }
     },
@@ -1107,6 +1118,9 @@
         "detail": {
           "type": "string",
           "maxLength": 256
+        },
+        "android_display": {
+          "$ref": "#/$defs/uint32"
         }
       }
     },
@@ -1141,6 +1155,27 @@
           "type": "string",
           "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
           "maxLength": 255
+        }
+      }
+    },
+    "second_screen_key": {
+      "type": "object",
+      "required": [
+        "type",
+        "key"
+      ],
+      "description": "Protocol 1.6, display.second_screen: navigate the second screen",
+      "properties": {
+        "type": {
+          "const": "second_screen_key"
+        },
+        "key": {
+          "enum": [
+            "back",
+            "home",
+            "recents",
+            "forward"
+          ]
         }
       }
     },

@@ -1,5 +1,6 @@
 {
   "type": "second_screen_start",
   "display": "HDMI-1",
-  "quality": "balanced"
+  "quality": "balanced",
+  "size": "compact"
 }

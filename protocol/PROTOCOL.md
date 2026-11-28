@@ -1,6 +1,6 @@
 # PadBridge protocol v1
 
-Status: **draft 1.5**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
+Status: **draft 1.6**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
 
 Machine-readable message definitions live in [`schemas/v1/messages.schema.json`](schemas/v1/messages.schema.json). Examples live in [`examples/v1/`](examples/v1/) and are validated by `make test`. Byte-level framing and handshake-proof vectors shared by the host and Android tests live in [`test-vectors/v1/`](test-vectors/v1/).
 
@@ -78,6 +78,7 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 | `second_screen_state` | control | host → client | 1.5: state of the second screen (§7.8) |
 | `second_screen_stop` | control | both | 1.5: end the second screen (§7.8) |
 | `second_screen_app` | control | client → host | 1.5: open an app on the second screen (§7.8) |
+| `second_screen_key` | control | client → host | 1.6: back, home, recent apps, forward on the second screen (§7.8) |
 | `tablet_audio` | control | client → host | 1.5: where the tablet's sound plays (§7.9) |
 | `tablet_audio_state` | control | host → client | 1.5: where the tablet's sound plays now (§7.9) |
 | `touch` | input | client → host | Direct-touch contacts |
@@ -296,6 +297,12 @@ mouse and keyboard to it. None of this travels on the PadBridge connection.
   `stopped` with a `detail`. Either side may send `second_screen_stop`; the apps on the
   second display close.
 - `second_screen_app` opens an installed app (by `package`) on the second display.
+- 1.6: `second_screen_start` MAY carry `size` (`compact`, `comfortable`, `large`: about
+  160, 200, 240 dpi on a 1080p display; default `compact`). `second_screen_state` carries
+  `android_display`, the second display's Android id, once known, so the client can open
+  apps there itself. The host opens the client's own launcher (`TvLauncherActivity`) on the
+  second display. `second_screen_key` sends `back`, `home` (that launcher), `recents` (its
+  recent apps), or `forward`.
 - A mirror (§7.5) and a second screen never run at once; starting one ends the other.
 
 ### 7.9 Tablet sound (protocol 1.5)
