@@ -20,7 +20,7 @@ install: venv ## Install the launcher and start PadBridge at login
 	$(PY) -m padbridge desktop install
 	$(PY) -m padbridge service install
 
-.PHONY: help venv fmt fmt-check lint test smoke doctor android-test android-build android-install check clean
+.PHONY: help venv fmt fmt-check lint test smoke doctor display-server android-test android-build android-install check clean
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -55,6 +55,9 @@ test: venv ## Run host unit tests (excludes smoke tests)
 
 smoke: venv ## Run smoke tests (repo layout, Python runtime, GStreamer)
 	$(PY) -m pytest -m smoke
+
+display-server: venv ## Download scrcpy's server for the second screen (checksum-verified)
+	$(PY) -m padbridge fetch-display-server
 
 doctor: venv ## Report host prerequisites (ADB, GStreamer elements, VA-API)
 	$(PY) tools/doctor.py

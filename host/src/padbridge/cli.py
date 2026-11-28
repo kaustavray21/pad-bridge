@@ -68,6 +68,10 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--no-adb", action="store_true", help="do not manage adb reverse (testing)")
     run.add_argument("--no-display", action="store_true", help="do not create a virtual monitor")
     sub.add_parser("gui", help="open the PadBridge control window")
+    sub.add_parser(
+        "fetch-display-server",
+        help="download scrcpy's server (pinned, checksum-verified) for the second screen",
+    )
     viewer = sub.add_parser("viewer", help="show a mirror stream from stdin (used by the host)")
     viewer.add_argument("--monitor", required=True, help="connector, e.g. HDMI-1")
     viewer.add_argument("--decoder", choices=("auto", "cpu"), default="auto")
@@ -214,6 +218,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         from padbridge.gui import main as gui_main
 
         return gui_main()
+    if command == "fetch-display-server":
+        from padbridge.second_screen import server_jar
+
+        try:
+            print(f"ready: {server_jar.fetch()}")
+        except (OSError, ValueError) as exc:
+            print(f"padbridge: {exc}", file=sys.stderr)
+            return 1
+        return 0
     if command == "viewer":
         from padbridge.mirror.viewer import run as run_viewer
 
