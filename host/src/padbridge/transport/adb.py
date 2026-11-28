@@ -99,6 +99,21 @@ class Adb:
         want = f"tcp:{device_port} tcp:{host_port}"
         return any(rule.endswith(want) for rule in self.reverse_rules())
 
+    def push(self, local: str, remote: str) -> None:
+        self._run("push", local, remote, timeout=30)
+
+    def forward(self, local_port: int, remote: str) -> None:
+        self._run("forward", f"tcp:{local_port}", remote)
+
+    def remove_forward(self, local_port: int) -> None:
+        # Only PadBridge's own rule; the rule may already be gone (device unplugged).
+        with contextlib.suppress(AdbError):
+            self._run("forward", "--remove", f"tcp:{local_port}")
+
+    def command(self, *args: str) -> list[str]:
+        """The argv for a long-running adb command (for asyncio subprocesses)."""
+        return [self._adb, *(["-s", self.serial] if self.serial else []), *args]
+
     def start_activity(self, component: str) -> None:
         """Open an activity on the tablet (``am start``); raises AdbError on failure."""
         out = self._run("shell", "am", "start", "-n", component)
