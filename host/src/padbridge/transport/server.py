@@ -13,7 +13,9 @@ from typing import Any
 from padbridge.audio import AudioBacklog
 from padbridge.capture.feed import VideoFeed
 from padbridge.diagnostics.status import Component, status_message
+from padbridge.display.outputs import Output, displays_message
 from padbridge.input.touch import TouchInjector
+from padbridge.mirror.relay import MirrorChoice, MirrorRelay
 from padbridge.protocol.errors import ProtocolError
 from padbridge.protocol.framing import Channel, Frame, FrameDecoder, encode_frame
 from padbridge.protocol.handshake import HOST_CAPABILITIES, HostHandshake, Session
@@ -78,6 +80,7 @@ class Connection:
         self.volume_task: asyncio.Task[None] | None = None
         self.volume_sent: VolumeState | None = None
         self.volume_changes = 0  # a poll that overlaps a change may hold the old level
+        self.mirror_sink: Callable[[Frame], None] | None = None  # channel 4 (§7.5)
         self._write_lock = asyncio.Lock()
 
     async def send_frames(self, frames: list[Frame]) -> None:
@@ -107,13 +110,21 @@ class Connection:
             await self.writer.drain()
 
     async def receive(self) -> dict[str, Any]:
-        while not self.pending:
-            chunk = await self.reader.read(65_536)
-            if not chunk:
-                raise ConnectionResetError("peer closed")
-            self.last_rx = time.monotonic()
-            self.pending.extend(self.decoder.feed(chunk))
-        return decode_message(self.pending.popleft())
+        """The next JSON message. Mirror frames (§7.5) go to ``mirror_sink`` in wire order,
+        so frames sent right after a mirror_start are handled after it."""
+        while True:
+            while not self.pending:
+                chunk = await self.reader.read(65_536)
+                if not chunk:
+                    raise ConnectionResetError("peer closed")
+                self.last_rx = time.monotonic()
+                self.pending.extend(self.decoder.feed(chunk))
+            frame = self.pending.popleft()
+            if frame.channel is not Channel.MIRROR:
+                return decode_message(frame)
+            if self.mirror_sink is None:
+                raise ProtocolError("capability_missing", "video.mirror not granted")
+            self.mirror_sink(frame)
 
     async def close(self, reason: str, bye: str | None = None) -> None:
         if self.closed.is_set():
@@ -145,6 +156,8 @@ class HostServer:
         stream_info: Callable[[], dict[str, Any] | None] | None = None,
         touch: Callable[[], TouchInjector | None] | None = None,
         volume: SystemVolume | None = None,
+        mirror: MirrorRelay | None = None,
+        mirror_choice: MirrorChoice | None = None,
     ) -> None:
         self._key_lookup = key_lookup
         self._bind_host = bind_host
@@ -163,6 +176,9 @@ class HostServer:
         self._stream_info = stream_info or (lambda: None)
         self._touch = touch or (lambda: None)
         self.volume = volume
+        self.mirror = mirror
+        self._mirror_choice = mirror_choice
+        self.displays: list[Output] = []  # physical outputs, kept current by the host loop
 
     async def start(self) -> int:
         """Listen on the preferred port, or an ephemeral one if it is taken."""
@@ -217,6 +233,8 @@ class HostServer:
         capabilities = HOST_CAPABILITIES
         if self.volume is None or not self.volume.available:
             capabilities = capabilities - {"control.volume"}
+        if self.mirror is None:
+            capabilities = capabilities - {"video.mirror"}
         hs = HostHandshake(
             self._key_lookup,
             capabilities=capabilities,
@@ -264,6 +282,9 @@ class HostServer:
             conn.audio_task = asyncio.create_task(self._pump_audio(conn))
         if "control.volume" in session.capabilities:
             conn.volume_task = asyncio.create_task(self._watch_volume(conn))
+        if "video.mirror" in session.capabilities and self.mirror is not None:
+            conn.mirror_sink = self.mirror.push
+            await conn.send(self._displays_message())
         await self._run_session(conn)
 
     @property
@@ -317,6 +338,41 @@ class HostServer:
         log.debug("volume", extra={"fields": {"level": target, "muted": muted}})
         await self._send_volume(conn, state)
 
+    @property
+    def mirroring(self) -> bool:
+        return self.mirror is not None and self.mirror.active
+
+    def _displays_message(self) -> dict[str, Any]:
+        preferred = self._mirror_choice.load() if self._mirror_choice else None
+        return displays_message(self.displays, preferred)
+
+    async def set_displays(self, outputs: list[Output]) -> None:
+        """New list of physical outputs; tell a mirror-capable tablet when it changed."""
+        if outputs == self.displays:
+            return
+        self.displays = list(outputs)
+        conn = self.active
+        if conn is not None and conn.mirror_sink is not None and not conn.closed.is_set():
+            with contextlib.suppress(Exception):
+                await conn.send(self._displays_message())
+
+    async def _on_mirror_start(self, conn: Connection, message: dict[str, Any]) -> None:
+        if conn.mirror_sink is None or self.mirror is None:
+            raise ProtocolError("capability_missing", "video.mirror not granted")
+        display, epoch = message.get("display"), message.get("stream_epoch")
+        if not isinstance(display, str) or not isinstance(epoch, int) or epoch < 0:
+            raise ProtocolError("invalid_message", "mirror_start needs display and stream_epoch")
+        if message.get("codec") != "h264":
+            raise ProtocolError("invalid_message", "mirror codec must be h264")
+        if display not in {o.id for o in self.displays}:
+            await conn.send({"type": "mirror_state", "state": "failed", "display": display[:64],
+                             "detail": "that display is not connected"})  # fmt: skip
+            return
+        if self._mirror_choice is not None:
+            self._mirror_choice.save(display)
+        await self.mirror.start(conn.send, display, epoch)
+        self._on_change()
+
     async def _run_session(self, conn: Connection) -> None:
         heartbeat = asyncio.create_task(self._heartbeat(conn))
         try:
@@ -339,6 +395,11 @@ class HostServer:
             with contextlib.suppress(asyncio.CancelledError):
                 await heartbeat
             await self._stop_video(conn)
+            if conn.mirror_sink is not None and self.mirror is not None:
+                conn.mirror_sink = None
+                if self.active in (None, conn):
+                    await self.mirror.stop(None)  # nobody to tell: the tablet is gone
+                    self._on_change()
             for task in (conn.audio_task, conn.volume_task):
                 if task is not None:
                     task.cancel()
@@ -368,6 +429,12 @@ class HostServer:
             await self._on_geometry(conn, message)
         elif kind == "touch":
             await self._on_touch(conn, message)
+        elif kind == "mirror_start":
+            await self._on_mirror_start(conn, message)
+        elif kind == "mirror_stop":
+            if conn.mirror_sink is not None and self.mirror is not None:
+                await self.mirror.stop("stopped on the tablet")
+                self._on_change()
         elif kind == "volume":
             await self._on_volume(conn, message)
         elif kind == "keyframe_request":

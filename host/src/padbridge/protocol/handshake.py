@@ -24,7 +24,7 @@ LABEL_WELCOME = b"padbridge/1 welcome"
 HOST_CAPABILITIES = frozenset(
     {
         "video.h264", "input.touch", "input.pointer", "input.keyboard", "input.text",
-        "audio.output", "control.volume",
+        "audio.output", "control.volume", "video.mirror",
     }
 )  # fmt: skip
 

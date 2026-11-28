@@ -21,8 +21,10 @@ from padbridge.config import Config
 from padbridge.diagnostics.status import Component, StatusFile, initial_components
 from padbridge.display.conflicts import desktop_warning
 from padbridge.display.layout import LayoutMemory
+from padbridge.display.outputs import physical_outputs
 from padbridge.encode.probe import choose_encoder, probe_encoders
 from padbridge.input.touch import TouchInjector
+from padbridge.mirror.relay import MirrorChoice, MirrorRelay
 from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.transport.adb import Adb, AdbError
 from padbridge.transport.server import HostServer
@@ -35,6 +37,7 @@ RECOVERY_BACKOFF = (2.0, 5.0, 10.0)
 UNPLUG_GRACE = 10.0  # replug recovers in ~6 s; keep the monitor through it
 WAITING_FOR_TABLET = "waiting for the tablet (plug it in over USB)"
 TABLET_ACTIVITY = "local.padbridge.client.MainActivity"
+MIRRORING = "paused while the tablet mirrors its screen to a PC display"
 
 
 class ReverseSupervisor:
@@ -100,6 +103,10 @@ def default_layout_path() -> Path:
     return default_state_dir() / "layout.json"
 
 
+def default_mirror_choice_path() -> Path:
+    return default_state_dir() / "mirror.json"
+
+
 def default_status_path() -> Path:
     return default_state_dir() / "status.json"
 
@@ -122,6 +129,7 @@ def build_snapshot(
         },
         "session": active.describe() if active and active.session else None,
         "components": {k: c.to_wire() for k, c in server.components.items()},
+        "mirror": server.mirror.describe() if server.mirror else None,
     }
 
 
@@ -182,6 +190,8 @@ async def run_host(
         stream_info=stream_info,
         touch=lambda: touch,
         volume=SystemVolume(),
+        mirror=MirrorRelay() if use_display else None,
+        mirror_choice=MirrorChoice(default_mirror_choice_path()),
     )
     try:
         await server.start()
@@ -301,10 +311,24 @@ async def run_host(
                 if ready and not tablet_was_ready and config.launch_tablet_app:
                     await launch_tablet_app()
                 tablet_was_ready = ready
+            if server.active is not None and server.mirror is not None:
+                try:
+                    await server.set_displays(await asyncio.to_thread(physical_outputs))
+                except Exception as exc:  # GNOME busy reconfiguring: next poll
+                    log.debug("display list failed", extra={"fields": {"detail": str(exc)}})
             # The virtual monitor exists only while a tablet is plugged in (always with
-            # --no-adb), so GNOME never keeps an invisible monitor around.
-            wanted = use_display and (supervisor is None or supervisor.state == "ready")
+            # --no-adb), so GNOME never keeps an invisible monitor around. While the tablet
+            # mirrors its own screen nobody sees the monitor, so it goes at once.
+            mirroring = server.mirroring
+            wanted = (
+                use_display
+                and (supervisor is None or supervisor.state == "ready")
+                and not mirroring
+            )
             now = loop.time()
+            if mirroring and video_on:
+                video_on = False
+                await stop_video(MIRRORING)
             if wanted:
                 absent_since = None
                 if not video_on:
@@ -357,6 +381,8 @@ async def run_host(
                 await asyncio.wait_for(stop.wait(), ADB_POLL_SECONDS)
     finally:
         log.info("host stopping")
+        if server.mirror is not None:
+            await server.mirror.stop(None)
         await audio.stop()
         if publisher is not None:
             publisher.cancel()
