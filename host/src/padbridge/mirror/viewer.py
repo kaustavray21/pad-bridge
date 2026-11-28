@@ -147,7 +147,11 @@ def run(
         return False
 
     css = Gtk.CssProvider()
-    css.load_from_string("window.padbridge-mirror { background: black; }")
+    css.load_from_string(
+        "window.padbridge-mirror { background: black; }"
+        ".padbridge-nav { background: rgba(32, 33, 36, 0.88); border-radius: 28px; padding: 8px; }"
+        ".padbridge-nav button { border-radius: 20px; padding: 6px 14px; color: white; }"
+    )
     Gtk.StyleContext.add_provider_for_display(display, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     window = Gtk.Window(title=TITLE)
     window.add_css_class("padbridge-mirror")
@@ -188,6 +192,7 @@ def run(
 
     if interactive:
         _add_input(Gtk, Gdk, window, picture)
+        _add_nav_bar(Gtk, GLib, window, picture)
 
     shown = threading.Event()
 
@@ -271,6 +276,66 @@ def run(
     return result["code"]
 
 
+NAV_SHORTCUTS = {"Left": "back", "Right": "forward", "Home": "home", "r": "recents", "R": "recents"}
+NAV_BUTTONS = (
+    ("back", "go-previous-symbolic", "Back"),
+    ("home", "go-home-symbolic", "Home"),
+    ("recents", "view-app-grid-symbolic", "Recent apps"),
+    ("forward", "go-next-symbolic", "Forward"),
+)
+BAR_ZONE_PX = 110  # the bar shows when the pointer is this close to the bottom
+
+
+def _add_nav_bar(Gtk, GLib, window, picture) -> None:  # pragma: no cover - needs a display
+    """Back / Home / Recent apps / Forward, sliding up at the bottom of the second screen
+    (Android shows no navigation bar there)."""
+    overlay = Gtk.Overlay()
+    window.set_child(overlay)
+    overlay.set_child(picture)
+    bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    bar.add_css_class("padbridge-nav")
+    for action, icon, label in NAV_BUTTONS:
+        button = Gtk.Button()
+        content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        content.append(Gtk.Image.new_from_icon_name(icon))
+        content.append(Gtk.Label(label=label))
+        button.set_child(content)
+        button.connect("clicked", lambda _b, a=action: emit_input({"t": "nav", "a": a}))
+        bar.append(button)
+    revealer = Gtk.Revealer()
+    revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_UP)
+    revealer.set_child(bar)
+    revealer.set_halign(Gtk.Align.CENTER)
+    revealer.set_valign(Gtk.Align.END)
+    revealer.set_margin_bottom(18)
+    overlay.add_overlay(revealer)
+    hide = {"id": 0}
+
+    def hide_later() -> None:
+        if hide["id"]:
+            GLib.source_remove(hide["id"])
+
+        def done() -> bool:
+            hide["id"] = 0
+            revealer.set_reveal_child(False)
+            return False
+
+        hide["id"] = GLib.timeout_add(1500, done)
+
+    def on_motion(_c, _x, y) -> None:
+        if y >= overlay.get_height() - BAR_ZONE_PX:
+            if hide["id"]:
+                GLib.source_remove(hide["id"])
+                hide["id"] = 0
+            revealer.set_reveal_child(True)
+        elif revealer.get_reveal_child() and not hide["id"]:
+            hide_later()
+
+    motion = Gtk.EventControllerMotion()
+    motion.connect("motion", on_motion)
+    overlay.add_controller(motion)
+
+
 def _add_input(Gtk, Gdk, window, picture) -> None:  # pragma: no cover - needs a display
     """Mouse and keyboard over the picture become ``input`` events for the second screen."""
     last_move = [0.0]
@@ -323,6 +388,11 @@ def _add_input(Gtk, Gdk, window, picture) -> None:  # pragma: no cover - needs a
 
     def on_key(down: bool, keyval: int, state) -> bool:
         mods = Gdk.ModifierType
+        name = Gdk.keyval_name(keyval) or ""
+        if state & mods.ALT_MASK and name in NAV_SHORTCUTS:
+            if down:
+                emit_input({"t": "nav", "a": NAV_SHORTCUTS[name]})
+            return True
         unicode = Gdk.keyval_to_unicode(keyval)
         emit_input({
             "t": "key", "down": down, "name": Gdk.keyval_name(keyval) or "",
