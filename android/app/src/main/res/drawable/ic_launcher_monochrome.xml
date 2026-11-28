@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A tablet in front of a display, with a "send" chevron: PadBridge links the two. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 90 %, centred: the artwork stays inside round masks. -->
+    <group
+        android:scaleX="0.9"
+        android:scaleY="0.9"
+        android:pivotX="54"
+        android:pivotY="54"
+        android:translateX="-0.7"
+        android:translateY="-3">
+        <!-- Display: frame, screen, stand. -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M44,34h36a4,4 0,0 1,4 4v22a4,4 0,0 1,-4 4h-36a4,4 0,0 1,-4 -4v-22a4,4 0,0 1,4 -4z" />
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="4"
+            android:pathData="M44,34h36a4,4 0,0 1,4 4v22a4,4 0,0 1,-4 4h-36a4,4 0,0 1,-4 -4v-22a4,4 0,0 1,4 -4z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M58,64h8v5h6v3h-20v-3h6z" />
+        <!-- Send chevron on the display. -->
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="3.5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M63,42.5l7,6.5l-7,6.5" />
+        <!-- Tablet in front: a cut-out ring, the body, and its screen. -->
+        <path
+            android:fillColor="#FF000000"
+            android:fillType="evenOdd"
+            android:pathData="M30,46h16a4,4 0,0 1,4 4v26a4,4 0,0 1,-4 4h-16a4,4 0,0 1,-4 -4v-26a4,4 0,0 1,4 -4zM31,49h14a2,2 0,0 1,2 2v22a2,2 0,0 1,-2 2h-14a2,2 0,0 1,-2 -2v-22a2,2 0,0 1,2 -2z" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M31,49h14a2,2 0,0 1,2 2v22a2,2 0,0 1,-2 2h-14a2,2 0,0 1,-2 -2v-22a2,2 0,0 1,2 -2z" />
+    </group>
+</vector>

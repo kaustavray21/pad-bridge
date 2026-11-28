@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App icon. The cut-out matches the background's middle tone. -->
+    <color name="icon_screen">#3390CAF9</color>
+    <color name="icon_cutout">#FF2A3594</color>
+    <color name="icon_tablet_screen">#FF42A5F5</color>
+</resources>
