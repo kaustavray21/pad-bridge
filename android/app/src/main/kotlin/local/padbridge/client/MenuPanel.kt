@@ -138,7 +138,10 @@ class MenuPanel(context: Context, private val actions: Actions) : ScrollView(con
             val display = displays.firstOrNull { it.id == selectedDisplay } ?: return@button
             actions.startMirror(display, selectedQuality ?: MirrorQuality.BALANCED)
         }, spaced(16))
-        body.addView(text("Android will ask to share your screen; choose \"Entire screen\".", dim = true), spaced(6))
+        body.addView(
+            text("Android asks each time: tap \"Start now\" (choose \"Entire screen\" if offered).", dim = true),
+            spaced(6),
+        )
     }
 
     private fun mirrorStateText(connected: ConnectionState.Connected?): String {
@@ -182,7 +185,8 @@ class MenuPanel(context: Context, private val actions: Actions) : ScrollView(con
             text = label
             isAllCaps = false
             isEnabled = enabled
-            if (primary) background.setTint(0xFF1A73E8.toInt())
+            background.setTint(if (primary) 0xFF1A73E8.toInt() else 0xFF3C4043.toInt())
+            setTextColor(Color.WHITE)
             setOnClickListener { onClick() }
         }
 

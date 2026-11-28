@@ -211,7 +211,10 @@ class MainActivity : Activity(), PadBridgeService.Listener, MenuPanel.Actions {
         menu.show(menuModel())
     }
 
-    override fun close() = menu.hide()
+    override fun close() {
+        // While mirroring the menu is the whole page: closing it means going back to the apps.
+        if (service?.mirror != null) moveTaskToBack(true) else menu.hide()
+    }
 
     override fun showVolume() {
         menu.hide()
