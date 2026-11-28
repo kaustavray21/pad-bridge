@@ -3,12 +3,23 @@ agp = "8.7.3"
 kotlin = "2.1.0"
 junit = "4.13.2"
 orgjson = "20240303"
+composeBom = "2024.12.01"
+activityCompose = "1.9.3"
 
 [libraries]
 junit = { module = "junit:junit", version.ref = "junit" }
 # Real org.json for JVM unit tests; Android's framework copy is a stub off-device.
 orgjson = { module = "org.json:json", version.ref = "orgjson" }
+# The app's UI: Jetpack Compose with Material 3 (MODES_SECOND_SCREEN_PLAN.md §6).
+compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
+compose-material3 = { module = "androidx.compose.material3:material3" }
+compose-icons = { module = "androidx.compose.material:material-icons-extended" }
+compose-ui = { module = "androidx.compose.ui:ui" }
+compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
+compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
+activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

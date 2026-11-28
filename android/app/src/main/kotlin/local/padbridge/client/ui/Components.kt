@@ -1,0 +1,255 @@
+package local.padbridge.client.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.Laptop
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.TabletAndroid
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import local.padbridge.client.mirror.MirrorQuality
+import local.padbridge.client.protocol.ConnectionState
+import local.padbridge.client.protocol.DisplayInfo
+import local.padbridge.client.protocol.SoundOutput
+
+val Mode.icon: ImageVector
+    get() = when (this) {
+        Mode.EXTEND -> Icons.Rounded.DesktopWindows
+        Mode.MIRROR -> Icons.Rounded.Cast
+        Mode.SECOND_SCREEN -> Icons.Rounded.Widgets
+    }
+
+val Mode.title: String
+    get() = when (this) {
+        Mode.EXTEND -> "Extend the PC"
+        Mode.MIRROR -> "Mirror to a display"
+        Mode.SECOND_SCREEN -> "Second screen"
+    }
+
+val Mode.blurb: String
+    get() = when (this) {
+        Mode.EXTEND -> "This tablet becomes another screen of your PC. Touch it to use PC apps."
+        Mode.MIRROR -> "Show this tablet on a PC display, such as the TV. Everything you do appears there."
+        Mode.SECOND_SCREEN -> "Give the TV its own Android desktop, used with a mouse and keyboard."
+    }
+
+@Composable
+fun ModeCard(mode: Mode, selected: Boolean, enabled: Boolean, badge: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Card(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = 168.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
+            disabledContainerColor = colors.surfaceContainer,
+        ),
+        border = if (selected) BorderStroke(2.dp, colors.primary) else null,
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape)
+                        .background(if (selected) colors.primary else colors.secondaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(mode.icon, null, tint = if (selected) colors.onPrimary else colors.onSecondaryContainer)
+                }
+                Spacer(Modifier.weight(1f))
+                if (selected) Icon(Icons.Rounded.Check, null, tint = colors.primary)
+                badge?.let { Pill(it) }
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(mode.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Text(mode.blurb, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+fun Pill(text: String) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer) {
+        Text(
+            text, Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+    }
+}
+
+@Composable
+fun StatusChip(state: ConnectionState) {
+    val (dot, text) = when (state) {
+        is ConnectionState.Connected -> Color(0xFF81C995) to ("Connected to the PC" + (state.rttMs?.let { " · %.0f ms".format(it) } ?: ""))
+        ConnectionState.NotPaired -> Color(0xFFF28B82) to "Not paired: run padbridge pair on the PC"
+        is ConnectionState.AuthFailed -> Color(0xFFF28B82) to "Pairing rejected: pair again"
+        ConnectionState.Connecting -> Color(0xFFFDD663) to "Connecting…"
+        is ConnectionState.Disconnected -> Color(0xFFFDD663) to "Waiting for the PC (plug in USB)"
+    }
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+            Spacer(Modifier.width(8.dp))
+            Text(text, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@Composable
+fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+}
+
+fun soundIcon(kind: String): ImageVector = when (kind) {
+    "hdmi" -> Icons.Rounded.Tv
+    "bluetooth" -> Icons.Rounded.Bluetooth
+    "builtin" -> Icons.Rounded.Laptop
+    "tablet" -> Icons.Rounded.TabletAndroid
+    else -> Icons.Rounded.Speaker
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SoundChooser(outputs: List<SoundOutput>, onChoose: (String) -> Unit) {
+    if (outputs.isEmpty()) {
+        Text("The PC has not listed its speakers yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (o in outputs) {
+            FilterChip(
+                selected = o.isDefault,
+                onClick = { if (!o.isDefault) onChoose(o.id) },
+                label = { Text(o.name) },
+                leadingIcon = { Icon(soundIcon(o.kind), null, Modifier.size(FilterChipDefaults.IconSize)) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DisplayChooser(displays: List<DisplayInfo>, selected: String?, onChoose: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (d in displays) {
+            FilterChip(
+                selected = d.id == selected,
+                onClick = { onChoose(d.id) },
+                label = { Text("${d.name} · ${d.width}×${d.height}") },
+                leadingIcon = {
+                    Icon(if (d.name.contains("Built-in")) Icons.Rounded.Laptop else Icons.Rounded.Tv, null, Modifier.size(FilterChipDefaults.IconSize))
+                },
+            )
+        }
+    }
+}
+
+@Composable
+fun QualityChooser(quality: MirrorQuality, onChoose: (MirrorQuality) -> Unit) {
+    val all = MirrorQuality.entries
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        for ((i, q) in all.withIndex()) {
+            SegmentedButton(
+                selected = q == quality,
+                onClick = { onChoose(q) },
+                shape = SegmentedButtonDefaults.itemShape(i, all.size),
+            ) {
+                Text(
+                    when (q) {
+                        MirrorQuality.BALANCED -> "Balanced · 1080p30"
+                        MirrorQuality.SMOOTH -> "Smooth · 1080p60"
+                        MirrorQuality.SHARP -> "Sharp · full res"
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Streaming services we can hand to the PC's browser (MODES_SECOND_SCREEN_PLAN.md §2). */
+val STREAMING_SITES = listOf(
+    "Netflix" to "https://www.netflix.com/",
+    "Hotstar" to "https://www.hotstar.com/",
+    "Prime Video" to "https://www.primevideo.com/",
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SecureAppsNote(canOpenOnPc: Boolean, onOpen: (String) -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.tertiary)
+                Spacer(Modifier.width(10.dp))
+                Text("Netflix, Hotstar, Prime Video and banking apps stay black", style = MaterialTheme.typography.titleSmall)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "They block screen sharing to protect their content. Watch them on the TV through the PC's browser instead:",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (canOpenOnPc) {
+                Spacer(Modifier.height(10.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((name, url) in STREAMING_SITES) {
+                        AssistChip(
+                            onClick = { onOpen(url) },
+                            label = { Text("Open $name on the PC") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp)) },
+                        )
+                    }
+                }
+                Text(
+                    "It opens in the PC's browser; drag the window onto the TV and press F11.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+    }
+}

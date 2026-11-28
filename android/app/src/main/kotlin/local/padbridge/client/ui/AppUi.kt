@@ -1,0 +1,61 @@
+package local.padbridge.client.ui
+
+import local.padbridge.client.mirror.MirrorQuality
+import local.padbridge.client.protocol.ConnectionState
+import local.padbridge.client.protocol.DisplayInfo
+import local.padbridge.client.protocol.MirrorStatus
+import local.padbridge.client.protocol.SoundOutput
+import local.padbridge.client.protocol.VolumeState
+
+/** What the user wants PadBridge to do (MODES_SECOND_SCREEN_PLAN.md §3). */
+enum class Mode { EXTEND, MIRROR, SECOND_SCREEN }
+
+/** Which page the app shows. */
+enum class Screen { HOME, EXTEND, MIRRORING }
+
+/** A running mirror, for the "Now on …" page. */
+data class MirrorRun(
+    val display: String,
+    val displayName: String,
+    val quality: MirrorQuality,
+    val framesSent: Long,
+    val status: MirrorStatus?,
+)
+
+/** Everything the UI shows; rebuilt by the activity from the service's state. */
+data class AppUi(
+    val state: ConnectionState = ConnectionState.Connecting,
+    val screen: Screen = Screen.HOME,
+    val mode: Mode = Mode.EXTEND,
+    val display: String? = null,
+    val quality: MirrorQuality = MirrorQuality.BALANCED,
+    val mirror: MirrorRun? = null,
+    /** The PC picture is on screen (Extend mode, first frame decoded). */
+    val pcVisible: Boolean = false,
+) {
+    val connected: ConnectionState.Connected? get() = state as? ConnectionState.Connected
+    val displays: List<DisplayInfo> get() = connected?.displays.orEmpty()
+    val soundOutputs: List<SoundOutput> get() = connected?.soundOutputs.orEmpty()
+    val volume: VolumeState? get() = connected?.volume
+    fun can(capability: String) = connected?.session?.capabilities?.contains(capability) == true
+
+    /** The display a mirror would go to: the choice if still there, else the PC's default. */
+    val chosenDisplay: DisplayInfo?
+        get() = displays.firstOrNull { it.id == display } ?: displays.firstOrNull { it.isDefault } ?: displays.firstOrNull()
+}
+
+interface UiActions {
+    fun selectMode(mode: Mode)
+    fun selectDisplay(id: String)
+    fun selectQuality(quality: MirrorQuality)
+    fun start()
+    fun stopMirror()
+    fun switchMirror(id: String)
+    fun chooseSound(id: String)
+    fun setVolume(level: Double)
+    fun toggleMute()
+    fun openOnPc(url: String)
+    fun goHome()
+    fun backToApps()
+    fun disconnect()
+}
