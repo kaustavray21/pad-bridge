@@ -17,7 +17,9 @@
       "ping",
       "pong",
       "error",
-      "bye"
+      "bye",
+      "volume",
+      "volume_state"
     ],
     "input": [
       "touch",
@@ -66,6 +68,12 @@
     },
     {
       "$ref": "#/$defs/bye"
+    },
+    {
+      "$ref": "#/$defs/volume"
+    },
+    {
+      "$ref": "#/$defs/volume_state"
     },
     {
       "$ref": "#/$defs/touch"
@@ -136,6 +144,7 @@
           "input.keyboard",
           "input.text",
           "audio.output",
+          "control.volume",
           "input.stylus",
           "clipboard.text",
           "control.calibration"
@@ -681,6 +690,65 @@
             "restart",
             "error"
           ]
+        }
+      }
+    },
+    "volume": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "minProperties": 2,
+      "description": "Protocol 1.2, control.volume: set the PC's output volume and/or mute",
+      "properties": {
+        "type": {
+          "const": "volume"
+        },
+        "level": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "muted": {
+          "type": "boolean"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "level"
+          ]
+        },
+        {
+          "required": [
+            "muted"
+          ]
+        }
+      ]
+    },
+    "volume_state": {
+      "type": "object",
+      "required": [
+        "type",
+        "level",
+        "muted"
+      ],
+      "description": "Protocol 1.2, control.volume: the PC's output volume now in effect",
+      "properties": {
+        "type": {
+          "const": "volume_state"
+        },
+        "level": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "device": {
+          "type": "string",
+          "maxLength": 64
         }
       }
     },

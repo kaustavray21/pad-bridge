@@ -12,6 +12,7 @@ CONTROL_TYPES = frozenset(
     {
         "challenge", "hello", "welcome", "geometry", "geometry_ack", "stream_config",
         "keyframe_request", "mode", "status", "ping", "pong", "error", "bye",
+        "volume", "volume_state",
     }
 )  # fmt: skip
 INPUT_TYPES = frozenset({"touch", "pointer", "key", "text", "input_ack"})

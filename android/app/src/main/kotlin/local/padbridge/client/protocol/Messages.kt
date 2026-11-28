@@ -11,6 +11,7 @@ object Messages {
     val CONTROL_TYPES = setOf(
         "challenge", "hello", "welcome", "geometry", "geometry_ack", "stream_config",
         "keyframe_request", "mode", "status", "ping", "pong", "error", "bye",
+        "volume", "volume_state",
     )
     val INPUT_TYPES = setOf("touch", "pointer", "key", "text", "input_ack")
 

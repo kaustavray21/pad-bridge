@@ -1,6 +1,6 @@
 # PadBridge protocol v1
 
-Status: **draft 1.0**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
+Status: **draft 1.2**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
 
 Machine-readable message definitions live in [`schemas/v1/messages.schema.json`](schemas/v1/messages.schema.json). Examples live in [`examples/v1/`](examples/v1/) and are validated by `make test`. Byte-level framing and handshake-proof vectors shared by the host and Android tests live in [`test-vectors/v1/`](test-vectors/v1/).
 
@@ -63,6 +63,8 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 | `ping` / `pong` | control | both | Liveness and clock-offset estimation |
 | `error` | control | both | Error report (§10) |
 | `bye` | control | both | Orderly shutdown |
+| `volume` | control | client → host | 1.2: set the PC's output volume or mute (§7.4) |
+| `volume_state` | control | host → client | 1.2: the PC's output volume in effect (§7.4) |
 | `touch` | input | client → host | Direct-touch contacts |
 | `pointer` | input | client → host | Mouse-style motion, buttons, scroll |
 | `key` | input | client → host | Key press or release (X keysym) |
@@ -129,6 +131,7 @@ The host compares proofs in constant time. After 5 failed attempts in 60 s it MU
 | `input.keyboard` | `key` messages |
 | `input.text` | `text` messages |
 | `audio.output` | 1.1: the host sends PC audio on channel 3 (§7.3) |
+| `control.volume` | 1.2: the client controls the PC's output volume (§7.4) |
 | `input.stylus` | Reserved: pressure and tilt on `touch` contacts |
 | `clipboard.text` | Reserved for a later minor version |
 | `control.calibration` | `geometry.calibration` is honoured |
@@ -205,6 +208,19 @@ Later chunks contain bitstream bytes only. The receiver MUST discard a partial a
   means silence, not loss.
 - The client plays chunks in order with a small jitter buffer and MAY drop the oldest audio
   to keep its latency bounded.
+
+### 7.4 PC volume (protocol 1.2)
+
+Only with `control.volume` granted; the host grants it only when it can control its volume.
+
+- The volume is that of the PC's **default output device**, whichever it is (built-in
+  speakers, Bluetooth, or the tablet speakers of §7.3).
+- `volume` (client → host) carries `level` (`0.0`–`1.0`, where `1.0` is 100 %), `muted`
+  (boolean), or both. Levels are absolute, so a sender MAY coalesce them and send only the
+  latest. The host clamps `level` to `[0,1]`.
+- `volume_state` (host → client) carries `level`, `muted`, and optionally `device`, a
+  human-readable name of the output. The host sends it after `welcome`, after each
+  `volume`, and whenever the volume changes on the PC (checked about twice a second).
 
 ## 8. Input channel
 
