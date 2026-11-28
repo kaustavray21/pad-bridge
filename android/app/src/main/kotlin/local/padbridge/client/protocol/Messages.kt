@@ -13,6 +13,7 @@ object Messages {
         "keyframe_request", "mode", "status", "ping", "pong", "error", "bye",
         "volume", "volume_state",
         "displays", "mirror_start", "mirror_stop", "mirror_state", "mirror_keyframe_request",
+        "audio_outputs", "audio_output", "open_url",
     )
     val INPUT_TYPES = setOf("touch", "pointer", "key", "text", "input_ack")
 

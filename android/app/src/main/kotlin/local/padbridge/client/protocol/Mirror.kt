@@ -29,6 +29,20 @@ data class DisplayInfo(
     }
 }
 
+/** A PC sound output from `audio_outputs` (PROTOCOL.md §7.6). */
+data class SoundOutput(val id: String, val name: String, val kind: String, val isDefault: Boolean) {
+    companion object {
+        fun listFrom(message: JSONObject): List<SoundOutput> {
+            val array = message.optJSONArray("outputs") ?: return emptyList()
+            return (0 until minOf(array.length(), 16)).mapNotNull { i ->
+                val o = array.optJSONObject(i) ?: return@mapNotNull null
+                val id = o.optString("id").take(128)
+                if (id.isEmpty()) null else SoundOutput(id, o.optString("name", id).take(64), o.optString("kind", "other"), o.optBoolean("default"))
+            }
+        }
+    }
+}
+
 /** The host viewer's state from `mirror_state` (PROTOCOL.md §7.5). */
 data class MirrorStatus(val state: String, val display: String = "", val detail: String = "") {
     /** The host is no longer showing the mirror: stop capturing. */

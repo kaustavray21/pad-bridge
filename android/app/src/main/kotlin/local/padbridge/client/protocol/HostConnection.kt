@@ -29,6 +29,8 @@ sealed interface ConnectionState {
         val displays: List<DisplayInfo> = emptyList(),
         /** The PC's mirror viewer, while a mirror runs or just ended. */
         val mirror: MirrorStatus? = null,
+        /** The PC's sound outputs (protocol 1.4, audio.outputs). */
+        val soundOutputs: List<SoundOutput> = emptyList(),
     ) : ConnectionState
     data class Disconnected(val reason: String) : ConnectionState
     data class AuthFailed(val detail: String) : ConnectionState
@@ -58,6 +60,7 @@ class HostConnection(
     private val mirrorOut = MirrorQueue()
     private var mirrorThread: Thread? = null
     private val keyframeWanted = AtomicBoolean(false)
+    private val outgoingControl = LinkedBlockingQueue<JSONObject>()
     private var pendingVolume: JSONObject? = null
     private val outgoingInput = LinkedBlockingQueue<JSONObject>()
     private val inputSeq = AtomicLong(0)
@@ -142,6 +145,18 @@ class HostConnection(
                 // The connection loop notices the broken socket and reconnects.
             }
         }
+    }
+
+    /** Thread-safe: make [id] the PC's sound output (PROTOCOL.md §7.6). */
+    fun setSoundOutput(id: String) = sendControl(JSONObject().put("type", "audio_output").put("id", id))
+
+    /** Thread-safe: open an https link in the PC's browser (PROTOCOL.md §7.7). */
+    fun openOnPc(url: String) {
+        if (url.startsWith("https://")) sendControl(JSONObject().put("type", "open_url").put("url", url))
+    }
+
+    private fun sendControl(message: JSONObject) {
+        if (currentIo != null) outgoingControl.offer(message)
     }
 
     /** Thread-safe: ask the host to resend a keyframe (decoder error or startup). */
@@ -230,6 +245,7 @@ class HostConnection(
         keyframeWanted.set(false)
         takeVolume()
         outgoingInput.clear()
+        outgoingControl.clear()
         mirrorOut.clear()
         inputSeq.set(0)
         currentIo = io
@@ -272,6 +288,7 @@ class HostConnection(
                 io.send(JSONObject().put("type", "keyframe_request").put("stream_epoch", epoch).put("reason", "decoder_error"))
             }
             takeVolume()?.let { io.send(it) }
+            while (true) io.send(outgoingControl.poll() ?: break)
             val messages = io.poll(onVideo) { pcm -> audio?.onPcm(pcm) }
             val now = System.nanoTime()
             if (messages != null) lastRx = now
@@ -313,6 +330,10 @@ class HostConnection(
                         listener(connected)
                     }
                     "mirror_keyframe_request" -> onMirrorKeyframeRequest()
+                    "audio_outputs" -> {
+                        connected = connected.copy(soundOutputs = SoundOutput.listFrom(message))
+                        listener(connected)
+                    }
                     "volume_state" -> {
                         connected = connected.copy(volume = VolumeState.fromMessage(message))
                         listener(connected)

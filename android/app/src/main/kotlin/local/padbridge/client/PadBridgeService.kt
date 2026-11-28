@@ -246,7 +246,7 @@ class PadBridgeService : Service() {
     companion object {
         val CAPABILITIES = listOf(
             "video.h264", "input.touch", "input.pointer", "input.keyboard", "input.text", "audio.output", "control.volume",
-            "video.mirror",
+            "video.mirror", "audio.outputs", "control.open_url",
         )
         const val ACTION_DISCONNECT = "local.padbridge.client.DISCONNECT"
         const val ACTION_STOP_MIRROR = "local.padbridge.client.STOP_MIRROR"

@@ -51,4 +51,18 @@ class MirrorTest {
         q.clear()
         assertEquals(0, q.size())
     }
+
+    @Test
+    fun soundOutputsParse() {
+        val msg = JSONObject().put("type", "audio_outputs").put(
+            "outputs",
+            JSONArray()
+                .put(JSONObject().put("id", "padbridge_speakers").put("name", "Tablet speakers").put("kind", "tablet"))
+                .put(JSONObject().put("id", "bluez_output.X").put("name", "boAt Rockerz 400").put("kind", "bluetooth").put("default", true))
+                .put(JSONObject().put("name", "no id")),
+        )
+        val list = SoundOutput.listFrom(msg)
+        assertEquals(listOf("tablet", "bluetooth"), list.map { it.kind })
+        assertEquals(listOf(false, true), list.map { it.isDefault })
+    }
 }
