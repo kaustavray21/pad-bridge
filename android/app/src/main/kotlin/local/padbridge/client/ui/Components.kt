@@ -212,17 +212,21 @@ fun QualityChooser(quality: MirrorQuality, onChoose: (MirrorQuality) -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TabletSoundChooser(outputs: List<SoundOutput>, current: String, state: String, onChoose: (String) -> Unit) {
+    // On the PC the tablet's sound follows the PC's output, so the highlighted chip is the
+    // PC's current output: the same one GNOME's sound menu shows.
+    val onPc = current != "tablet" && (state == "playing" || state == "starting")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(
-            selected = current == "tablet",
-            onClick = { if (current != "tablet") onChoose("tablet") },
+            selected = !onPc,
+            onClick = { if (onPc) onChoose("tablet") },
             label = { Text("This tablet") },
             leadingIcon = { Icon(Icons.Rounded.TabletAndroid, null, Modifier.size(FilterChipDefaults.IconSize)) },
         )
         for (o in outputs.filter { it.kind != "tablet" }) {
+            val selected = onPc && o.isDefault
             FilterChip(
-                selected = current == o.id,
-                onClick = { if (current != o.id) onChoose(o.id) },
+                selected = selected,
+                onClick = { if (!selected) onChoose(o.id) },
                 label = { Text(o.name) },
                 leadingIcon = { Icon(soundIcon(o.kind), null, Modifier.size(FilterChipDefaults.IconSize)) },
             )
@@ -230,7 +234,7 @@ fun TabletSoundChooser(outputs: List<SoundOutput>, current: String, state: Strin
     }
     val note = when (state) {
         "starting" -> "Moving the tablet's sound…"
-        "playing" -> "The tablet is silent while its sound plays on the PC."
+        "playing" -> "The tablet is silent; its sound plays wherever the PC's sound goes (also set from the PC's sound menu)."
         "failed" -> "Could not move the tablet's sound."
         else -> null
     }
