@@ -462,3 +462,89 @@ async def test_audio_reaches_only_a_client_that_asked_for_it():
         listener.close()
     finally:
         await srv.close()
+
+
+class FakeVolume:
+    available = True
+
+    def __init__(self):
+        from padbridge.volume import VolumeState
+
+        self.state = VolumeState(0.3, False, "Test speakers")
+        self.applied = []
+
+    async def read(self):
+        return self.state
+
+    async def apply(self, level, muted):
+        self.applied.append((level, muted))
+        self.state = type(self.state)(
+            self.state.level if level is None else level,
+            self.state.muted if muted is None else muted,
+            self.state.device,
+        )
+        return self.state
+
+
+async def volume_tablet(port):
+    tablet = FakeTablet(port)
+    await tablet.open()
+    hs = ClientHandshake(
+        "pad-01", KEY, capabilities=["video.h264", "control.volume"],
+        app_version="t", model="t", android_sdk=34,
+    )  # fmt: skip
+    await tablet.send(hs.receive_challenge(await tablet.recv()))
+    return tablet, hs.receive_welcome(await tablet.recv())
+
+
+async def test_tablet_controls_pc_volume():
+    volume = FakeVolume()
+    srv = HostServer(KEYS.get, port=0, heartbeat_ms=100, volume=volume)
+    await srv.start()
+    try:
+        tablet, session = await volume_tablet(srv.port)
+        assert "control.volume" in session.capabilities
+        first = await tablet.recv_until("volume_state")
+        assert first == {"type": "volume_state", "level": 0.3, "muted": False,
+                         "device": "Test speakers"}  # fmt: skip
+        await tablet.send({"type": "volume", "level": 7})  # clamped, never amplified
+        assert (await tablet.recv_until("volume_state"))["level"] == 1.0
+        await tablet.send({"type": "volume", "muted": True})
+        assert (await tablet.recv_until("volume_state"))["muted"] is True
+        assert volume.applied == [(1.0, None), (None, True)]
+        # A change made on the PC reaches the tablet without asking.
+        volume.state = type(volume.state)(0.6, False, "Test speakers")
+        assert (await tablet.recv_until("volume_state"))["level"] == 0.6
+        await tablet.send({"type": "volume"})
+        assert (await tablet.recv_until("error"))["code"] == "invalid_message"
+        await tablet.send({"type": "volume", "muted": "yes"})
+        assert (await tablet.recv_until("error"))["code"] == "invalid_message"
+        tablet.close()
+    finally:
+        await srv.close()
+
+
+async def test_volume_needs_the_capability():
+    volume = FakeVolume()
+    srv = HostServer(KEYS.get, port=0, heartbeat_ms=100, volume=volume)
+    await srv.start()
+    try:
+        tablet = FakeTablet(srv.port)  # does not ask for control.volume
+        await tablet.connect()
+        await tablet.send({"type": "volume", "level": 0.5})
+        assert (await tablet.recv_until("error"))["code"] == "capability_missing"
+        assert volume.applied == []
+        tablet.close()
+    finally:
+        await srv.close()
+
+
+async def test_volume_not_granted_without_a_backend():
+    srv = HostServer(KEYS.get, port=0, heartbeat_ms=100)
+    await srv.start()
+    try:
+        tablet, session = await volume_tablet(srv.port)
+        assert "control.volume" not in session.capabilities
+        tablet.close()
+    finally:
+        await srv.close()

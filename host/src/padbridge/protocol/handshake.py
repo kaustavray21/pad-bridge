@@ -22,8 +22,11 @@ NONCE_SIZE = 32
 LABEL_HELLO = b"padbridge/1 hello"
 LABEL_WELCOME = b"padbridge/1 welcome"
 HOST_CAPABILITIES = frozenset(
-    {"video.h264", "input.touch", "input.pointer", "input.keyboard", "input.text", "audio.output"}
-)
+    {
+        "video.h264", "input.touch", "input.pointer", "input.keyboard", "input.text",
+        "audio.output", "control.volume",
+    }
+)  # fmt: skip
 
 Message = dict[str, Any]
 _ALL_CODES = FATAL_CODES | NON_FATAL_CODES

@@ -16,14 +16,16 @@ from padbridge.diagnostics.status import Component, status_message
 from padbridge.input.touch import TouchInjector
 from padbridge.protocol.errors import ProtocolError
 from padbridge.protocol.framing import Channel, Frame, FrameDecoder, encode_frame
-from padbridge.protocol.handshake import HostHandshake, Session
+from padbridge.protocol.handshake import HOST_CAPABILITIES, HostHandshake, Session
 from padbridge.protocol.messages import decode_message, encode_message
 from padbridge.protocol.video import chunk_access_unit
+from padbridge.volume import SystemVolume, VolumeState, clamp_level
 
 log = logging.getLogger("padbridge.transport")
 
 KeyLookup = Callable[[str], bytes | None]
 KEYFRAME_MIN_INTERVAL = 0.25
+VOLUME_POLL_SECONDS = 0.5  # picks up changes made on the PC itself
 
 
 class AuthThrottle:
@@ -73,6 +75,9 @@ class Connection:
         self.input_dropped = 0
         self.audio = AudioBacklog()
         self.audio_task: asyncio.Task[None] | None = None
+        self.volume_task: asyncio.Task[None] | None = None
+        self.volume_sent: VolumeState | None = None
+        self.volume_changes = 0  # a poll that overlaps a change may hold the old level
         self._write_lock = asyncio.Lock()
 
     async def send_frames(self, frames: list[Frame]) -> None:
@@ -139,6 +144,7 @@ class HostServer:
         video: VideoFeed | None = None,
         stream_info: Callable[[], dict[str, Any] | None] | None = None,
         touch: Callable[[], TouchInjector | None] | None = None,
+        volume: SystemVolume | None = None,
     ) -> None:
         self._key_lookup = key_lookup
         self._bind_host = bind_host
@@ -156,6 +162,7 @@ class HostServer:
         self.video = video
         self._stream_info = stream_info or (lambda: None)
         self._touch = touch or (lambda: None)
+        self.volume = volume
 
     async def start(self) -> int:
         """Listen on the preferred port, or an ephemeral one if it is taken."""
@@ -207,8 +214,14 @@ class HostServer:
     async def _serve(self, conn: Connection) -> None:
         if self.throttle.blocked():
             raise ProtocolError("auth_failed", "too many failed attempts; try again later")
+        capabilities = HOST_CAPABILITIES
+        if self.volume is None or not self.volume.available:
+            capabilities = capabilities - {"control.volume"}
         hs = HostHandshake(
-            self._key_lookup, heartbeat_ms=self.heartbeat_ms, host_version=self._host_version
+            self._key_lookup,
+            capabilities=capabilities,
+            heartbeat_ms=self.heartbeat_ms,
+            host_version=self._host_version,
         )
         await conn.send(hs.challenge())
         try:
@@ -249,6 +262,8 @@ class HostServer:
         )  # fmt: skip
         if "audio.output" in session.capabilities:
             conn.audio_task = asyncio.create_task(self._pump_audio(conn))
+        if "control.volume" in session.capabilities:
+            conn.volume_task = asyncio.create_task(self._watch_volume(conn))
         await self._run_session(conn)
 
     @property
@@ -267,6 +282,40 @@ class HostServer:
             while not conn.closed.is_set():
                 chunk = await conn.audio.next()
                 await conn.send_frames([Frame(Channel.AUDIO, chunk)])
+
+    async def _send_volume(self, conn: Connection, state: VolumeState | None) -> None:
+        if state is not None and state != conn.volume_sent and not conn.closed.is_set():
+            conn.volume_sent = state
+            await conn.send(state.to_message())
+
+    async def _watch_volume(self, conn: Connection) -> None:
+        """Send volume_state now and whenever the PC's volume changes (§7.4)."""
+        assert self.volume is not None
+        with contextlib.suppress(ConnectionError, RuntimeError):
+            while not conn.closed.is_set():
+                changes = conn.volume_changes
+                state = await self.volume.read()
+                if changes == conn.volume_changes:
+                    await self._send_volume(conn, state)
+                await asyncio.sleep(VOLUME_POLL_SECONDS)
+
+    async def _on_volume(self, conn: Connection, message: dict[str, Any]) -> None:
+        assert conn.session is not None
+        if "control.volume" not in conn.session.capabilities or self.volume is None:
+            raise ProtocolError("capability_missing", "control.volume not granted")
+        level, muted = message.get("level"), message.get("muted")
+        if level is None and muted is None:
+            raise ProtocolError("invalid_message", "volume needs level or muted")
+        if muted is not None and not isinstance(muted, bool):
+            raise ProtocolError("invalid_message", "volume.muted must be a boolean")
+        try:
+            target = None if level is None else clamp_level(level)
+        except ValueError as exc:
+            raise ProtocolError("invalid_message", str(exc)) from None
+        conn.volume_changes += 1
+        state = await self.volume.apply(target, muted)
+        log.debug("volume", extra={"fields": {"level": target, "muted": muted}})
+        await self._send_volume(conn, state)
 
     async def _run_session(self, conn: Connection) -> None:
         heartbeat = asyncio.create_task(self._heartbeat(conn))
@@ -290,10 +339,11 @@ class HostServer:
             with contextlib.suppress(asyncio.CancelledError):
                 await heartbeat
             await self._stop_video(conn)
-            if conn.audio_task is not None:
-                conn.audio_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await conn.audio_task
+            for task in (conn.audio_task, conn.volume_task):
+                if task is not None:
+                    task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await task
             injector = self._touch()
             if injector is not None and self.active in (None, conn):
                 injector.release_all()
@@ -318,6 +368,8 @@ class HostServer:
             await self._on_geometry(conn, message)
         elif kind == "touch":
             await self._on_touch(conn, message)
+        elif kind == "volume":
+            await self._on_volume(conn, message)
         elif kind == "keyframe_request":
             # §7.2: at most one keyframe response per 250 ms; extra requests are ignored.
             now = time.monotonic()

@@ -85,8 +85,17 @@ primary display. Delete the file to forget every arrangement.
 While the tablet is connected, GNOME's Settings > Sound lists an output called
 **Pad Go speakers**. Pick it once; PipeWire remembers the choice and switches back to it
 whenever the tablet reconnects, and to your previous output while it is away. The PC's
-volume slider and the tablet's volume keys both apply. Nothing is sent while the PC is
-silent. Needs `pw-record` (package pipewire-bin) and tablet app protocol 1.1.
+volume slider applies. Nothing is sent while the PC is silent. Needs `pw-record` (package
+pipewire-bin) and tablet app protocol 1.1.
+
+## PC volume from the tablet
+
+While the tablet is connected, its volume keys change the volume of the PC's **current
+output** (laptop speakers, Bluetooth, or Pad Go speakers) in 5 % steps, up to 100 %, and
+show a slider with the output's name. Drag the slider, or tap the speaker icon to mute.
+Changes made on the PC show on the tablet within half a second. When the app is not
+connected, the keys control the tablet's own volume. Needs `wpctl` (package wireplumber)
+and tablet app protocol 1.2.
 
 ## Recovery
 

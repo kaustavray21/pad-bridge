@@ -26,6 +26,7 @@ from padbridge.input.touch import TouchInjector
 from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.transport.adb import Adb, AdbError
 from padbridge.transport.server import HostServer
+from padbridge.volume import SystemVolume
 
 log = logging.getLogger("padbridge.app")
 
@@ -180,6 +181,7 @@ async def run_host(
         video=feed,
         stream_info=stream_info,
         touch=lambda: touch,
+        volume=SystemVolume(),
     )
     try:
         await server.start()
