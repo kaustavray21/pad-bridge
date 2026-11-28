@@ -7,10 +7,11 @@ import contextlib
 import logging
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from padbridge.audio import AudioBacklog
+from padbridge.audio_outputs import SoundOutput, SoundOutputs, outputs_message
 from padbridge.capture.feed import VideoFeed
 from padbridge.diagnostics.status import Component, status_message
 from padbridge.display.outputs import Output, displays_message
@@ -27,6 +28,7 @@ log = logging.getLogger("padbridge.transport")
 
 KeyLookup = Callable[[str], bytes | None]
 KEYFRAME_MIN_INTERVAL = 0.25
+MAX_URL = 2048
 VOLUME_POLL_SECONDS = 0.5  # picks up changes made on the PC itself
 
 
@@ -158,6 +160,8 @@ class HostServer:
         volume: SystemVolume | None = None,
         mirror: MirrorRelay | None = None,
         mirror_choice: MirrorChoice | None = None,
+        sound: SoundOutputs | None = None,
+        open_url: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
         self._key_lookup = key_lookup
         self._bind_host = bind_host
@@ -179,6 +183,10 @@ class HostServer:
         self.mirror = mirror
         self._mirror_choice = mirror_choice
         self.displays: list[Output] = []  # physical outputs, kept current by the host loop
+        self.sound = sound
+        self.sound_outputs: list[SoundOutput] = []  # kept current by the host loop
+        self.sound_default: str | None = None
+        self._open_url = open_url
 
     async def start(self) -> int:
         """Listen on the preferred port, or an ephemeral one if it is taken."""
@@ -235,6 +243,10 @@ class HostServer:
             capabilities = capabilities - {"control.volume"}
         if self.mirror is None:
             capabilities = capabilities - {"video.mirror"}
+        if self.sound is None or not self.sound.available:
+            capabilities = capabilities - {"audio.outputs"}
+        if self._open_url is None:
+            capabilities = capabilities - {"control.open_url"}
         hs = HostHandshake(
             self._key_lookup,
             capabilities=capabilities,
@@ -285,6 +297,10 @@ class HostServer:
         if "video.mirror" in session.capabilities and self.mirror is not None:
             conn.mirror_sink = self.mirror.push
             await conn.send(self._displays_message())
+        if "audio.outputs" in session.capabilities:
+            assert self.sound is not None
+            self.sound_outputs, self.sound_default = await self.sound.read(self._monitor_names())
+            await conn.send(outputs_message(self.sound_outputs, self.sound_default))
         await self._run_session(conn)
 
     @property
@@ -355,6 +371,53 @@ class HostServer:
         if conn is not None and conn.mirror_sink is not None and not conn.closed.is_set():
             with contextlib.suppress(Exception):
                 await conn.send(self._displays_message())
+
+    def _granted(self, conn: Connection, capability: str) -> None:
+        assert conn.session is not None
+        if capability not in conn.session.capabilities:
+            raise ProtocolError("capability_missing", f"{capability} not granted")
+
+    async def set_sound_outputs(self, outputs: list[SoundOutput], default: str | None) -> None:
+        """New list of PC sound outputs; tell the tablet when it or the default changed."""
+        if outputs == self.sound_outputs and default == self.sound_default:
+            return
+        self.sound_outputs, self.sound_default = list(outputs), default
+        conn = self.active
+        session = conn.session if conn is not None and not conn.closed.is_set() else None
+        if conn is not None and session is not None and "audio.outputs" in session.capabilities:
+            with contextlib.suppress(Exception):
+                await conn.send(outputs_message(self.sound_outputs, self.sound_default))
+
+    def _monitor_names(self) -> dict[str, str]:
+        return {o.product: o.name for o in self.displays if o.product}
+
+    async def refresh_sound_outputs(self) -> None:
+        if self.sound is not None:
+            await self.set_sound_outputs(*await self.sound.read(self._monitor_names()))
+
+    async def _on_audio_output(self, conn: Connection, message: dict[str, Any]) -> None:
+        self._granted(conn, "audio.outputs")
+        assert self.sound is not None
+        chosen = next((o for o in self.sound_outputs if o.id == message.get("id")), None)
+        if chosen is None:
+            raise ProtocolError("invalid_message", "unknown sound output")
+        await self.sound.choose(chosen)
+        log.info("sound output", extra={"fields": {"output": chosen.name}})
+        await self.refresh_sound_outputs()
+
+    async def _on_open_url(self, conn: Connection, message: dict[str, Any]) -> None:
+        self._granted(conn, "control.open_url")
+        assert self._open_url is not None
+        url = message.get("url")
+        if (
+            not isinstance(url, str)
+            or not url.startswith("https://")
+            or len(url) > MAX_URL
+            or any(ch.isspace() or ord(ch) < 32 for ch in url)
+        ):
+            raise ProtocolError("invalid_message", "open_url needs an https:// link")
+        log.info("opening a link on the PC", extra={"fields": {"host": url[8:].split("/")[0]}})
+        await self._open_url(url)
 
     async def _on_mirror_start(self, conn: Connection, message: dict[str, Any]) -> None:
         if conn.mirror_sink is None or self.mirror is None:
@@ -435,6 +498,10 @@ class HostServer:
             if conn.mirror_sink is not None and self.mirror is not None:
                 await self.mirror.stop("stopped on the tablet")
                 self._on_change()
+        elif kind == "audio_output":
+            await self._on_audio_output(conn, message)
+        elif kind == "open_url":
+            await self._on_open_url(conn, message)
         elif kind == "volume":
             await self._on_volume(conn, message)
         elif kind == "keyframe_request":

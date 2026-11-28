@@ -35,8 +35,8 @@ STATE = (
     {},
 )  # fmt: skip
 
-TV = Output("HDMI-1", 'Technical Concepts Ltd 42"', 1920, 1080, 60.0, False)
-LAPTOP = Output("eDP-1", "Built-in display", 1920, 1080, 60.049, True)
+TV = Output("HDMI-1", 'Technical Concepts Ltd 42"', 1920, 1080, 60.0, False, "RDA8503")
+LAPTOP = Output("eDP-1", "Built-in display", 1920, 1080, 60.049, True, "0xfea0")
 
 
 def test_lists_only_physical_displays_in_use_external_first():

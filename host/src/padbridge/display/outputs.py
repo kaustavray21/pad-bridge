@@ -21,6 +21,7 @@ class Output:
     height: int
     refresh: float
     builtin: bool
+    product: str = ""  # EDID product, e.g. RDA8503; matches the HDMI sound output
 
     def to_wire(self, default: bool) -> dict[str, Any]:
         wire: dict[str, Any] = {
@@ -37,7 +38,7 @@ def parse_outputs(state: tuple) -> list[Output]:
     _serial, monitors, logical, *_rest = state
     in_use = {spec[0] for lm in logical for spec in lm[5]}
     found = []
-    for (connector, vendor, _product, _serial2), modes, props in monitors:
+    for (connector, vendor, product, _serial2), modes, props in monitors:
         if connector.startswith("Meta-") or connector not in in_use:
             continue
         current = next((m for m in modes if m[6].get("is-current")), None)
@@ -46,8 +47,11 @@ def parse_outputs(state: tuple) -> list[Output]:
         name = str(props.get("display-name") or vendor or connector)
         builtin = bool(props.get("is-builtin", False))
         found.append(
-            Output(connector, name, int(current[1]), int(current[2]), float(current[3]), builtin)
-        )
+            Output(
+                connector, name, int(current[1]), int(current[2]), float(current[3]), builtin,
+                str(product),
+            )
+        )  # fmt: skip
     # External displays first: that is where a mirror usually goes.
     return sorted(found, key=lambda o: (o.builtin, o.id))
 

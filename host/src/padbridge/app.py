@@ -15,6 +15,7 @@ from typing import Any
 
 from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__
 from padbridge.audio import AudioOutput
+from padbridge.audio_outputs import SoundOutputs
 from padbridge.capture.feed import VideoFeed
 from padbridge.capture.service import VideoService
 from padbridge.config import Config
@@ -133,6 +134,19 @@ def build_snapshot(
     }
 
 
+async def open_in_browser(url: str) -> None:
+    """Open an https link in the user's default browser, without a shell."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "xdg-open", url, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
+        )
+    except OSError as exc:
+        log.warning("could not open the link", extra={"fields": {"detail": str(exc)}})
+        return
+    with contextlib.suppress(TimeoutError):
+        await asyncio.wait_for(proc.wait(), 10)
+
+
 async def run_host(
     config: Config,
     *,
@@ -192,6 +206,8 @@ async def run_host(
         volume=SystemVolume(),
         mirror=MirrorRelay() if use_display else None,
         mirror_choice=MirrorChoice(default_mirror_choice_path()),
+        sound=SoundOutputs(),
+        open_url=open_in_browser,
     )
     try:
         await server.start()
@@ -316,6 +332,8 @@ async def run_host(
                     await server.set_displays(await asyncio.to_thread(physical_outputs))
                 except Exception as exc:  # GNOME busy reconfiguring: next poll
                     log.debug("display list failed", extra={"fields": {"detail": str(exc)}})
+            if server.active is not None and server.sound is not None:
+                await server.refresh_sound_outputs()
             # The virtual monitor exists only while a tablet is plugged in (always with
             # --no-adb), so GNOME never keeps an invisible monitor around. While the tablet
             # mirrors its own screen nobody sees the monitor, so it goes at once.
