@@ -66,6 +66,9 @@ class VideoDecoder(
     override fun onAccessUnit(unit: AccessUnit) {
         val cfg = config ?: return
         if (unit.streamEpoch != cfg.streamEpoch) return
+        // Nothing to show on (app in the background): drop quietly; a new surface resets the
+        // codec and asks for a keyframe.
+        if (surface == null) return
         if (!queue.offer(unit)) {
             // Far behind even with room for a whole replayed GOP: drop the backlog and
             // resume at the next keyframe. Requests are rate-limited by HostConnection.

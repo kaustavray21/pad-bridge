@@ -1,6 +1,11 @@
 package local.padbridge.client
 
 import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.os.IBinder
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
@@ -18,11 +23,8 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicReference
-import local.padbridge.client.protocol.ClientHandshake
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.protocol.Geometry
-import local.padbridge.client.protocol.HostConnection
 import local.padbridge.client.protocol.HostStatus
 import local.padbridge.client.protocol.Pointer
 import local.padbridge.client.protocol.ProtocolVersion
@@ -30,15 +32,14 @@ import local.padbridge.client.protocol.TouchAction
 import local.padbridge.client.protocol.TouchMapper
 import local.padbridge.client.protocol.VolumeState
 import local.padbridge.client.video.DecoderStats
-import local.padbridge.client.audio.AudioPlayer
-import local.padbridge.client.video.VideoDecoder
 import org.json.JSONObject
 
 /**
  * Fullscreen video from the host with a status overlay. Rotation is handled in place
  * (configChanges in the manifest), so it only changes the geometry, not the connection.
+ * The connection itself lives in [PadBridgeService], which outlives this activity.
  */
-class MainActivity : Activity() {
+class MainActivity : Activity(), PadBridgeService.Listener {
     private lateinit var root: FrameLayout
     private lateinit var surfaceView: SurfaceView
     private lateinit var overlay: TextView
@@ -47,12 +48,24 @@ class MainActivity : Activity() {
     /** The PC volume as last shown: the host's, or the user's newer local change. */
     private var pcVolume: VolumeState? = null
     private var lastVolumeChange = 0L
-    private lateinit var connection: HostConnection
-    private lateinit var decoder: VideoDecoder
-    private val speaker = AudioPlayer()
-    private val geometryMessage = AtomicReference<JSONObject?>(null)
+    private var service: PadBridgeService? = null
+    private var surface: android.view.Surface? = null
+    private var latestGeometry: JSONObject? = null
+    private val serviceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            val s = (binder as PadBridgeService.LocalBinder).service
+            service = s
+            latestGeometry?.let { s.geometry.set(it) }
+            s.decoder.setSurface(surface)
+            s.addListener(this@MainActivity)
+        }
+
+        override fun onServiceDisconnected(name: ComponentName) {
+            service = null
+        }
+    }
     private var geometry: Geometry? = null
-    private var geometryEpoch = 0L
+    private var geometryEpoch = 0L // from [nextGeometryEpoch]
     private val touchMapper = TouchMapper()
     private var state: ConnectionState = ConnectionState.Connecting
     private var stats: DecoderStats? = null
@@ -93,26 +106,20 @@ class MainActivity : Activity() {
         setContentView(root)
         hideSystemBars()
 
-        val store = PairingStore(this)
-        decoder = VideoDecoder(
-            requestKeyframe = { connection.requestKeyframe() },
-            onStats = { s -> runOnUiThread { stats = s; render() } },
-        )
-        connection = HostConnection(
-            credentials = store::load,
-            handshake = { creds ->
-                ClientHandshake(creds.keyId, creds.key, CAPABILITIES, BuildConfig.VERSION_NAME, Build.MODEL, Build.VERSION.SDK_INT)
-            },
-            listener = { s -> runOnUiThread { onState(s) } },
-            geometry = { geometryMessage.get() },
-            video = decoder,
-            audio = speaker,
-        )
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) = decoder.setSurface(holder.surface)
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                surface = holder.surface
+                service?.decoder?.setSurface(holder.surface)
+            }
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-            override fun surfaceDestroyed(holder: SurfaceHolder) = decoder.setSurface(null)
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                surface = null
+                service?.decoder?.setSurface(null)
+            }
         })
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
         root.setOnTouchListener { _, event -> onTouch(event) }
         root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob ->
             if (r - l != orr - ol || b - t != ob - ot) relayout()
@@ -122,26 +129,35 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        connection.start()
+        val intent = Intent(this, PadBridgeService::class.java)
+        startForegroundService(intent)
+        bindService(intent, serviceConnection, BIND_AUTO_CREATE)
     }
 
     override fun onStop() {
-        connection.stop()
+        // The connection stays up in the service (audio, mirror); only the picture stops.
+        service?.let {
+            it.removeListener(this)
+            it.decoder.setSurface(null)
+        }
+        service = null
+        unbindService(serviceConnection)
         super.onStop()
     }
 
-    override fun onDestroy() {
-        decoder.close()
-        speaker.close()
-        super.onDestroy()
+    override fun onStats(stats: DecoderStats) {
+        this.stats = stats
+        render()
     }
+
+    override fun onDisconnect() = finish()
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
     }
 
-    private fun onState(newState: ConnectionState) {
+    override fun onState(newState: ConnectionState) {
         state = newState
         val hostVolume = (newState as? ConnectionState.Connected)?.volume
         if (hostVolume == null) {
@@ -180,8 +196,10 @@ class MainActivity : Activity() {
         val next = Geometry(w, h, box, rotation * 90, resources.displayMetrics.densityDpi)
         if (next != geometry) {
             geometry = next
-            geometryEpoch += 1
-            geometryMessage.set(next.toMessage(geometryEpoch))
+            geometryEpoch = nextGeometryEpoch()
+            val message = next.toMessage(geometryEpoch)
+            latestGeometry = message
+            service?.geometry?.set(message)
         }
     }
 
@@ -212,7 +230,7 @@ class MainActivity : Activity() {
         val next = current.copy(level = level ?: current.level, muted = muted ?: current.muted)
         pcVolume = next
         lastVolumeChange = android.os.SystemClock.uptimeMillis()
-        connection.setVolume(level, muted)
+        service?.connection?.setVolume(level, muted)
         volumePanel.show(next)
         volumePanel.poke()
     }
@@ -256,7 +274,7 @@ class MainActivity : Activity() {
         val actionPointer = pointers.getOrNull(event.actionIndex)
         val contacts = touchMapper.contacts(action, actionPointer, pointers, g.content)
         if (contacts.isNotEmpty()) {
-            connection.sendInput(
+            service?.connection?.sendInput(
                 JSONObject().put("type", "touch").put("t_us", event.eventTime * 1000).put("epoch", geometryEpoch)
                     .put("contacts", org.json.JSONArray(contacts)),
             )
@@ -272,7 +290,10 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        val CAPABILITIES = listOf("video.h264", "input.touch", "input.pointer", "input.keyboard", "input.text", "audio.output", "control.volume")
+        /** Process-wide, so a reopened activity never reuses an epoch the service's connection sent. */
+        private val epochs = java.util.concurrent.atomic.AtomicLong(0)
+        private fun nextGeometryEpoch() = epochs.incrementAndGet()
+
         /** How long a local volume change outranks the host's possibly older report. */
         private const val LOCAL_VOLUME_HOLD_MS = 1_000L
         private const val DEFAULT_W = 1792

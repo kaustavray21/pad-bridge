@@ -3,6 +3,13 @@
 
     <!-- Loopback socket to the adb reverse port. Never used for network hosts in v1. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The connection runs in a foreground service so PC audio and the mirror keep going
+         while other apps are on screen. connectedDevice (the PC over USB) needs one of the
+         listed prerequisite permissions on Android 14; CHANGE_NETWORK_STATE is a normal one. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="false"
@@ -20,6 +27,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".PadBridgeService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
 
         <!-- Pairing key delivery from `padbridge pair` (PROTOCOL.md §5.1). DUMP is held by the
              adb shell but not grantable to ordinary apps, so other apps cannot send this. -->

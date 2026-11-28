@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PadBridge</string>
+    <string name="channel_connection">Connection to the PC</string>
+    <string name="status_connecting">Waiting for the PC</string>
+    <string name="status_connected">Connected to the PC</string>
+    <string name="status_not_paired">Not paired. Run padbridge pair on the PC</string>
+    <string name="action_disconnect">Disconnect</string>
 </resources>
