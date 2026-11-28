@@ -3,7 +3,10 @@ package local.padbridge.client.ui
 import local.padbridge.client.mirror.MirrorQuality
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.protocol.DisplayInfo
+import androidx.compose.ui.graphics.ImageBitmap
 import local.padbridge.client.protocol.MirrorStatus
+import local.padbridge.client.protocol.SecondScreenStatus
+import local.padbridge.client.protocol.TabletAudioStatus
 import local.padbridge.client.protocol.SoundOutput
 import local.padbridge.client.protocol.VolumeState
 
@@ -11,7 +14,10 @@ import local.padbridge.client.protocol.VolumeState
 enum class Mode { EXTEND, MIRROR, SECOND_SCREEN }
 
 /** Which page the app shows. */
-enum class Screen { HOME, EXTEND, MIRRORING }
+enum class Screen { HOME, EXTEND, MIRRORING, SECOND_SCREEN }
+
+/** An app that can be opened on the second screen. */
+data class LaunchableApp(val packageName: String, val label: String, val icon: ImageBitmap?)
 
 /** A running mirror, for the "Now on …" page. */
 data class MirrorRun(
@@ -32,7 +38,11 @@ data class AppUi(
     val mirror: MirrorRun? = null,
     /** The PC picture is on screen (Extend mode, first frame decoded). */
     val pcVisible: Boolean = false,
+    /** Apps for "Open an app on the TV" (loaded when the second screen is chosen). */
+    val apps: List<LaunchableApp> = emptyList(),
 ) {
+    val secondScreen: SecondScreenStatus? get() = connected?.secondScreen
+    val tabletAudio: TabletAudioStatus get() = connected?.tabletAudio ?: TabletAudioStatus()
     val connected: ConnectionState.Connected? get() = state as? ConnectionState.Connected
     val displays: List<DisplayInfo> get() = connected?.displays.orEmpty()
     val soundOutputs: List<SoundOutput> get() = connected?.soundOutputs.orEmpty()
@@ -55,6 +65,9 @@ interface UiActions {
     fun setVolume(level: Double)
     fun toggleMute()
     fun openOnPc(url: String)
+    fun chooseTabletSound(id: String)
+    fun openOnTv(packageName: String)
+    fun stopSecondScreen()
     fun goHome()
     fun backToApps()
     fun disconnect()

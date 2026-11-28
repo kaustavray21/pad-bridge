@@ -75,8 +75,10 @@ fun MirrorScreen(ui: AppUi, actions: UiActions) {
                     SectionTitle("Show on another display")
                     DisplayChooser(ui.displays, run.display) { if (it != run.display) actions.switchMirror(it) }
                 }
-                SectionTitle("PC sound plays on")
-                SoundChooser(ui.soundOutputs) { actions.chooseSound(it) }
+                if (ui.can("audio.tablet_capture")) {
+                    SectionTitle("Tablet sound plays on")
+                    TabletSoundChooser(ui.soundOutputs, ui.tabletAudio.output, ui.tabletAudio.state) { actions.chooseTabletSound(it) }
+                }
                 Spacer(Modifier.height(4.dp))
                 SecureAppsNote(ui.can("control.open_url")) { actions.openOnPc(it) }
             }

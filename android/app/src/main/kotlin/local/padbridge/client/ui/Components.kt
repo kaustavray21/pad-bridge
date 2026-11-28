@@ -208,6 +208,35 @@ fun QualityChooser(quality: MirrorQuality, onChoose: (MirrorQuality) -> Unit) {
     }
 }
 
+/** "Tablet sound plays on": the tablet itself, or any PC output except the tablet's own sink. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TabletSoundChooser(outputs: List<SoundOutput>, current: String, state: String, onChoose: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = current == "tablet",
+            onClick = { if (current != "tablet") onChoose("tablet") },
+            label = { Text("This tablet") },
+            leadingIcon = { Icon(Icons.Rounded.TabletAndroid, null, Modifier.size(FilterChipDefaults.IconSize)) },
+        )
+        for (o in outputs.filter { it.kind != "tablet" }) {
+            FilterChip(
+                selected = current == o.id,
+                onClick = { if (current != o.id) onChoose(o.id) },
+                label = { Text(o.name) },
+                leadingIcon = { Icon(soundIcon(o.kind), null, Modifier.size(FilterChipDefaults.IconSize)) },
+            )
+        }
+    }
+    val note = when (state) {
+        "starting" -> "Moving the tablet's sound…"
+        "playing" -> "The tablet is silent while its sound plays on the PC."
+        "failed" -> "Could not move the tablet's sound."
+        else -> null
+    }
+    note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
 /** Streaming services we can hand to the PC's browser (MODES_SECOND_SCREEN_PLAN.md §2). */
 val STREAMING_SITES = listOf(
     "Netflix" to "https://www.netflix.com/",

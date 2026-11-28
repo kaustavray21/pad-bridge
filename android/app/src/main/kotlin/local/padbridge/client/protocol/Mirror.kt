@@ -43,6 +43,26 @@ data class SoundOutput(val id: String, val name: String, val kind: String, val i
     }
 }
 
+/** The second screen's state from `second_screen_state` (PROTOCOL.md §7.8). */
+data class SecondScreenStatus(val state: String, val display: String = "", val detail: String = "") {
+    val running: Boolean get() = state == "starting" || state == "showing"
+
+    companion object {
+        fun fromMessage(m: JSONObject) = SecondScreenStatus(
+            m.optString("state", "failed"), m.optString("display", "").take(64), m.optString("detail", "").take(256),
+        )
+    }
+}
+
+/** Where the tablet's sound plays, from `tablet_audio_state` (PROTOCOL.md §7.9). */
+data class TabletAudioStatus(val output: String = "tablet", val state: String = "tablet", val detail: String = "") {
+    companion object {
+        fun fromMessage(m: JSONObject) = TabletAudioStatus(
+            m.optString("output", "tablet").take(128), m.optString("state", "tablet"), m.optString("detail", "").take(256),
+        )
+    }
+}
+
 /** The host viewer's state from `mirror_state` (PROTOCOL.md §7.5). */
 data class MirrorStatus(val state: String, val display: String = "", val detail: String = "") {
     /** The host is no longer showing the mirror: stop capturing. */

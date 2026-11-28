@@ -98,6 +98,7 @@ fun PadBridgeApp(ui: AppUi, actions: UiActions) {
             Screen.HOME -> HomeScreen(ui, actions)
             Screen.EXTEND -> ExtendControls(ui, actions)
             Screen.MIRRORING -> if (ui.mirror != null) MirrorScreen(ui, actions) else HomeScreen(ui, actions)
+            Screen.SECOND_SCREEN -> SecondScreenPage(ui, actions)
         }
     }
 }

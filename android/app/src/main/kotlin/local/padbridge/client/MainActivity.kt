@@ -38,7 +38,9 @@ import local.padbridge.client.protocol.ProtocolVersion
 import local.padbridge.client.protocol.TouchAction
 import local.padbridge.client.protocol.TouchMapper
 import local.padbridge.client.protocol.VolumeState
+import androidx.compose.ui.graphics.asImageBitmap
 import local.padbridge.client.ui.AppUi
+import local.padbridge.client.ui.LaunchableApp
 import local.padbridge.client.ui.Mode
 import local.padbridge.client.ui.MirrorRun
 import local.padbridge.client.ui.PadBridgeApp
@@ -88,6 +90,10 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
             latestGeometry?.let { s.geometry.set(it) }
             s.decoder.setSurface(surface)
             if (s.mirror != null) screen = Screen.MIRRORING
+            if ((s.state as? ConnectionState.Connected)?.secondScreen?.running == true) {
+                screen = Screen.SECOND_SCREEN
+                loadApps()
+            }
             s.addListener(this@MainActivity)
         }
 
@@ -209,8 +215,19 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     private fun refresh() {
         val s = service
         val session = s?.mirror
-        if (screen == Screen.MIRRORING && s != null && session == null) screen = Screen.HOME // mirror ended
         val connected = state as? ConnectionState.Connected
+        val leaving = screen
+        if (screen == Screen.MIRRORING && s != null && session == null) screen = Screen.HOME // mirror ended
+        val second = connected?.secondScreen
+        if (second?.running == true) screen = Screen.SECOND_SCREEN
+        if (screen == Screen.SECOND_SCREEN && second != null && !second.running) {
+            screen = Screen.HOME
+            if (second.state == "failed") android.widget.Toast.makeText(this, second.detail, android.widget.Toast.LENGTH_LONG).show()
+        }
+        // The tablet's sound goes back to the tablet when a mode that moved it ends.
+        if (leaving != screen && screen == Screen.HOME && connected?.tabletAudio?.output?.let { it != "tablet" } == true) {
+            s?.connection?.setTabletAudio("tablet")
+        }
         ui = ui.copy(
             state = state,
             screen = screen,
@@ -254,7 +271,14 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
                 // Android asks every time (Android 14); the result arrives in screenCapture.
                 screenCapture.launch(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent())
             }
-            Mode.SECOND_SCREEN -> Unit
+            Mode.SECOND_SCREEN -> {
+                val display = ui.chosenDisplay ?: return
+                service?.mirror?.stop("replaced by the second screen")
+                service?.connection?.startSecondScreen(display.id, ui.quality.name.lowercase())
+                screen = Screen.SECOND_SCREEN
+                loadApps()
+                refresh()
+            }
         }
     }
 
@@ -281,6 +305,43 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     override fun openOnPc(url: String) {
         service?.connection?.openOnPc(url)
         android.widget.Toast.makeText(this, "Opening on the PC…", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    override fun chooseTabletSound(id: String) {
+        service?.connection?.setTabletAudio(id)
+    }
+
+    override fun openOnTv(packageName: String) {
+        service?.connection?.openOnSecondScreen(packageName)
+    }
+
+    override fun stopSecondScreen() {
+        service?.connection?.stopSecondScreen()
+    }
+
+    /** Launchable apps for "Open an app on the TV", read once in the background. */
+    private fun loadApps() {
+        if (ui.apps.isNotEmpty()) return
+        Thread {
+            val pm = packageManager
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val size = (48 * resources.displayMetrics.density).toInt()
+            val apps = pm.queryIntentActivities(intent, 0)
+                .filter { it.activityInfo.packageName != packageName }
+                .distinctBy { it.activityInfo.packageName }
+                .map { info ->
+                    val bitmap = runCatching {
+                        val d = info.loadIcon(pm)
+                        android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888).also {
+                            d.setBounds(0, 0, size, size)
+                            d.draw(android.graphics.Canvas(it))
+                        }
+                    }.getOrNull()
+                    LaunchableApp(info.activityInfo.packageName, info.loadLabel(pm).toString(), bitmap?.asImageBitmap())
+                }
+                .sortedBy { it.label.lowercase() }
+            runOnUiThread { ui = ui.copy(apps = apps) }
+        }.start()
     }
 
     override fun goHome() {

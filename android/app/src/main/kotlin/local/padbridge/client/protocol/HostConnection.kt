@@ -31,6 +31,10 @@ sealed interface ConnectionState {
         val mirror: MirrorStatus? = null,
         /** The PC's sound outputs (protocol 1.4, audio.outputs). */
         val soundOutputs: List<SoundOutput> = emptyList(),
+        /** The second screen on a PC display (protocol 1.5), while it runs or just ended. */
+        val secondScreen: SecondScreenStatus? = null,
+        /** Where the tablet's own sound plays (protocol 1.5). */
+        val tabletAudio: TabletAudioStatus = TabletAudioStatus(),
     ) : ConnectionState
     data class Disconnected(val reason: String) : ConnectionState
     data class AuthFailed(val detail: String) : ConnectionState
@@ -154,6 +158,19 @@ class HostConnection(
     fun openOnPc(url: String) {
         if (url.startsWith("https://")) sendControl(JSONObject().put("type", "open_url").put("url", url))
     }
+
+    /** Thread-safe: give PC display [display] its own Android desktop (PROTOCOL.md §7.8). */
+    fun startSecondScreen(display: String, quality: String) =
+        sendControl(JSONObject().put("type", "second_screen_start").put("display", display).put("quality", quality))
+
+    fun stopSecondScreen() = sendControl(JSONObject().put("type", "second_screen_stop").put("reason", "user"))
+
+    /** Thread-safe: open the app [packageName] on the second screen. */
+    fun openOnSecondScreen(packageName: String) =
+        sendControl(JSONObject().put("type", "second_screen_app").put("package", packageName))
+
+    /** Thread-safe: play the tablet's sound on "tablet" or a PC output id (PROTOCOL.md §7.9). */
+    fun setTabletAudio(output: String) = sendControl(JSONObject().put("type", "tablet_audio").put("output", output))
 
     private fun sendControl(message: JSONObject) {
         if (currentIo != null) outgoingControl.offer(message)
@@ -330,6 +347,14 @@ class HostConnection(
                         listener(connected)
                     }
                     "mirror_keyframe_request" -> onMirrorKeyframeRequest()
+                    "second_screen_state" -> {
+                        connected = connected.copy(secondScreen = SecondScreenStatus.fromMessage(message))
+                        listener(connected)
+                    }
+                    "tablet_audio_state" -> {
+                        connected = connected.copy(tabletAudio = TabletAudioStatus.fromMessage(message))
+                        listener(connected)
+                    }
                     "audio_outputs" -> {
                         connected = connected.copy(soundOutputs = SoundOutput.listFrom(message))
                         listener(connected)
