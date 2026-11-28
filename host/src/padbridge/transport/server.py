@@ -23,7 +23,7 @@ from padbridge.protocol.framing import Channel, Frame, FrameDecoder, encode_fram
 from padbridge.protocol.handshake import HOST_CAPABILITIES, HostHandshake, Session
 from padbridge.protocol.messages import decode_message, encode_message
 from padbridge.protocol.video import chunk_access_unit
-from padbridge.second_screen.session import QUALITIES, SecondScreen, TabletSound
+from padbridge.second_screen.session import QUALITIES, SIZES, SecondScreen, TabletSound
 from padbridge.volume import SystemVolume, VolumeState, clamp_level
 
 log = logging.getLogger("padbridge.transport")
@@ -383,7 +383,8 @@ class HostServer:
         self._granted(conn, "display.second_screen")
         assert self.second_screen is not None and self.mirror is not None
         display, quality = message.get("display"), message.get("quality", "balanced")
-        if not isinstance(display, str) or quality not in QUALITIES:
+        size = message.get("size", "compact")
+        if not isinstance(display, str) or quality not in QUALITIES or size not in SIZES:
             raise ProtocolError("invalid_message", "second_screen_start needs display and quality")
         output = next((o for o in self.displays if o.id == display), None)
         if output is None:
@@ -394,7 +395,7 @@ class HostServer:
             await self.mirror.stop("replaced by the second screen")  # the tablet stops capturing
         if self._mirror_choice is not None:
             self._mirror_choice.save(display)
-        await self.second_screen.start(conn.send, output, quality)
+        await self.second_screen.start(conn.send, output, quality, size)
         self._on_change()
 
     async def _on_tablet_audio(self, conn: Connection, message: dict[str, Any]) -> None:
@@ -566,6 +567,13 @@ class HostServer:
             assert self.second_screen is not None
             if not await self.second_screen.open_app(package):
                 raise ProtocolError("not_ready", "the second screen is not running")
+        elif kind == "second_screen_key":
+            self._granted(conn, "display.second_screen")
+            key = message.get("key")
+            if key not in ("back", "home", "recents", "forward"):
+                raise ProtocolError("invalid_message", "unknown second_screen_key")
+            assert self.second_screen is not None
+            await self.second_screen.key(key)
         elif kind == "tablet_audio":
             await self._on_tablet_audio(conn, message)
         elif kind == "mirror_stop":

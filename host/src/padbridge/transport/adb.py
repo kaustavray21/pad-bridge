@@ -114,9 +114,16 @@ class Adb:
         """The argv for a long-running adb command (for asyncio subprocesses)."""
         return [self._adb, *(["-s", self.serial] if self.serial else []), *args]
 
-    def start_activity(self, component: str) -> None:
+    def start_activity(
+        self, component: str, display: int | None = None, extras: Sequence[tuple[str, str]] = ()
+    ) -> None:
         """Open an activity on the tablet (``am start``); raises AdbError on failure."""
-        out = self._run("shell", "am", "start", "-n", component)
+        args = ["shell", "am", "start"] + (
+            ["--display", str(display)] if display is not None else []
+        )
+        for key, value in extras:
+            args += ["--es", key, value]
+        out = self._run(*args, "-n", component)
         if "Error" in out:
             raise AdbError(self._redact(out.strip().splitlines()[-1]))
 

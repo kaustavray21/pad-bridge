@@ -32,18 +32,22 @@ QUALITIES = {  # long edge cap, fps, bit rate
     "smooth": (1920, 60, 12_000_000),
     "sharp": (3840, 30, 16_000_000),
 }
-BASE_DPI = 240  # 1920 wide: Android lays it out like a 1280 dp tablet; readable on a TV
+# Density for a 1920-wide display: compact lays Android out like a desktop monitor (best
+# with a mouse); large like a tablet. 240 made OxygenOS's drawer icons far too big.
+SIZES = {"compact": 160, "comfortable": 200, "large": 240}
+KEYCODE_BACK, KEYCODE_FORWARD = 4, 125
+TV_LAUNCHER = "local.padbridge.client.tv.TvLauncherActivity"
 NOT_READY = "run `make display-server` on the PC first"
 MAX_SOUND_BACKLOG = 200 * 192  # 200 ms of 48 kHz stereo S16LE; older sound is dropped
 
 
-def display_spec(output: Output, quality: str) -> tuple[str, int, int]:
+def display_spec(output: Output, quality: str, size: str = "compact") -> tuple[str, int, int]:
     """scrcpy's new_display value (WxH/dpi), fps, and bit rate for a PC display."""
     cap, fps, bitrate = QUALITIES.get(quality, QUALITIES["balanced"])
     scale = min(1.0, cap / max(output.width, output.height, 1))
     width = max(320, round(output.width * scale) // 2 * 2)
     height = max(240, round(output.height * scale) // 2 * 2)
-    dpi = max(120, min(640, round(BASE_DPI * max(width, height) / 1920)))
+    dpi = max(120, min(640, round(SIZES.get(size, 160) * max(width, height) / 1920)))
     return f"{width}x{height}/{dpi}", fps, bitrate
 
 
@@ -58,8 +62,11 @@ class SecondScreen:
         jar: Callable[[], Path | None],
         *,
         session_factory: SessionFactory = ScrcpySession,
+        launcher_package: Callable[[], str | None] = lambda: None,
     ) -> None:
         self._relay = relay
+        self._launcher_package = launcher_package
+        self._adb_now: Adb | None = None
         self._adb = adb
         self._jar = jar
         self._factory = session_factory
@@ -81,17 +88,19 @@ class SecondScreen:
         }
         if detail:
             message["detail"] = detail[:256]
+        message |= self._relay.state_extra
         with contextlib.suppress(Exception):
             await send(message)
 
-    async def start(self, send: Send, output: Output, quality: str) -> None:
+    async def start(self, send: Send, output: Output, quality: str, size: str = "compact") -> None:
         await self.stop(None)
         adb, jar = self._adb(), self._jar()
         if adb is None or jar is None:
             detail = NOT_READY if jar is None else "the tablet is not connected over adb"
             await self._state(send, "failed", output.id, detail)
             return
-        spec, fps, bitrate = display_spec(output, quality)
+        spec, fps, bitrate = display_spec(output, quality, size)
+        self._adb_now = adb
         options = Options(control=True, new_display=spec, max_fps=fps, video_bit_rate=bitrate)
         session = self._factory(
             adb, jar, options,
@@ -114,6 +123,47 @@ class SecondScreen:
             return
         self._watch = asyncio.create_task(self._watch_relay(session))
         log.info("second screen started", extra={"fields": {"display": output.id, "spec": spec}})
+        self._announce = asyncio.create_task(self._announce_display(session))
+
+    async def _announce_display(self, session: ScrcpySession) -> None:
+        """Once Android names the display: tell the tablet, and open PadBridge's launcher there."""
+        for _ in range(60):
+            if session.display_id is not None or self._session is not session:
+                break
+            await asyncio.sleep(0.05)
+        if session.display_id is None or self._session is not session:
+            return
+        self._relay.state_extra = {"android_display": session.display_id}
+        if self._send is not None and self.display is not None:
+            state = self._relay.state if self._relay.state != "stopped" else "starting"
+            await self._state(self._send, state, self.display)
+        await self.open_launcher()
+
+    async def open_launcher(self, show: str | None = None) -> bool:
+        session, package, adb = self._session, self._launcher_package(), self._adb_now
+        if session is None or session.display_id is None or package is None or adb is None:
+            return False
+        extras = [("show", show)] if show else []
+        try:
+            await asyncio.to_thread(
+                adb.start_activity, f"{package}/{TV_LAUNCHER}", session.display_id, extras
+            )
+        except Exception as exc:  # the stock launcher stays usable
+            log.warning("could not open the TV launcher", extra={"fields": {"detail": str(exc)}})
+            return False
+        return True
+
+    async def key(self, key: str) -> None:
+        """back, forward (key codes on the second display), home and recents (our launcher)."""
+        session = self._session
+        if session is None:
+            return
+        if key in ("back", "forward"):
+            code = KEYCODE_BACK if key == "back" else KEYCODE_FORWARD
+            await session.send(scrcpy.encode_keycode(0, code))
+            await session.send(scrcpy.encode_keycode(1, code))
+        elif key in ("home", "recents"):
+            await self.open_launcher("recents" if key == "recents" else None)
 
     def _on_size(self, width: int, height: int) -> None:
         self._mapper.resize(width, height)
@@ -127,6 +177,9 @@ class SecondScreen:
     async def _input(self, event: dict[str, Any]) -> None:
         session = self._session
         if session is None:
+            return
+        if event.get("t") == "nav" and event.get("a") in ("back", "home", "recents", "forward"):
+            await self.key(str(event["a"]))
             return
         for message in self._mapper.handle(event):
             await session.send(message)

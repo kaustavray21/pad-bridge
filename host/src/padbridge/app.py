@@ -217,7 +217,16 @@ async def run_host(
         mirror_choice=MirrorChoice(default_mirror_choice_path()),
         sound=SoundOutputs(),
         open_url=open_in_browser,
-        second_screen=SecondScreen(relay, tablet_adb, server_jar.verified) if relay else None,
+        second_screen=(
+            SecondScreen(
+                relay,
+                tablet_adb,
+                server_jar.verified,
+                launcher_package=lambda: config.android_package,
+            )
+            if relay
+            else None
+        ),
         tablet_sound=TabletSound(tablet_adb, server_jar.verified) if use_adb else None,
     )
     try:

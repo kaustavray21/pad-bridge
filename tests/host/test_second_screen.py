@@ -24,29 +24,34 @@ SPS, KEYFRAME = b"\0\0\0\1\x67S", b"\0\0\0\1\x65K"
 
 
 @pytest.mark.parametrize(
-    ("output", "quality", "expected"),
+    ("output", "quality", "size", "expected"),
     [
-        (TV, "balanced", ("1920x1080/240", 30, 8_000_000)),
-        (TV, "smooth", ("1920x1080/240", 60, 12_000_000)),
+        (TV, "balanced", "compact", ("1920x1080/160", 30, 8_000_000)),
+        (TV, "smooth", "compact", ("1920x1080/160", 60, 12_000_000)),
+        (TV, "balanced", "comfortable", ("1920x1080/200", 30, 8_000_000)),
+        (TV, "balanced", "large", ("1920x1080/240", 30, 8_000_000)),
         (
             Output("HDMI-1", "4K", 3840, 2160, 30.0, False),
             "sharp",
-            ("3840x2160/480", 30, 16_000_000),
+            "compact",
+            ("3840x2160/320", 30, 16_000_000),
         ),
         (
             Output("HDMI-1", "4K", 3840, 2160, 30.0, False),
             "balanced",
-            ("1920x1080/240", 30, 8_000_000),
+            "compact",
+            ("1920x1080/160", 30, 8_000_000),
         ),
         (
             Output("eDP-1", "Laptop", 1366, 768, 60.0, True),
             "balanced",
-            ("1366x768/171", 30, 8_000_000),
+            "compact",
+            ("1366x768/120", 30, 8_000_000),
         ),
     ],
 )
-def test_display_spec(output, quality, expected):
-    assert display_spec(output, quality) == expected
+def test_display_spec(output, quality, size, expected):
+    assert display_spec(output, quality, size) == expected
 
 
 def touch(msg):
@@ -169,7 +174,7 @@ async def test_second_screen_shows_on_the_tv_and_takes_the_pcs_mouse(harness):
         assert (await tablet.recv_until("second_screen_state"))["state"] == "showing"
         assert server.mirroring  # the PC's virtual monitor goes away meanwhile
         (fake,) = FakeSession.instances
-        assert fake.options.new_display == "1920x1080/240" and fake.options.control
+        assert fake.options.new_display == "1920x1080/160" and fake.options.control
         await until(lambda: out.exists() and SPS.hex() + KEYFRAME.hex() in out.read_text())
         await until(lambda: any(m[0] == 2 for m in fake.sent))  # the viewer's click arrived
         click = next(m for m in fake.sent if m[0] == 2)
@@ -177,6 +182,11 @@ async def test_second_screen_shows_on_the_tv_and_takes_the_pcs_mouse(harness):
         await tablet.send({"type": "second_screen_app", "package": "com.google.android.youtube"})
         await until(lambda: scrcpy.encode_start_app("com.google.android.youtube") in fake.sent)
         await tablet.send({"type": "second_screen_app", "package": "x; reboot"})
+        assert (await tablet.recv_until("error"))["code"] == "invalid_message"
+        for key, code in (("back", 4), ("forward", 125)):
+            await tablet.send({"type": "second_screen_key", "key": key})
+            await until(lambda code=code: scrcpy.encode_keycode(1, code) in fake.sent)
+        await tablet.send({"type": "second_screen_key", "key": "power"})
         assert (await tablet.recv_until("error"))["code"] == "invalid_message"
         await tablet.send({"type": "second_screen_stop"})
         assert (await tablet.recv_until("second_screen_state"))["state"] == "stopped"

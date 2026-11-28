@@ -97,6 +97,7 @@ class MirrorRelay:
         self.units_shown = 0
         self.units_dropped = 0
         self.kind = "mirror"
+        self.state_extra: dict[str, Any] = {}  # added to every state message (android_display)
         self._keyframe: Callable[[], Awaitable[None]] | None = None
         self._on_input: Callable[[dict[str, Any]], Awaitable[None]] | None = None
 
@@ -117,6 +118,7 @@ class MirrorRelay:
             message["display"] = self.display
         if detail:
             message["detail"] = detail[:256]
+        message |= self.state_extra
         if self._send is not None:
             with contextlib.suppress(Exception):
                 await self._send(message)
@@ -147,6 +149,7 @@ class MirrorRelay:
         await self.stop(None)
         self._send = send
         self.kind, self._keyframe, self._on_input = kind, keyframe, on_input
+        self.state_extra = {}
         self.display, self.epoch = display, epoch
         self._decoder = "auto"
         self._restarts.clear()
