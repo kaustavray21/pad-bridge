@@ -408,7 +408,12 @@ class HostServer:
             chosen = next((o for o in self.sound_outputs if o.id == output), None)
             if chosen is None or chosen.kind == "tablet":  # the tablet's own sink would loop
                 raise ProtocolError("invalid_message", "unknown sound output for the tablet")
-            await self.tablet_sound.choose(chosen.id, chosen.id)
+            # One choice for both: the output becomes the PC's (what GNOME's menu shows), and
+            # the tablet's sound follows the PC's output from then on.
+            if self.sound is not None:
+                await self.sound.choose(chosen)
+                await self.refresh_sound_outputs()
+            await self.tablet_sound.choose(chosen.id)
         await conn.send(self.tablet_sound.message())
 
     def _displays_message(self) -> dict[str, Any]:
@@ -435,6 +440,15 @@ class HostServer:
         if outputs == self.sound_outputs and default == self.sound_default:
             return
         self.sound_outputs, self.sound_default = list(outputs), default
+        if self.tablet_sound is not None and self.tablet_sound.on_pc:
+            mine = next((o for o in outputs if o.id == default), None)
+            if mine is None or mine.kind == "tablet":
+                # The PC now plays on the tablet: the tablet's own sound would loop back.
+                await self.tablet_sound.stop()
+                await self._send_tablet_sound()
+            elif self.tablet_sound.output != default:
+                self.tablet_sound.output = default  # follows GNOME's choice
+                await self._send_tablet_sound()
         conn = self.active
         session = conn.session if conn is not None and not conn.closed.is_set() else None
         if conn is not None and session is not None and "audio.outputs" in session.capabilities:

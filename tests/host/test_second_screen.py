@@ -175,6 +175,7 @@ async def test_second_screen_shows_on_the_tv_and_takes_the_pcs_mouse(harness):
         assert server.mirroring  # the PC's virtual monitor goes away meanwhile
         (fake,) = FakeSession.instances
         assert fake.options.new_display == "1920x1080/160" and fake.options.control
+        assert "display_ime_policy=hide" in fake.options.args(1)
         await until(lambda: out.exists() and SPS.hex() + KEYFRAME.hex() in out.read_text())
         await until(lambda: any(m[0] == 2 for m in fake.sent))  # the viewer's click arrived
         click = next(m for m in fake.sent if m[0] == 2)
@@ -221,10 +222,13 @@ async def test_tablet_sound_plays_on_a_pc_output_and_comes_back(harness):
         await tablet.send({"type": "tablet_audio", "output": hdmi})
         state = await tablet.recv_until("tablet_audio_state")
         assert state == {"type": "tablet_audio_state", "output": hdmi, "state": "playing"}
+        # One choice: the HDMI output is now also the PC's default, as GNOME shows it.
+        assert server.sound.default == hdmi
         (fake,) = FakeSession.instances
         assert fake.options.audio and not fake.options.video
         await until(lambda: record.exists() and record.read_bytes() == b"\1\0" * 2048)
-        await tablet.send({"type": "tablet_audio", "output": "tablet"})
+        # Choosing the tablet's own sink in GNOME would loop: the sound returns to the tablet.
+        await server.set_sound_outputs(server.sound.outputs, "padbridge_speakers")
         state = await tablet.recv_until("tablet_audio_state")
         assert state["state"] == "tablet" and fake.stopped
         tablet.close()

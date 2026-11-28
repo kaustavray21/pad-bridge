@@ -101,7 +101,11 @@ class SecondScreen:
             return
         spec, fps, bitrate = display_spec(output, quality, size)
         self._adb_now = adb
-        options = Options(control=True, new_display=spec, max_fps=fps, video_bit_rate=bitrate)
+        # Typing on the second screen comes from the PC's keyboard: Android's on-screen
+        # keyboard would only cover the apps there.
+        options = Options(
+            control=True, new_display=spec, max_fps=fps, video_bit_rate=bitrate, ime_policy="hide"
+        )
         session = self._factory(
             adb, jar, options,
             on_unit=self._relay.push_unit, on_size=self._on_size,
@@ -223,11 +227,14 @@ class SecondScreen:
             await self._relay.stop(reason)
 
 
-def pw_play_command(target: str) -> list[str]:
-    return [
+def pw_play_command(target: str | None = None) -> list[str]:
+    """Without a target the stream follows the PC's default output, so the tablet's sound
+    moves with GNOME's sound menu."""
+    command = [
         shutil.which("pw-play") or "pw-play", "--raw", "--rate", "48000", "--channels", "2",
-        "--format", "s16", "--latency", "40ms", "--target", target, "-",
+        "--format", "s16", "--latency", "40ms",
     ]  # fmt: skip
+    return command + (["--target", target] if target else []) + ["-"]
 
 
 class TabletSound:
@@ -261,10 +268,18 @@ class TabletSound:
         }
         return message | ({"detail": self.detail[:256]} if self.detail else {})
 
-    async def choose(self, output: str, sink: str | None) -> None:
-        """``output`` is "tablet" or a PC output id; ``sink`` its PipeWire node name."""
-        if output == "tablet" or sink is None:
+    @property
+    def on_pc(self) -> bool:
+        return self.output != "tablet"
+
+    async def choose(self, output: str, sink: str | None = None) -> None:
+        """``output`` is "tablet" or the PC output just made the default. The sound follows the
+        PC's default output (``sink`` only pins it, for tests and special cases)."""
+        if output == "tablet":
             await self.stop()
+            return
+        if self._proc is not None and self._proc.returncode is None and self._session is not None:
+            self.output = output  # already playing on the default output, which follows
             return
         self.output, self.state, self.detail = output, "starting", ""
         await self._stop_player()

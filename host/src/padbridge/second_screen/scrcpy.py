@@ -60,6 +60,7 @@ class Options:
     max_fps: int = 30
     video_bit_rate: int = 8_000_000
     audio_source: str = "output"  # REMOTE_SUBMIX: all tablet sound, the tablet goes quiet
+    ime_policy: str | None = None  # "hide": no on-screen keyboard on the new display
 
     def args(self, scid: int) -> list[str]:
         args = [
@@ -71,6 +72,8 @@ class Options:
             args += [f"max_fps={self.max_fps}", f"video_bit_rate={self.video_bit_rate}"]
             if self.new_display:
                 args.append(f"new_display={self.new_display}")
+                if self.ime_policy:
+                    args.append(f"display_ime_policy={self.ime_policy}")
         if self.audio:
             args += ["audio_codec=raw", f"audio_source={self.audio_source}"]
         return args
