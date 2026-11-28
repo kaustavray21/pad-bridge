@@ -1,6 +1,6 @@
 # PadBridge protocol v1
 
-Status: **draft 1.4**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
+Status: **draft 1.5**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
 
 Machine-readable message definitions live in [`schemas/v1/messages.schema.json`](schemas/v1/messages.schema.json). Examples live in [`examples/v1/`](examples/v1/) and are validated by `make test`. Byte-level framing and handshake-proof vectors shared by the host and Android tests live in [`test-vectors/v1/`](test-vectors/v1/).
 
@@ -74,6 +74,12 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 | `audio_outputs` | control | host → client | 1.4: the PC's sound outputs (§7.6) |
 | `audio_output` | control | client → host | 1.4: choose the PC's sound output (§7.6) |
 | `open_url` | control | client → host | 1.4: open an https link in the PC's browser (§7.7) |
+| `second_screen_start` | control | client → host | 1.5: give a PC display its own Android desktop (§7.8) |
+| `second_screen_state` | control | host → client | 1.5: state of the second screen (§7.8) |
+| `second_screen_stop` | control | both | 1.5: end the second screen (§7.8) |
+| `second_screen_app` | control | client → host | 1.5: open an app on the second screen (§7.8) |
+| `tablet_audio` | control | client → host | 1.5: where the tablet's sound plays (§7.9) |
+| `tablet_audio_state` | control | host → client | 1.5: where the tablet's sound plays now (§7.9) |
 | `touch` | input | client → host | Direct-touch contacts |
 | `pointer` | input | client → host | Mouse-style motion, buttons, scroll |
 | `key` | input | client → host | Key press or release (X keysym) |
@@ -144,6 +150,8 @@ The host compares proofs in constant time. After 5 failed attempts in 60 s it MU
 | `video.mirror` | 1.3: the client sends its own screen on channel 4 and the host shows it (§7.5) |
 | `audio.outputs` | 1.4: the client chooses the PC's sound output (§7.6) |
 | `control.open_url` | 1.4: the client opens https links in the PC's browser (§7.7) |
+| `display.second_screen` | 1.5: the host can give a PC display its own Android desktop from the client (§7.8) |
+| `audio.tablet_capture` | 1.5: the host can play the client's sound on a PC output (§7.9) |
 | `input.stylus` | Reserved: pressure and tilt on `touch` contacts |
 | `clipboard.text` | Reserved for a later minor version |
 | `control.calibration` | `geometry.calibration` is honoured |
@@ -274,6 +282,30 @@ Only with `control.open_url` granted. `open_url` carries an `https://` URL of at
 2048 characters; the host opens it in the user's default browser. Any other scheme is
 `invalid_message`. This lets the client hand over things it cannot show itself, such as a
 streaming service whose app blocks screen capture.
+
+### 7.8 Second screen (protocol 1.5)
+
+Only with `display.second_screen` granted. The host creates a second Android display on
+the client over adb (scrcpy's server, run as the shell user; see
+`investigations/exp-006.md`), shows it fullscreen on a PC display, and forwards the PC's
+mouse and keyboard to it. None of this travels on the PadBridge connection.
+
+- `second_screen_start` names the PC `display` (an `id` from `displays`, §7.5) and a
+  `quality` (`balanced`: 1080p30, `smooth`: 1080p60, `sharp`: the display's size at 30 fps).
+- The host answers with `second_screen_state`: `starting`, `showing`, then `failed` or
+  `stopped` with a `detail`. Either side may send `second_screen_stop`; the apps on the
+  second display close.
+- `second_screen_app` opens an installed app (by `package`) on the second display.
+- A mirror (§7.5) and a second screen never run at once; starting one ends the other.
+
+### 7.9 Tablet sound (protocol 1.5)
+
+Only with `audio.tablet_capture` granted. `tablet_audio` names where the client's own sound
+plays: `tablet` (the client's speakers, or its Bluetooth device) or the `id` of a PC output
+(§7.6). For a PC output the host captures the client's sound over adb, which silences the
+client, and plays it on that output. The host answers with `tablet_audio_state`: `tablet`,
+`starting`, `playing`, or `failed` with a `detail`. Apps that block capture keep playing on
+the client.
 
 ## 8. Input channel
 

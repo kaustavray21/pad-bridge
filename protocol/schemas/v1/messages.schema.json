@@ -27,7 +27,13 @@
       "mirror_keyframe_request",
       "audio_outputs",
       "audio_output",
-      "open_url"
+      "open_url",
+      "second_screen_start",
+      "second_screen_state",
+      "second_screen_stop",
+      "second_screen_app",
+      "tablet_audio",
+      "tablet_audio_state"
     ],
     "input": [
       "touch",
@@ -108,6 +114,24 @@
       "$ref": "#/$defs/open_url"
     },
     {
+      "$ref": "#/$defs/second_screen_start"
+    },
+    {
+      "$ref": "#/$defs/second_screen_state"
+    },
+    {
+      "$ref": "#/$defs/second_screen_stop"
+    },
+    {
+      "$ref": "#/$defs/second_screen_app"
+    },
+    {
+      "$ref": "#/$defs/tablet_audio"
+    },
+    {
+      "$ref": "#/$defs/tablet_audio_state"
+    },
+    {
       "$ref": "#/$defs/touch"
     },
     {
@@ -180,6 +204,8 @@
           "video.mirror",
           "audio.outputs",
           "control.open_url",
+          "display.second_screen",
+          "audio.tablet_capture",
           "input.stylus",
           "clipboard.text",
           "control.calibration"
@@ -1026,6 +1052,144 @@
           "type": "string",
           "pattern": "^https://",
           "maxLength": 2048
+        }
+      }
+    },
+    "second_screen_start": {
+      "type": "object",
+      "required": [
+        "type",
+        "display"
+      ],
+      "description": "Protocol 1.5, display.second_screen: give a PC display its own Android desktop",
+      "properties": {
+        "type": {
+          "const": "second_screen_start"
+        },
+        "display": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "quality": {
+          "enum": [
+            "balanced",
+            "smooth",
+            "sharp"
+          ]
+        }
+      }
+    },
+    "second_screen_state": {
+      "type": "object",
+      "required": [
+        "type",
+        "state"
+      ],
+      "description": "Protocol 1.5, display.second_screen: state of the second screen",
+      "properties": {
+        "type": {
+          "const": "second_screen_state"
+        },
+        "state": {
+          "enum": [
+            "starting",
+            "showing",
+            "failed",
+            "stopped"
+          ]
+        },
+        "display": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 256
+        }
+      }
+    },
+    "second_screen_stop": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "description": "Protocol 1.5, display.second_screen: end the second screen (its apps close)",
+      "properties": {
+        "type": {
+          "const": "second_screen_stop"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 128
+        }
+      }
+    },
+    "second_screen_app": {
+      "type": "object",
+      "required": [
+        "type",
+        "package"
+      ],
+      "description": "Protocol 1.5, display.second_screen: open an app on the second screen",
+      "properties": {
+        "type": {
+          "const": "second_screen_app"
+        },
+        "package": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+          "maxLength": 255
+        }
+      }
+    },
+    "tablet_audio": {
+      "type": "object",
+      "required": [
+        "type",
+        "output"
+      ],
+      "description": "Protocol 1.5, audio.tablet_capture: play the tablet's sound on the tablet or a PC output",
+      "properties": {
+        "type": {
+          "const": "tablet_audio"
+        },
+        "output": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "tablet_audio_state": {
+      "type": "object",
+      "required": [
+        "type",
+        "output",
+        "state"
+      ],
+      "description": "Protocol 1.5, audio.tablet_capture: where the tablet's sound plays now",
+      "properties": {
+        "type": {
+          "const": "tablet_audio_state"
+        },
+        "output": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "state": {
+          "enum": [
+            "tablet",
+            "starting",
+            "playing",
+            "failed"
+          ]
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 256
         }
       }
     },
