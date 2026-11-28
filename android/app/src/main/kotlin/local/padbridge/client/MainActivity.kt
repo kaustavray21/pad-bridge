@@ -23,7 +23,9 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import java.util.Locale
+import local.padbridge.client.mirror.MirrorQuality
 import local.padbridge.client.protocol.ConnectionState
+import local.padbridge.client.protocol.DisplayInfo
 import local.padbridge.client.protocol.Geometry
 import local.padbridge.client.protocol.HostStatus
 import local.padbridge.client.protocol.Pointer
@@ -39,12 +41,16 @@ import org.json.JSONObject
  * (configChanges in the manifest), so it only changes the geometry, not the connection.
  * The connection itself lives in [PadBridgeService], which outlives this activity.
  */
-class MainActivity : Activity(), PadBridgeService.Listener {
+class MainActivity : Activity(), PadBridgeService.Listener, MenuPanel.Actions {
     private lateinit var root: FrameLayout
     private lateinit var surfaceView: SurfaceView
     private lateinit var overlay: TextView
     private lateinit var cover: View
     private lateinit var volumePanel: VolumePanel
+    private lateinit var menuButton: TextView
+    private lateinit var menu: MenuPanel
+    /** Mirror the user chose, waiting for Android's screen-capture consent. */
+    private var pendingMirror: Pair<DisplayInfo, MirrorQuality>? = null
     /** The PC volume as last shown: the host's, or the user's newer local change. */
     private var pcVolume: VolumeState? = null
     private var lastVolumeChange = 0L
@@ -103,6 +109,30 @@ class MainActivity : Activity(), PadBridgeService.Listener {
                 topMargin = (24 * density).toInt()
             },
         )
+        // The menu button sits in the bottom-left corner, the least used part of a desktop;
+        // touches on it and on the menu stay on the tablet.
+        menuButton = TextView(this).apply {
+            text = "☰"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            alpha = 0.55f
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xAA202124.toInt())
+            }
+            contentDescription = "PadBridge menu"
+            setOnClickListener { openMenu() }
+        }
+        root.addView(
+            menuButton,
+            FrameLayout.LayoutParams((44 * density).toInt(), (44 * density).toInt(), Gravity.BOTTOM or Gravity.START).apply {
+                leftMargin = (12 * density).toInt()
+                bottomMargin = (12 * density).toInt()
+            },
+        )
+        menu = MenuPanel(this, this)
+        root.addView(menu, FrameLayout.LayoutParams((560 * density).toInt(), -2, Gravity.CENTER))
         setContentView(root)
         hideSystemBars()
 
@@ -127,14 +157,23 @@ class MainActivity : Activity(), PadBridgeService.Listener {
         render()
     }
 
+    private val refreshMirror = object : Runnable {
+        override fun run() {
+            if (service?.mirror != null) menu.render(menuModel())
+            root.postDelayed(this, 1_000)
+        }
+    }
+
     override fun onStart() {
         super.onStart()
+        root.postDelayed(refreshMirror, 1_000)
         val intent = Intent(this, PadBridgeService::class.java)
         startForegroundService(intent)
         bindService(intent, serviceConnection, BIND_AUTO_CREATE)
     }
 
     override fun onStop() {
+        root.removeCallbacks(refreshMirror)
         // The connection stays up in the service (audio, mirror); only the picture stops.
         service?.let {
             it.removeListener(this)
@@ -152,6 +191,70 @@ class MainActivity : Activity(), PadBridgeService.Listener {
 
     override fun onDisconnect() = finish()
 
+    private fun menuModel(): MenuPanel.Model {
+        val s = service
+        val session = s?.mirror
+        return MenuPanel.Model(
+            state = state,
+            mirroring = session != null,
+            mirrorDisplay = session?.display.orEmpty(),
+            mirrorQuality = s?.mirrorQuality ?: MirrorQuality.BALANCED,
+            framesSent = session?.framesSent ?: 0,
+            preferredDisplay = s?.prefs?.getString("display", null),
+            preferredQuality = s?.prefs?.getString("quality", null)
+                ?.let { name -> MirrorQuality.entries.firstOrNull { it.name == name } } ?: MirrorQuality.BALANCED,
+        )
+    }
+
+    private fun openMenu() {
+        volumePanel.dismiss()
+        menu.show(menuModel())
+    }
+
+    override fun close() = menu.hide()
+
+    override fun showVolume() {
+        menu.hide()
+        if (pcVolume != null) volumePanel.poke()
+    }
+
+    override fun disconnect() {
+        startService(Intent(this, PadBridgeService::class.java).setAction(PadBridgeService.ACTION_DISCONNECT))
+    }
+
+    override fun stopMirror() {
+        service?.stopMirror()
+    }
+
+    override fun switchMirror(display: DisplayInfo) {
+        service?.mirror?.switchDisplay(display.id)
+        service?.prefs?.edit()?.putString("display", display.id)?.apply()
+        menu.render(menuModel())
+    }
+
+    /** Step 1: Android asks the user to share the screen (every time, on Android 14). */
+    override fun startMirror(display: DisplayInfo, quality: MirrorQuality) {
+        pendingMirror = display to quality
+        val projection = getSystemService(android.media.projection.MediaProjectionManager::class.java)
+        @Suppress("DEPRECATION")
+        startActivityForResult(projection.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE)
+    }
+
+    /** Step 2: with consent, the service captures; this app steps aside to show the tablet. */
+    @Deprecated("Activity result API is not used in this app")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_SCREEN_CAPTURE) return
+        val (display, quality) = pendingMirror ?: return
+        pendingMirror = null
+        val s = service
+        if (resultCode != RESULT_OK || data == null || s == null) return
+        s.startMirror(resultCode, data, display.id, display.name, quality)
+        menu.hide()
+        moveTaskToBack(true)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
@@ -159,6 +262,11 @@ class MainActivity : Activity(), PadBridgeService.Listener {
 
     override fun onState(newState: ConnectionState) {
         state = newState
+        if (service?.mirror != null && menu.visibility != View.VISIBLE) {
+            menu.show(menuModel()) // while mirroring, this app is the mirror's control page
+        } else {
+            menu.render(menuModel())
+        }
         val hostVolume = (newState as? ConnectionState.Connected)?.volume
         if (hostVolume == null) {
             pcVolume = null
@@ -205,8 +313,10 @@ class MainActivity : Activity(), PadBridgeService.Listener {
 
     private fun render() {
         val s = stats
-        val playing = state is ConnectionState.Connected && s != null && s.streamDecoded > 0
+        val playing = state is ConnectionState.Connected && s != null && s.streamDecoded > 0 && service?.mirror == null
         cover.visibility = if (playing) View.GONE else View.VISIBLE
+        // While mirroring, the menu is the page; the PC status text would only show through it.
+        overlay.visibility = if (service?.mirror != null) View.INVISIBLE else View.VISIBLE
         overlay.textSize = if (playing) 12f else 18f
         // The one-line stats sit bottom-right over the video; the full status stays top-left.
         val corner = if (playing) Gravity.BOTTOM or Gravity.END else Gravity.TOP or Gravity.START
@@ -259,6 +369,12 @@ class MainActivity : Activity(), PadBridgeService.Listener {
     /** Direct touch (PROTOCOL.md §8): window pixels -> normalized video contacts. */
     @SuppressLint("ClickableViewAccessibility")
     private fun onTouch(event: MotionEvent): Boolean {
+        if (menu.visibility == View.VISIBLE) {
+            // A tap beside the menu closes it (while mirroring, the menu is the whole page).
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && service?.mirror == null) menu.hide()
+            return true
+        }
+        if (service?.mirror != null) return true
         val g = geometry ?: return true
         if (state !is ConnectionState.Connected) return true
         val action = when (event.actionMasked) {
@@ -293,6 +409,8 @@ class MainActivity : Activity(), PadBridgeService.Listener {
         /** Process-wide, so a reopened activity never reuses an epoch the service's connection sent. */
         private val epochs = java.util.concurrent.atomic.AtomicLong(0)
         private fun nextGeometryEpoch() = epochs.incrementAndGet()
+
+        private const val REQUEST_SCREEN_CAPTURE = 7
 
         /** How long a local volume change outranks the host's possibly older report. */
         private const val LOCAL_VOLUME_HOLD_MS = 1_000L
