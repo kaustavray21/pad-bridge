@@ -8,6 +8,8 @@
          listed prerequisite permissions on Android 14; CHANGE_NETWORK_STATE is a normal one. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Mirroring this tablet's screen to a PC display (PROTOCOL.md §7.5). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -31,7 +33,7 @@
         <service
             android:name=".PadBridgeService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
+            android:foregroundServiceType="connectedDevice|mediaProjection" />
 
         <!-- Pairing key delivery from `padbridge pair` (PROTOCOL.md §5.1). DUMP is held by the
              adb shell but not grantable to ordinary apps, so other apps cannot send this. -->

@@ -8,6 +8,11 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.graphics.Point
+import android.hardware.display.DisplayManager
+import android.media.projection.MediaProjectionManager
+import android.view.Display
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
@@ -16,6 +21,9 @@ import android.os.Looper
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicReference
 import local.padbridge.client.audio.AudioPlayer
+import local.padbridge.client.mirror.MirrorQuality
+import local.padbridge.client.mirror.MirrorSession
+import local.padbridge.client.protocol.MirrorStatus
 import local.padbridge.client.protocol.ClientHandshake
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.protocol.HostConnection
@@ -55,6 +63,16 @@ class PadBridgeService : Service() {
     var stats: DecoderStats? = null
         private set
     private var shownStatus = ""
+    /** The running mirror of this tablet's screen to a PC display (PROTOCOL.md §7.5). */
+    var mirror: MirrorSession? = null
+        private set
+    var mirrorDisplayName = ""
+        private set
+    var mirrorQuality = MirrorQuality.BALANCED
+        private set
+    /** The mirror_state object current when this mirror began; only newer ones count. */
+    private var mirrorBaseline: MirrorStatus? = null
+    val prefs by lazy { getSharedPreferences("mirror", MODE_PRIVATE) }
 
     override fun onCreate() {
         super.onCreate()
@@ -74,15 +92,20 @@ class PadBridgeService : Service() {
             geometry = { geometry.get() },
             video = decoder,
             audio = speaker,
+            onMirrorKeyframeRequest = { mirror?.requestKeyframe() },
         )
         connection.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_DISCONNECT) {
-            listeners.forEach { it.onDisconnect() }
-            connection.stop()
-            stopSelf()
+        when (intent?.action) {
+            ACTION_DISCONNECT -> {
+                mirror?.stop("disconnected on the tablet")
+                listeners.forEach { it.onDisconnect() }
+                connection.stop()
+                stopSelf()
+            }
+            ACTION_STOP_MIRROR -> mirror?.stop("stopped on the tablet")
         }
         return START_NOT_STICKY
     }
@@ -90,10 +113,73 @@ class PadBridgeService : Service() {
     override fun onBind(intent: Intent): IBinder = binder
 
     override fun onDestroy() {
+        mirror?.stop("PadBridge closed")
         connection.stop()
         decoder.close()
         speaker.close()
         super.onDestroy()
+    }
+
+    /**
+     * Starts mirroring after the user agreed in Android's screen-capture dialog. Android 14
+     * requires the mediaProjection foreground type before the projection is created.
+     */
+    fun startMirror(resultCode: Int, consent: Intent, display: String, displayName: String, quality: MirrorQuality) {
+        mirror?.stop("replaced")
+        startForeground(
+            NOTIFICATION_ID, notification(getString(R.string.status_mirroring, displayName), mirroring = true),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+        )
+        val projection = getSystemService(MediaProjectionManager::class.java).getMediaProjection(resultCode, consent)
+        if (projection == null) {
+            backToConnected()
+            return
+        }
+        prefs.edit().putString("display", display).putString("quality", quality.name).apply()
+        mirrorBaseline = (state as? ConnectionState.Connected)?.mirror
+        mirrorDisplayName = displayName
+        mirrorQuality = quality
+        lateinit var session: MirrorSession
+        session = MirrorSession(
+            projection, display, quality, resources.displayMetrics.densityDpi,
+            control = connection::mirrorControl,
+            sink = connection::mirrorUnit,
+            onEnded = { main.post { onMirrorEnded(session) } },
+        )
+        mirror = session
+        val (w, h) = screenSize()
+        session.start(w, h)
+        listeners.forEach { it.onState(state) }
+    }
+
+    fun stopMirror() {
+        mirror?.stop("stopped on the tablet")
+    }
+
+    private fun onMirrorEnded(session: MirrorSession) {
+        if (mirror !== session) return
+        mirror = null
+        backToConnected()
+        listeners.forEach { it.onState(state) }
+    }
+
+    private fun backToConnected() {
+        shownStatus = statusLine(state)
+        startForeground(NOTIFICATION_ID, notification(shownStatus), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+    }
+
+    /** The whole screen in its current orientation, in pixels. */
+    private fun screenSize(): Pair<Int, Int> {
+        val display = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        val size = Point()
+        @Suppress("DEPRECATION")
+        display.getRealSize(size)
+        return size.x to size.y
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        mirror?.let { val (w, h) = screenSize(); it.resize(w, h) }
     }
 
     fun addListener(listener: Listener) {
@@ -108,7 +194,17 @@ class PadBridgeService : Service() {
 
     private fun onState(newState: ConnectionState) {
         state = newState
+        mirror?.let { session ->
+            val connected = newState as? ConnectionState.Connected
+            val host = connected?.mirror
+            when {
+                connected == null -> session.stop("the PC disconnected")
+                host !== mirrorBaseline && host != null && host.ended ->
+                    session.stop(host.detail.ifEmpty { "the PC stopped showing the mirror" })
+            }
+        }
         listeners.forEach { it.onState(newState) }
+        if (mirror != null) return // the notification says "Mirroring to …"
         val status = statusLine(newState)
         if (status != shownStatus) {
             shownStatus = status
@@ -122,20 +218,27 @@ class PadBridgeService : Service() {
         else -> getString(R.string.status_connecting)
     }
 
-    private fun notification(text: String): Notification {
+    private fun notification(text: String, mirroring: Boolean = false): Notification {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val disconnect = PendingIntent.getService(
             this, 1, Intent(this, PadBridgeService::class.java).setAction(ACTION_DISCONNECT), PendingIntent.FLAG_IMMUTABLE,
         )
-        return Notification.Builder(this, CHANNEL_ID)
+        val stopMirror = PendingIntent.getService(
+            this, 2, Intent(this, PadBridgeService::class.java).setAction(ACTION_STOP_MIRROR), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        if (mirroring) {
+            builder.addAction(Notification.Action.Builder(null, getString(R.string.action_stop_mirror), stopMirror).build())
+        }
+        return builder
             .addAction(Notification.Action.Builder(null, getString(R.string.action_disconnect), disconnect).build())
             .build()
     }
@@ -143,8 +246,10 @@ class PadBridgeService : Service() {
     companion object {
         val CAPABILITIES = listOf(
             "video.h264", "input.touch", "input.pointer", "input.keyboard", "input.text", "audio.output", "control.volume",
+            "video.mirror",
         )
         const val ACTION_DISCONNECT = "local.padbridge.client.DISCONNECT"
+        const val ACTION_STOP_MIRROR = "local.padbridge.client.STOP_MIRROR"
         private const val CHANNEL_ID = "connection"
         private const val NOTIFICATION_ID = 1
 
