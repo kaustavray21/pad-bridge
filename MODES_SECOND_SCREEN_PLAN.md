@@ -1,7 +1,10 @@
 # Plan: three modes, sound choice, a second screen, and a modern app
 
 Branch: `feat/modes-second-screen` (from `feat/mirror-tablet-to-display` at `f65f58d`).
-Status: **draft, awaiting approval**. Nothing is implemented yet.
+Status: **approved 2026-11-28; in progress.** Spike results and the resulting changes are in
+[exp-006](investigations/exp-006.md): the display server is scrcpy's server (v5.0.1, fetched
+and checked by the host) rather than new code, and a tablet-paired mouse or keyboard reaches
+the TV through the PadBridge app (S5 failed: OxygenOS blocks desktop mode for adb).
 
 ## 1. What you asked for
 
