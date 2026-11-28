@@ -23,6 +23,8 @@ sealed interface ConnectionState {
         val stream: StreamConfig? = null,
         /** Status of the latest input_ack (accepted, not_ready, stale_geometry, ...). */
         val inputStatus: String? = null,
+        /** The PC's output volume (protocol 1.2, control.volume), once the host reports it. */
+        val volume: VolumeState? = null,
     ) : ConnectionState
     data class Disconnected(val reason: String) : ConnectionState
     data class AuthFailed(val detail: String) : ConnectionState
@@ -48,6 +50,7 @@ class HostConnection(
     private val audio: AudioSink? = null,
 ) {
     private val keyframeWanted = AtomicBoolean(false)
+    private var pendingVolume: JSONObject? = null
     private val outgoingInput = LinkedBlockingQueue<JSONObject>()
     private val inputSeq = AtomicLong(0)
     @Volatile private var currentIo: FrameIo? = null
@@ -85,6 +88,22 @@ class HostConnection(
             }
         }
     }
+
+    /**
+     * Thread-safe: change the PC's output volume (PROTOCOL.md §7.4). Levels are absolute, so
+     * rapid changes (a held key, a dragged slider) collapse into the latest one.
+     */
+    @Synchronized
+    fun setVolume(level: Double? = null, muted: Boolean? = null) {
+        if (currentIo == null || (level == null && muted == null)) return
+        val message = pendingVolume ?: JSONObject().put("type", "volume")
+        level?.let { message.put("level", it.coerceIn(0.0, 1.0)) }
+        muted?.let { message.put("muted", it) }
+        pendingVolume = message
+    }
+
+    @Synchronized
+    private fun takeVolume(): JSONObject? = pendingVolume.also { pendingVolume = null }
 
     /** Thread-safe: ask the host to resend a keyframe (decoder error or startup). */
     fun requestKeyframe() = keyframeWanted.set(true)
@@ -164,6 +183,7 @@ class HostConnection(
         val session = hs.receiveWelcome(io.receiveBlocking())
         listener(ConnectionState.Connected(session))
         keyframeWanted.set(false)
+        takeVolume()
         outgoingInput.clear()
         inputSeq.set(0)
         currentIo = io
@@ -204,6 +224,7 @@ class HostConnection(
                 lastKeyframeRequest = System.nanoTime()
                 io.send(JSONObject().put("type", "keyframe_request").put("stream_epoch", epoch).put("reason", "decoder_error"))
             }
+            takeVolume()?.let { io.send(it) }
             val messages = io.poll(onVideo) { pcm -> audio?.onPcm(pcm) }
             val now = System.nanoTime()
             if (messages != null) lastRx = now
@@ -235,6 +256,10 @@ class HostConnection(
                             connected = connected.copy(inputStatus = status)
                             listener(connected)
                         }
+                    }
+                    "volume_state" -> {
+                        connected = connected.copy(volume = VolumeState.fromMessage(message))
+                        listener(connected)
                     }
                     "status" -> {
                         connected = connected.copy(hostStatus = HostStatus.fromMessage(message))

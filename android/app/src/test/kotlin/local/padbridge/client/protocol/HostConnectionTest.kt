@@ -278,4 +278,27 @@ class HostConnectionTest {
         assertEquals("host not running", awaitState<ConnectionState.Disconnected>().reason)
         awaitState<ConnectionState.Connecting>()
     }
+
+    @Test
+    fun volumeStateReachesTheListenerAndChangesAreCoalesced() {
+        val conn = connect(Credentials("pad-01", key))
+        val host = FakeHostSide(server.accept(), key)
+        awaitState<ConnectionState.Connected>()
+        host.send(JSONObject().put("type", "volume_state").put("level", 0.3).put("muted", false).put("device", "Bar"))
+        val deadline = System.nanoTime() + 5_000_000_000L
+        var volume: VolumeState? = null
+        while (volume == null && System.nanoTime() < deadline) {
+            volume = (states.poll(100, TimeUnit.MILLISECONDS) as? ConnectionState.Connected)?.volume
+        }
+        assertEquals(VolumeState(0.3, false, "Bar"), volume)
+
+        conn.setVolume(level = 0.4)
+        conn.setVolume(level = 0.45, muted = true) // usually merged with the first
+        var sent = host.recvType("volume")
+        while (sent.optDouble("level") != 0.45) sent = host.recvType("volume")
+        assertEquals(0.45, sent.getDouble("level"), 1e-9)
+        assertTrue(sent.getBoolean("muted"))
+        conn.setVolume(level = 2.0)
+        assertEquals(1.0, host.recvType("volume").getDouble("level"), 0.0)
+    }
 }

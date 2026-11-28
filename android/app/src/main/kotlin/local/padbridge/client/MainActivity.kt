@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.annotation.SuppressLint
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -27,6 +28,7 @@ import local.padbridge.client.protocol.Pointer
 import local.padbridge.client.protocol.ProtocolVersion
 import local.padbridge.client.protocol.TouchAction
 import local.padbridge.client.protocol.TouchMapper
+import local.padbridge.client.protocol.VolumeState
 import local.padbridge.client.video.DecoderStats
 import local.padbridge.client.audio.AudioPlayer
 import local.padbridge.client.video.VideoDecoder
@@ -41,6 +43,10 @@ class MainActivity : Activity() {
     private lateinit var surfaceView: SurfaceView
     private lateinit var overlay: TextView
     private lateinit var cover: View
+    private lateinit var volumePanel: VolumePanel
+    /** The PC volume as last shown: the host's, or the user's newer local change. */
+    private var pcVolume: VolumeState? = null
+    private var lastVolumeChange = 0L
     private lateinit var connection: HostConnection
     private lateinit var decoder: VideoDecoder
     private val speaker = AudioPlayer()
@@ -57,7 +63,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        volumeControlStream = android.media.AudioManager.STREAM_MUSIC // volume keys = PC sound
+        // Volume keys change the PC's volume while connected (onKeyDown), else the tablet's.
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         surfaceView = SurfaceView(this)
         overlay = TextView(this).apply {
@@ -73,6 +80,16 @@ class MainActivity : Activity() {
         root.addView(surfaceView, FrameLayout.LayoutParams(1, 1))
         root.addView(cover, FrameLayout.LayoutParams(-1, -1))
         root.addView(overlay, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
+        volumePanel = VolumePanel(this, onLevel = { setPcVolume(level = it) }, onMuteToggle = {
+            pcVolume?.let { setPcVolume(muted = !it.muted) }
+        })
+        val density = resources.displayMetrics.density
+        root.addView(
+            volumePanel,
+            FrameLayout.LayoutParams((440 * density).toInt(), -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                topMargin = (24 * density).toInt()
+            },
+        )
         setContentView(root)
         hideSystemBars()
 
@@ -126,6 +143,15 @@ class MainActivity : Activity() {
 
     private fun onState(newState: ConnectionState) {
         state = newState
+        val hostVolume = (newState as? ConnectionState.Connected)?.volume
+        if (hostVolume == null) {
+            pcVolume = null
+            volumePanel.dismiss()
+        } else if (android.os.SystemClock.uptimeMillis() - lastVolumeChange > LOCAL_VOLUME_HOLD_MS) {
+            // The host's state wins unless the user just changed it here (it may lag behind).
+            pcVolume = hostVolume
+            volumePanel.show(hostVolume)
+        }
         val stream = (newState as? ConnectionState.Connected)?.stream
         if (stream != null && (stream.width != videoW || stream.height != videoH)) {
             videoW = stream.width
@@ -175,6 +201,43 @@ class MainActivity : Activity() {
         overlay.text = if (playing) overlayText(state as ConnectionState.Connected, s!!) else statusText(BuildConfig.VERSION_NAME, state)
     }
 
+    /** True when the volume keys and panel control the PC (PROTOCOL.md §7.4). */
+    private fun pcVolumeControllable(): Boolean {
+        val connected = state as? ConnectionState.Connected ?: return false
+        return "control.volume" in connected.session.capabilities && pcVolume != null
+    }
+
+    private fun setPcVolume(level: Double? = null, muted: Boolean? = null) {
+        val current = pcVolume ?: return
+        val next = current.copy(level = level ?: current.level, muted = muted ?: current.muted)
+        pcVolume = next
+        lastVolumeChange = android.os.SystemClock.uptimeMillis()
+        connection.setVolume(level, muted)
+        volumePanel.show(next)
+        volumePanel.poke()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val current = pcVolume
+        if (!isVolumeKey(keyCode) || current == null || !pcVolumeControllable()) {
+            return super.onKeyDown(keyCode, event)
+        }
+        when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_MUTE -> setPcVolume(muted = !current.muted)
+            // Like GNOME, raising the volume also unmutes.
+            KeyEvent.KEYCODE_VOLUME_UP ->
+                setPcVolume(level = VolumeState.stepped(current.level, up = true), muted = if (current.muted) false else null)
+            KeyEvent.KEYCODE_VOLUME_DOWN -> setPcVolume(level = VolumeState.stepped(current.level, up = false))
+        }
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        if (isVolumeKey(keyCode) && pcVolumeControllable()) true else super.onKeyUp(keyCode, event)
+
+    private fun isVolumeKey(keyCode: Int) = keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
+        keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE
+
     /** Direct touch (PROTOCOL.md §8): window pixels -> normalized video contacts. */
     @SuppressLint("ClickableViewAccessibility")
     private fun onTouch(event: MotionEvent): Boolean {
@@ -209,7 +272,9 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        val CAPABILITIES = listOf("video.h264", "input.touch", "input.pointer", "input.keyboard", "input.text", "audio.output")
+        val CAPABILITIES = listOf("video.h264", "input.touch", "input.pointer", "input.keyboard", "input.text", "audio.output", "control.volume")
+        /** How long a local volume change outranks the host's possibly older report. */
+        private const val LOCAL_VOLUME_HOLD_MS = 1_000L
         private const val DEFAULT_W = 1792
         private const val DEFAULT_H = 1280
 
