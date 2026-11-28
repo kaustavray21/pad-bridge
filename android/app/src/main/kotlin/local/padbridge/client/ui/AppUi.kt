@@ -68,6 +68,7 @@ interface UiActions {
     fun chooseTabletSound(id: String)
     fun openOnTv(packageName: String)
     fun stopSecondScreen()
+    fun switchSecondScreen(id: String)
     fun goHome()
     fun backToApps()
     fun disconnect()

@@ -326,6 +326,11 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         service?.connection?.openOnSecondScreen(packageName)
     }
 
+    override fun switchSecondScreen(id: String) {
+        selectDisplay(id)
+        service?.connection?.startSecondScreen(id, ui.quality.name.lowercase()) // the PC replaces the old one
+    }
+
     override fun stopSecondScreen() {
         service?.connection?.stopSecondScreen()
         if (ui.secondScreen?.running != true) goHome() // nothing running on the PC: just leave

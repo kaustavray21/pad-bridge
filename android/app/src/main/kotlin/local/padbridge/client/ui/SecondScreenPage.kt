@@ -84,6 +84,14 @@ fun SecondScreenPage(ui: AppUi, actions: UiActions) {
                         Text("Stop second screen")
                     }
                 }
+                if (ui.displays.size > 1 && status?.display != null) {
+                    SectionTitle("Show on another display")
+                    DisplayChooser(ui.displays, status.display) { if (it != status.display) actions.switchSecondScreen(it) }
+                    Text(
+                        "Switching restarts the second screen; apps open on it close.",
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                    )
+                }
                 Card(colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerHigh), shape = MaterialTheme.shapes.large) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Mouse, null, tint = colors.primary)
