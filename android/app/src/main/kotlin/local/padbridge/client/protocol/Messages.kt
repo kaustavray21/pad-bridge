@@ -12,6 +12,7 @@ object Messages {
         "challenge", "hello", "welcome", "geometry", "geometry_ack", "stream_config",
         "keyframe_request", "mode", "status", "ping", "pong", "error", "bye",
         "volume", "volume_state",
+        "displays", "mirror_start", "mirror_stop", "mirror_state", "mirror_keyframe_request",
     )
     val INPUT_TYPES = setOf("touch", "pointer", "key", "text", "input_ack")
 
@@ -28,7 +29,7 @@ object Messages {
     }
 
     fun decode(frame: Frame): JSONObject {
-        require(frame.channel != Channel.VIDEO) { "video frames are binary, not JSON" }
+        require(frame.channel == Channel.CONTROL || frame.channel == Channel.INPUT) { "${frame.channel} frames are binary, not JSON" }
         val text = try {
             Charsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)

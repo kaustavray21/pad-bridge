@@ -13,6 +13,7 @@ CONTROL_TYPES = frozenset(
         "challenge", "hello", "welcome", "geometry", "geometry_ack", "stream_config",
         "keyframe_request", "mode", "status", "ping", "pong", "error", "bye",
         "volume", "volume_state",
+        "displays", "mirror_start", "mirror_stop", "mirror_state", "mirror_keyframe_request",
     }
 )  # fmt: skip
 INPUT_TYPES = frozenset({"touch", "pointer", "key", "text", "input_ack"})
@@ -32,7 +33,7 @@ def encode_message(message: Message) -> Frame:
 
 
 def decode_message(frame: Frame) -> Message:
-    if frame.channel in (Channel.VIDEO, Channel.AUDIO):
+    if frame.channel in (Channel.VIDEO, Channel.AUDIO, Channel.MIRROR):
         raise ValueError(f"{frame.channel.name.lower()} frames are binary, not JSON")
     try:
         message = json.loads(frame.payload.decode("utf-8"))

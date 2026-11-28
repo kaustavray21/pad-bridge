@@ -22,11 +22,16 @@ class Channel(IntEnum):
     INPUT = 1
     VIDEO = 2
     AUDIO = 3  # protocol 1.1, only after audio.output is granted
+    MIRROR = 4  # protocol 1.3, client -> host, only after video.mirror is granted
 
 
 MAX_PAYLOAD = {
     Channel.CONTROL: 65_536, Channel.INPUT: 16_384, Channel.VIDEO: 65_536, Channel.AUDIO: 16_384,
+    Channel.MIRROR: 65_536,
 }  # fmt: skip
+
+
+CHUNKED = frozenset({Channel.VIDEO, Channel.MIRROR})  # carry FIRST/LAST flags (§7.1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,7 +45,7 @@ def encode_frame(frame: Frame) -> bytes:
     channel = Channel(frame.channel)
     if len(frame.payload) > MAX_PAYLOAD[channel]:
         raise ProtocolError("frame_too_large", f"{len(frame.payload)} bytes on {channel.name}")
-    if channel is not Channel.VIDEO and frame.flags:
+    if channel not in CHUNKED and frame.flags:
         raise ValueError(f"flags must be 0 on {channel.name}")
     if not 0 <= frame.flags <= 0xFF:
         raise ValueError("flags must fit in one byte")

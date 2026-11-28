@@ -1,0 +1,20 @@
+{
+  "type": "displays",
+  "displays": [
+    {
+      "id": "HDMI-1",
+      "name": "TCL TV",
+      "width": 1920,
+      "height": 1080,
+      "refresh": 60.0,
+      "default": true
+    },
+    {
+      "id": "eDP-1",
+      "name": "Built-in display",
+      "width": 1920,
+      "height": 1080,
+      "refresh": 60.0
+    }
+  ]
+}

@@ -6,7 +6,7 @@ import struct
 from dataclasses import dataclass
 
 from padbridge.protocol.errors import ProtocolError
-from padbridge.protocol.framing import FLAG_FIRST, FLAG_LAST, MAX_PAYLOAD, Channel, Frame
+from padbridge.protocol.framing import CHUNKED, FLAG_FIRST, FLAG_LAST, MAX_PAYLOAD, Channel, Frame
 
 SUBHEADER = struct.Struct("!IQB3xI")  # stream_epoch, pts_us, frame_flags, reserved, au_size
 SUBHEADER_SIZE = SUBHEADER.size  # 20
@@ -29,8 +29,11 @@ class AccessUnit:
         return (FRAME_KEY if self.keyframe else 0) | (FRAME_CONFIG if self.config_only else 0)
 
 
-def chunk_access_unit(au: AccessUnit, max_chunk: int = MAX_CHUNK) -> list[Frame]:
-    """Split one access unit into video frames of at most ``max_chunk`` payload bytes."""
+def chunk_access_unit(
+    au: AccessUnit, max_chunk: int = MAX_CHUNK, channel: Channel = Channel.VIDEO
+) -> list[Frame]:
+    """Split one access unit into video (or mirror, §7.5) frames of at most ``max_chunk``
+    payload bytes."""
     if not au.data:
         raise ValueError("empty access unit")
     if len(au.data) > MAX_AU_SIZE:
@@ -42,22 +45,24 @@ def chunk_access_unit(au: AccessUnit, max_chunk: int = MAX_CHUNK) -> list[Frame]
     frames = []
     for index, payload in enumerate(pieces):
         flags = (FLAG_FIRST if index == 0 else 0) | (FLAG_LAST if index == len(pieces) - 1 else 0)
-        frames.append(Frame(Channel.VIDEO, payload, flags))
+        frames.append(Frame(channel, payload, flags))
     return frames
 
 
 class Reassembler:
-    """Rebuild access units from video frames, discarding broken ones (§7.1)."""
+    """Rebuild access units from video or mirror frames, discarding broken ones (§7.1)."""
 
-    def __init__(self) -> None:
+    def __init__(self, channel: Channel = Channel.VIDEO) -> None:
+        assert channel in CHUNKED
+        self._channel = channel
         self._head: tuple[int, int, int, int] | None = None
         self._parts: list[bytes] = []
         self._size = 0
         self.discarded = 0
 
     def push(self, frame: Frame) -> AccessUnit | None:
-        if frame.channel is not Channel.VIDEO:
-            raise ValueError("not a video frame")
+        if frame.channel is not self._channel:
+            raise ValueError(f"not a {self._channel.name.lower()} frame")
         payload = frame.payload
         if frame.flags & FLAG_FIRST:
             if self._head is not None:

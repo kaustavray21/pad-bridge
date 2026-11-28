@@ -12,8 +12,37 @@ class AccessUnit(
     val configOnly: Boolean,
 )
 
+/** Splits one access unit into chunks of at most 64 KiB (§7.1); the mirror (§7.5) sends these. */
+object Chunker {
+    fun chunk(unit: AccessUnit, channel: Channel = Channel.MIRROR, maxChunk: Int = channel.maxPayload): List<Frame> {
+        require(channel.chunked) { "$channel does not carry chunks" }
+        require(unit.data.isNotEmpty()) { "empty access unit" }
+        require(unit.data.size <= Reassembler.MAX_AU_SIZE) { "access unit too large" }
+        val head = ByteBuffer.allocate(Reassembler.SUBHEADER_SIZE)
+            .putInt(unit.streamEpoch.toInt())
+            .putLong(unit.ptsUs)
+            .put(((if (unit.keyframe) Reassembler.FRAME_KEY else 0) or (if (unit.configOnly) Reassembler.FRAME_CONFIG else 0)).toByte())
+            .put(0).put(0).put(0)
+            .putInt(unit.data.size)
+            .array()
+        val frames = mutableListOf<Frame>()
+        val firstRoom = maxChunk - Reassembler.SUBHEADER_SIZE
+        var pos = minOf(firstRoom, unit.data.size)
+        frames += Frame(channel, head + unit.data.copyOfRange(0, pos))
+        while (pos < unit.data.size) {
+            val end = minOf(pos + maxChunk, unit.data.size)
+            frames += Frame(channel, unit.data.copyOfRange(pos, end))
+            pos = end
+        }
+        return frames.mapIndexed { i, f ->
+            val flags = (if (i == 0) Framing.FLAG_FIRST else 0) or (if (i == frames.lastIndex) Framing.FLAG_LAST else 0)
+            Frame(f.channel, f.payload, flags)
+        }
+    }
+}
+
 /** Rebuilds access units from video chunks, discarding broken ones (§7.1). Not thread-safe. */
-class Reassembler {
+class Reassembler(private val channel: Channel = Channel.VIDEO) {
     private var epoch = 0L
     private var pts = 0L
     private var flags = 0
@@ -23,7 +52,7 @@ class Reassembler {
         private set
 
     fun push(frame: Frame): AccessUnit? {
-        require(frame.channel == Channel.VIDEO) { "not a video frame" }
+        require(frame.channel == channel) { "not a $channel frame" }
         var payload = frame.payload
         var offset = 0
         if (frame.flags and Framing.FLAG_FIRST != 0) {

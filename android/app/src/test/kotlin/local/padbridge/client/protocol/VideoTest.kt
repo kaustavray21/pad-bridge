@@ -62,4 +62,35 @@ class VideoTest {
         assertEquals(StreamConfig(2, 1280, 720, 30, "vah264enc"), StreamConfig.fromMessage(ok))
         assertThrows(ProtocolException::class.java) { StreamConfig.fromMessage(ok.put("codec", "vp9")) }
     }
+
+    @Test
+    fun chunkerMatchesTheHostByteForByte() {
+        val cases = vectors.getJSONArray("access_units")
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            val unit = AccessUnit(
+                c.getLong("stream_epoch"), c.getLong("pts_us"), hex(c.getString("data_hex")),
+                c.getBoolean("keyframe"), c.getBoolean("config_only"),
+            )
+            val frames = Chunker.chunk(unit, Channel.VIDEO, c.getInt("max_chunk"))
+            val expected = c.getJSONArray("frames_hex")
+            assertEquals(c.getString("name"), expected.length(), frames.size)
+            frames.forEachIndexed { n, f ->
+                assertArrayEquals(c.getString("name"), hex(expected.getString(n)), Framing.encode(f))
+            }
+        }
+    }
+
+    @Test
+    fun mirrorChunksRoundTripOnChannel4() {
+        val unit = AccessUnit(9, 42, ByteArray(150_000) { (it % 251).toByte() }, keyframe = true, configOnly = false)
+        val frames = Chunker.chunk(unit)
+        assertTrue(frames.all { it.channel == Channel.MIRROR && it.payload.size <= 65_536 })
+        val wire = frames.map { Framing.encode(it) }.reduce { a, b -> a + b }
+        val r = Reassembler(Channel.MIRROR)
+        val out = FrameDecoder().feed(wire).mapNotNull { r.push(it) }.single()
+        assertArrayEquals(unit.data, out.data)
+        assertEquals(9L, out.streamEpoch)
+        assertTrue(out.keyframe)
+    }
 }

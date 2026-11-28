@@ -9,7 +9,11 @@ enum class Channel(val id: Int, val maxPayload: Int) {
     INPUT(1, 16_384),
     VIDEO(2, 65_536),
     AUDIO(3, 16_384), // protocol 1.1, only after audio.output is granted
+    MIRROR(4, 65_536), // protocol 1.3, client -> host, only after video.mirror is granted
     ;
+
+    /** Carries FIRST/LAST chunk flags (PROTOCOL.md §7.1). */
+    val chunked: Boolean get() = this == VIDEO || this == MIRROR
 
     companion object {
         fun fromId(id: Int): Channel? = entries.firstOrNull { it.id == id }
@@ -39,7 +43,7 @@ object Framing {
             throw ProtocolException("frame_too_large", "$size bytes on ${frame.channel}")
         }
         require(frame.flags in 0..0xFF) { "flags must fit in one byte" }
-        require(frame.channel == Channel.VIDEO || frame.flags == 0) { "flags must be 0 on ${frame.channel}" }
+        require(frame.channel.chunked || frame.flags == 0) { "flags must be 0 on ${frame.channel}" }
         return ByteBuffer.allocate(HEADER_SIZE + size)
             .put(MAGIC_0).put(MAGIC_1)
             .put(VERSION_MAJOR.toByte())

@@ -1,6 +1,6 @@
 # PadBridge protocol v1
 
-Status: **draft 1.2**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
+Status: **draft 1.3**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
 
 Machine-readable message definitions live in [`schemas/v1/messages.schema.json`](schemas/v1/messages.schema.json). Examples live in [`examples/v1/`](examples/v1/) and are validated by `make test`. Byte-level framing and handshake-proof vectors shared by the host and Android tests live in [`test-vectors/v1/`](test-vectors/v1/).
 
@@ -25,7 +25,7 @@ Each message is one frame: a 12-byte header followed by `length` payload bytes.
 |---:|---:|---|---|
 | 0 | 2 | `magic` | ASCII `PB` (`0x50 0x42`) |
 | 2 | 1 | `version_major` | `1` |
-| 3 | 1 | `channel` | `0` control, `1` input, `2` video |
+| 3 | 1 | `channel` | `0` control, `1` input, `2` video, `3` audio, `4` mirror |
 | 4 | 1 | `flags` | channel-specific; must be `0` where none are defined |
 | 5 | 3 | `reserved` | `0`; receivers ignore |
 | 8 | 4 | `length` | payload length in bytes |
@@ -38,6 +38,7 @@ Maximum payload length per channel:
 | 1 input | UTF-8 JSON object | 16 384 |
 | 2 video | binary chunk (§7) | 65 536 |
 | 3 audio | PCM (§7.3), protocol 1.1 | 16 384 |
+| 4 mirror | binary chunk (§7.5), protocol 1.3 | 65 536 |
 
 A wrong `magic`, an unknown `version_major` or `channel`, or a `length` above the limit is a fatal protocol error (§10).
 
@@ -65,6 +66,11 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 | `bye` | control | both | Orderly shutdown |
 | `volume` | control | client → host | 1.2: set the PC's output volume or mute (§7.4) |
 | `volume_state` | control | host → client | 1.2: the PC's output volume in effect (§7.4) |
+| `displays` | control | host → client | 1.3: physical outputs that can show the mirror (§7.5) |
+| `mirror_start` | control | client → host | 1.3: start or restart sending the client's screen (§7.5) |
+| `mirror_stop` | control | both | 1.3: end the mirror (§7.5) |
+| `mirror_state` | control | host → client | 1.3: state of the host's mirror viewer (§7.5) |
+| `mirror_keyframe_request` | control | host → client | 1.3: ask the client for a mirror keyframe (§7.5) |
 | `touch` | input | client → host | Direct-touch contacts |
 | `pointer` | input | client → host | Mouse-style motion, buttons, scroll |
 | `key` | input | client → host | Key press or release (X keysym) |
@@ -77,7 +83,7 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 - Minor versions are backward compatible. The session uses `min(client.minor, host.minor)`, returned in `welcome`.
 - Receivers MUST ignore unknown JSON fields.
 - An unknown `type` on a known channel gets a non-fatal `error{code:"unknown_type"}` and is otherwise ignored.
-- A minor version may add optional fields, new message types, new capabilities, new error codes, and new channels that are only used after a capability is granted (1.1 adds channel 3). Anything else (removing or renaming fields, changing units or framing) requires a new major version.
+- A minor version may add optional fields, new message types, new capabilities, new error codes, and new channels that are only used after a capability is granted (1.1 adds channel 3, 1.3 adds channel 4). Anything else (removing or renaming fields, changing units or framing) requires a new major version.
 - Features are enabled only through capabilities (§5.3), never by checking version numbers.
 
 ## 5. Session lifecycle
@@ -132,6 +138,7 @@ The host compares proofs in constant time. After 5 failed attempts in 60 s it MU
 | `input.text` | `text` messages |
 | `audio.output` | 1.1: the host sends PC audio on channel 3 (§7.3) |
 | `control.volume` | 1.2: the client controls the PC's output volume (§7.4) |
+| `video.mirror` | 1.3: the client sends its own screen on channel 4 and the host shows it (§7.5) |
 | `input.stylus` | Reserved: pressure and tilt on `touch` contacts |
 | `clipboard.text` | Reserved for a later minor version |
 | `control.calibration` | `geometry.calibration` is honoured |
@@ -221,6 +228,29 @@ Only with `control.volume` granted; the host grants it only when it can control 
 - `volume_state` (host → client) carries `level`, `muted`, and optionally `device`, a
   human-readable name of the output. The host sends it after `welcome`, after each
   `volume`, and whenever the volume changes on the PC (checked about twice a second).
+
+### 7.5 Mirror: the client's screen on a host display (protocol 1.3)
+
+Only with `video.mirror` granted. The picture flows the other way: the client captures its
+own screen and the host shows it fullscreen on one of its physical displays.
+
+- After `welcome`, and whenever its monitors change, the host sends `displays`: every
+  physical output it can show the mirror on (never PadBridge's own virtual monitor). `id`
+  is the connector name (for example `HDMI-1`); at most one entry has `default: true`.
+- The client sends `mirror_start` with the target `display`, the `codec` (`h264`), the
+  encoded `width` and `height`, `fps`, and a new `stream_epoch`. A rotation or a resize is a
+  new `mirror_start` with a higher epoch; the host keeps its window and restarts decoding.
+- The host answers with `mirror_state`: `starting`, then `showing` once the first frame is
+  decoded. On `failed` (`detail` says why, for example `display disconnected`) or `stopped`,
+  the client stops capturing. Either side may send `mirror_stop`.
+- Channel 4 frames use exactly the chunk format of §7.1 (`FIRST`/`LAST` flags, 20-byte
+  sub-header), carry the epoch of the latest `mirror_start`, and are sent only between
+  `mirror_start` and the end of the mirror. Frames of an older epoch are discarded.
+- The client schedules input > control > mirror. It keeps at most 15 access units queued;
+  beyond that it drops the backlog and sends from the next keyframe. The host sends
+  `mirror_keyframe_request` when its decoder (re)starts or loses frames.
+- While a mirror runs the host MAY pause the video channel and remove the virtual monitor;
+  it resumes with `stream_config` and a keyframe after the mirror ends.
 
 ## 8. Input channel
 

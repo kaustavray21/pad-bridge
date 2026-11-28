@@ -27,7 +27,7 @@ class ProtocolVersionTest {
     fun statusTextShowsVersions() {
         val text = MainActivity.statusText("0.1.0-dev", ConnectionState.NotPaired)
         assertTrue(text.contains("PadBridge 0.1.0-dev"))
-        assertTrue(text.contains("protocol 1.2"))
+        assertTrue(text.contains("protocol 1.3"))
         assertTrue(text.contains("padbridge pair"))
     }
 

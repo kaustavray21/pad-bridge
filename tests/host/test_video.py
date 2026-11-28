@@ -81,3 +81,15 @@ def test_shared_vectors_match():
                           case["keyframe"], case["config_only"])  # fmt: skip
         frames = chunk_access_unit(unit, max_chunk=case["max_chunk"])
         assert [encode_frame(f).hex() for f in frames] == case["frames_hex"], case["name"]
+
+
+def test_mirror_channel_uses_the_same_chunks():
+    """§7.5: the tablet's screen travels on channel 4 in the §7.1 format."""
+    unit = au(150_000, key=True)
+    frames = chunk_access_unit(unit, channel=Channel.MIRROR)
+    assert {f.channel for f in frames} == {Channel.MIRROR}
+    wire = b"".join(encode_frame(f) for f in frames)
+    r = Reassembler(Channel.MIRROR)
+    assert [r.push(f) for f in FrameDecoder().feed(wire)][-1] == unit
+    with pytest.raises(ValueError):
+        Reassembler().push(frames[0])  # a video reassembler refuses mirror frames

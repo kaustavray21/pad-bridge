@@ -19,7 +19,12 @@
       "error",
       "bye",
       "volume",
-      "volume_state"
+      "volume_state",
+      "displays",
+      "mirror_start",
+      "mirror_stop",
+      "mirror_state",
+      "mirror_keyframe_request"
     ],
     "input": [
       "touch",
@@ -74,6 +79,21 @@
     },
     {
       "$ref": "#/$defs/volume_state"
+    },
+    {
+      "$ref": "#/$defs/displays"
+    },
+    {
+      "$ref": "#/$defs/mirror_start"
+    },
+    {
+      "$ref": "#/$defs/mirror_stop"
+    },
+    {
+      "$ref": "#/$defs/mirror_state"
+    },
+    {
+      "$ref": "#/$defs/mirror_keyframe_request"
     },
     {
       "$ref": "#/$defs/touch"
@@ -145,6 +165,7 @@
           "input.text",
           "audio.output",
           "control.volume",
+          "video.mirror",
           "input.stylus",
           "clipboard.text",
           "control.calibration"
@@ -749,6 +770,164 @@
         "device": {
           "type": "string",
           "maxLength": 64
+        }
+      }
+    },
+    "displays": {
+      "type": "object",
+      "required": [
+        "type",
+        "displays"
+      ],
+      "description": "Protocol 1.3, video.mirror: physical outputs that can show the mirror",
+      "properties": {
+        "type": {
+          "const": "displays"
+        },
+        "displays": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "width",
+              "height"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 16,
+                "maximum": 8192
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 16,
+                "maximum": 8192
+              },
+              "refresh": {
+                "type": "number",
+                "minimum": 0
+              },
+              "default": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "mirror_start": {
+      "type": "object",
+      "required": [
+        "type",
+        "display",
+        "stream_epoch",
+        "codec",
+        "width",
+        "height"
+      ],
+      "description": "Protocol 1.3, video.mirror: the client starts (or restarts) sending its screen",
+      "properties": {
+        "type": {
+          "const": "mirror_start"
+        },
+        "display": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "stream_epoch": {
+          "$ref": "#/$defs/uint32"
+        },
+        "codec": {
+          "const": "h264"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 8192
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 8192
+        },
+        "fps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120
+        }
+      }
+    },
+    "mirror_stop": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "description": "Protocol 1.3, video.mirror: either side ends the mirror",
+      "properties": {
+        "type": {
+          "const": "mirror_stop"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 128
+        }
+      }
+    },
+    "mirror_state": {
+      "type": "object",
+      "required": [
+        "type",
+        "state"
+      ],
+      "description": "Protocol 1.3, video.mirror: what the host's viewer is doing",
+      "properties": {
+        "type": {
+          "const": "mirror_state"
+        },
+        "state": {
+          "enum": [
+            "starting",
+            "showing",
+            "failed",
+            "stopped"
+          ]
+        },
+        "display": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 256
+        }
+      }
+    },
+    "mirror_keyframe_request": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "description": "Protocol 1.3, video.mirror: the host asks the client for a keyframe",
+      "properties": {
+        "type": {
+          "const": "mirror_keyframe_request"
+        },
+        "stream_epoch": {
+          "$ref": "#/$defs/uint32"
         }
       }
     },
