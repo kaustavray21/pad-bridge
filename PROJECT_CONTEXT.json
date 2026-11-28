@@ -662,6 +662,10 @@
     {
       "id": "speakers-on-device",
       "result": "Deployed: 'Pad Go speakers' listed, default output unchanged, an inaudible -72 dB test signal started AudioTrack on the tablet (42 ms buffer)."
+    },
+    {
+      "id": "pc-volume",
+      "result": "Protocol 1.2 adds control.volume: the tablet's volume keys and an on-screen slider (tap icon = mute) set the PC's default output via wpctl, capped at 100%; the host reports volume_state after welcome, after each change, and when the PC changes it (0.5 s poll). Verified on the device 2026-11-28: VOLUME_UP 0.28->0.30, 2x DOWN ->0.20, slider showed '20% · <output name>'."
     }
   ],
   "padbridge_runtime": {
@@ -685,9 +689,10 @@
     "Touch on a rotated virtual monitor is untested",
     "Mutter does not clip touch to the stream: points beside the tablet land on neighbouring monitors (touch.py clamps, so real touches are safe)",
     "Audio latency on the tablet and A/V sync are not measured on the device",
-    "The tablet app's audio stops while it is in the background (connection is per activity)"
+    "The tablet app's audio stops while it is in the background (connection is per activity)",
+    "PC volume: the tablet's own media volume is no longer reachable by its keys while connected (use the Android quick settings); no volume control while the app is in the background"
   ],
-  "updated_date": "2026-11-23",
+  "updated_date": "2026-11-28",
   "pending_decisions": [
     {
       "topic": "Stop Tandem during P1.6 testing",
@@ -695,9 +700,9 @@
     }
   ],
   "test_status": {
-    "host_unit": 282,
+    "host_unit": 303,
     "smoke": 11,
-    "android_unit": 51,
+    "android_unit": 55,
     "all_passing": true
   },
   "next_steps": {
@@ -870,7 +875,7 @@
       "finding": "GStreamer pipewiresrc as an Audio/Sink hung the probe process twice; pw-record in a subprocess works and needs node.want-driver."
     }
   ],
-  "runtime_now": "2026-11-23 03:01: host and app deployed from the working tree; tablet left of the laptop; Pad Go speakers available, not selected",
+  "runtime_now": "2026-11-28: host and app (protocol 1.2) deployed from the working tree; tablet volume keys control the PC volume",
   "handoff": {
     "date": "2026-11-21",
     "reason": "User is continuing in a different Claude account; this section is the resume point.",
