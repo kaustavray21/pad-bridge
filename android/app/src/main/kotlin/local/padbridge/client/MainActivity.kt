@@ -63,6 +63,8 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     private lateinit var volumePanel: VolumePanel
     private var ui by mutableStateOf(AppUi())
     private var screen = Screen.HOME
+    /** The connection a second screen was started on: it dies with that connection. */
+    private var secondScreenSession: String? = null
     private val prefs by lazy { getSharedPreferences("mirror", MODE_PRIVATE) }
     /** Mirror the user chose, waiting for Android's screen-capture consent. */
     private var pendingMirror: Pair<DisplayInfo, MirrorQuality>? = null
@@ -220,7 +222,15 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         if (screen == Screen.MIRRORING && s != null && session == null) screen = Screen.HOME // mirror ended
         val second = connected?.secondScreen
         if (second?.running == true) screen = Screen.SECOND_SCREEN
+        val sessionId = connected?.session?.sessionId
+        if (second?.running == true) secondScreenSession = sessionId
+        val lost = secondScreenSession != null && sessionId != secondScreenSession
+        if (screen == Screen.SECOND_SCREEN && lost) {
+            screen = Screen.HOME // the USB connection dropped, and the second screen with it
+            secondScreenSession = null
+        }
         if (screen == Screen.SECOND_SCREEN && second != null && !second.running) {
+            secondScreenSession = null
             screen = Screen.HOME
             if (second.state == "failed") android.widget.Toast.makeText(this, second.detail, android.widget.Toast.LENGTH_LONG).show()
         }
@@ -275,6 +285,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
                 val display = ui.chosenDisplay ?: return
                 service?.mirror?.stop("replaced by the second screen")
                 service?.connection?.startSecondScreen(display.id, ui.quality.name.lowercase())
+                secondScreenSession = (state as? ConnectionState.Connected)?.session?.sessionId
                 screen = Screen.SECOND_SCREEN
                 loadApps()
                 refresh()
@@ -317,6 +328,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
     override fun stopSecondScreen() {
         service?.connection?.stopSecondScreen()
+        if (ui.secondScreen?.running != true) goHome() // nothing running on the PC: just leave
     }
 
     /** Launchable apps for "Open an app on the TV", read once in the background. */
