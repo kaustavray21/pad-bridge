@@ -157,6 +157,14 @@ class MirrorRelay:
         await self._report("starting")
         log.info(f"{kind} started", extra={"fields": {"display": display, "epoch": epoch}})
 
+    def set_epoch(self, epoch: int) -> None:
+        """The source restarted its stream (rotation, resize): wait for its keyframe."""
+        if self.active:
+            self.epoch = epoch
+            self._config = b""
+            self._queue.clear()
+            self._need_key = True
+
     async def stop(self, reason: str | None = "stopped") -> None:
         """End the mirror; ``reason`` None ends it silently (replaced by a new one)."""
         task, self._task = self._task, None

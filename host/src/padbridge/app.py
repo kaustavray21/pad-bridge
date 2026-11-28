@@ -27,6 +27,8 @@ from padbridge.encode.probe import choose_encoder, probe_encoders
 from padbridge.input.touch import TouchInjector
 from padbridge.mirror.relay import MirrorChoice, MirrorRelay
 from padbridge.pairing import KeyStore, default_state_dir
+from padbridge.second_screen import server_jar
+from padbridge.second_screen.session import SecondScreen, TabletSound
 from padbridge.transport.adb import Adb, AdbError
 from padbridge.transport.server import HostServer
 from padbridge.volume import SystemVolume
@@ -193,6 +195,13 @@ async def run_host(
             return None
         return stream_params()
 
+    relay = MirrorRelay() if use_display else None
+    supervisor_ref: list[ReverseSupervisor | None] = [None]
+
+    def tablet_adb() -> Adb | None:
+        supervisor = supervisor_ref[0]
+        return supervisor.adb if supervisor is not None and supervisor.state == "ready" else None
+
     server = HostServer(
         keystore.get,
         bind_host=config.bind_host,
@@ -204,10 +213,12 @@ async def run_host(
         stream_info=stream_info,
         touch=lambda: touch,
         volume=SystemVolume(),
-        mirror=MirrorRelay() if use_display else None,
+        mirror=relay,
         mirror_choice=MirrorChoice(default_mirror_choice_path()),
         sound=SoundOutputs(),
         open_url=open_in_browser,
+        second_screen=SecondScreen(relay, tablet_adb, server_jar.verified) if relay else None,
+        tablet_sound=TabletSound(tablet_adb, server_jar.verified) if use_adb else None,
     )
     try:
         await server.start()
@@ -229,6 +240,7 @@ async def run_host(
         if use_adb
         else None
     )
+    supervisor_ref[0] = supervisor
     publisher: asyncio.Task[None] | None = None
     audio = AudioOutput(server.push_audio)
     try:
@@ -399,6 +411,10 @@ async def run_host(
                 await asyncio.wait_for(stop.wait(), ADB_POLL_SECONDS)
     finally:
         log.info("host stopping")
+        if server.second_screen is not None:
+            await server.second_screen.stop(None)
+        if server.tablet_sound is not None:
+            await server.tablet_sound.stop()
         if server.mirror is not None:
             await server.mirror.stop(None)
         await audio.stop()

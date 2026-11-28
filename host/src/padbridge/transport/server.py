@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable
@@ -22,6 +23,7 @@ from padbridge.protocol.framing import Channel, Frame, FrameDecoder, encode_fram
 from padbridge.protocol.handshake import HOST_CAPABILITIES, HostHandshake, Session
 from padbridge.protocol.messages import decode_message, encode_message
 from padbridge.protocol.video import chunk_access_unit
+from padbridge.second_screen.session import QUALITIES, SecondScreen, TabletSound
 from padbridge.volume import SystemVolume, VolumeState, clamp_level
 
 log = logging.getLogger("padbridge.transport")
@@ -29,6 +31,7 @@ log = logging.getLogger("padbridge.transport")
 KeyLookup = Callable[[str], bytes | None]
 KEYFRAME_MIN_INTERVAL = 0.25
 MAX_URL = 2048
+PACKAGE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$")
 VOLUME_POLL_SECONDS = 0.5  # picks up changes made on the PC itself
 
 
@@ -162,6 +165,8 @@ class HostServer:
         mirror_choice: MirrorChoice | None = None,
         sound: SoundOutputs | None = None,
         open_url: Callable[[str], Awaitable[None]] | None = None,
+        second_screen: SecondScreen | None = None,
+        tablet_sound: TabletSound | None = None,
     ) -> None:
         self._key_lookup = key_lookup
         self._bind_host = bind_host
@@ -187,6 +192,10 @@ class HostServer:
         self.sound_outputs: list[SoundOutput] = []  # kept current by the host loop
         self.sound_default: str | None = None
         self._open_url = open_url
+        self.second_screen = second_screen
+        self.tablet_sound = tablet_sound
+        if tablet_sound is not None:
+            tablet_sound.on_change = self._send_tablet_sound
 
     async def start(self) -> int:
         """Listen on the preferred port, or an ephemeral one if it is taken."""
@@ -247,6 +256,10 @@ class HostServer:
             capabilities = capabilities - {"audio.outputs"}
         if self._open_url is None:
             capabilities = capabilities - {"control.open_url"}
+        if self.second_screen is None or self.mirror is None:
+            capabilities = capabilities - {"display.second_screen"}
+        if self.tablet_sound is None:
+            capabilities = capabilities - {"audio.tablet_capture"}
         hs = HostHandshake(
             self._key_lookup,
             capabilities=capabilities,
@@ -356,7 +369,46 @@ class HostServer:
 
     @property
     def mirroring(self) -> bool:
-        return self.mirror is not None and self.mirror.active
+        """The tablet shows its own screen (mirror or second screen), not the PC's."""
+        second = self.second_screen is not None and self.second_screen.active
+        return second or (self.mirror is not None and self.mirror.active)
+
+    async def _send_tablet_sound(self) -> None:
+        conn = self.active
+        if conn is not None and self.tablet_sound is not None and not conn.closed.is_set():
+            with contextlib.suppress(Exception):
+                await conn.send(self.tablet_sound.message())
+
+    async def _on_second_screen_start(self, conn: Connection, message: dict[str, Any]) -> None:
+        self._granted(conn, "display.second_screen")
+        assert self.second_screen is not None and self.mirror is not None
+        display, quality = message.get("display"), message.get("quality", "balanced")
+        if not isinstance(display, str) or quality not in QUALITIES:
+            raise ProtocolError("invalid_message", "second_screen_start needs display and quality")
+        output = next((o for o in self.displays if o.id == display), None)
+        if output is None:
+            failed = {"type": "second_screen_state", "state": "failed", "display": display[:64]}
+            await conn.send(failed | {"detail": "that display is not connected"})
+            return
+        if self.mirror.active and self.mirror.kind == "mirror":
+            await self.mirror.stop("replaced by the second screen")  # the tablet stops capturing
+        if self._mirror_choice is not None:
+            self._mirror_choice.save(display)
+        await self.second_screen.start(conn.send, output, quality)
+        self._on_change()
+
+    async def _on_tablet_audio(self, conn: Connection, message: dict[str, Any]) -> None:
+        self._granted(conn, "audio.tablet_capture")
+        assert self.tablet_sound is not None
+        output = message.get("output")
+        if output == "tablet":
+            await self.tablet_sound.choose("tablet", None)
+        else:
+            chosen = next((o for o in self.sound_outputs if o.id == output), None)
+            if chosen is None or chosen.kind == "tablet":  # the tablet's own sink would loop
+                raise ProtocolError("invalid_message", "unknown sound output for the tablet")
+            await self.tablet_sound.choose(chosen.id, chosen.id)
+        await conn.send(self.tablet_sound.message())
 
     def _displays_message(self) -> dict[str, Any]:
         preferred = self._mirror_choice.load() if self._mirror_choice else None
@@ -461,8 +513,12 @@ class HostServer:
             if conn.mirror_sink is not None and self.mirror is not None:
                 conn.mirror_sink = None
                 if self.active in (None, conn):
+                    if self.second_screen is not None:
+                        await self.second_screen.stop(None)
                     await self.mirror.stop(None)  # nobody to tell: the tablet is gone
                     self._on_change()
+            if self.tablet_sound is not None and self.active in (None, conn):
+                await self.tablet_sound.stop()  # the tablet plays its own sound again
             for task in (conn.audio_task, conn.volume_task):
                 if task is not None:
                     task.cancel()
@@ -493,7 +549,25 @@ class HostServer:
         elif kind == "touch":
             await self._on_touch(conn, message)
         elif kind == "mirror_start":
+            if self.second_screen is not None and self.second_screen.active:
+                await self.second_screen.stop("replaced by mirroring")
             await self._on_mirror_start(conn, message)
+        elif kind == "second_screen_start":
+            await self._on_second_screen_start(conn, message)
+        elif kind == "second_screen_stop":
+            if self.second_screen is not None and self.second_screen.active:
+                await self.second_screen.stop("stopped on the tablet")
+                self._on_change()
+        elif kind == "second_screen_app":
+            self._granted(conn, "display.second_screen")
+            package = message.get("package")
+            if not isinstance(package, str) or len(package) > 255 or not PACKAGE.match(package):
+                raise ProtocolError("invalid_message", "second_screen_app needs a package name")
+            assert self.second_screen is not None
+            if not await self.second_screen.open_app(package):
+                raise ProtocolError("not_ready", "the second screen is not running")
+        elif kind == "tablet_audio":
+            await self._on_tablet_audio(conn, message)
         elif kind == "mirror_stop":
             if conn.mirror_sink is not None and self.mirror is not None:
                 await self.mirror.stop("stopped on the tablet")

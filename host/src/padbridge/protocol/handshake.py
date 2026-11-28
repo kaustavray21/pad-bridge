@@ -25,6 +25,7 @@ HOST_CAPABILITIES = frozenset(
     {
         "video.h264", "input.touch", "input.pointer", "input.keyboard", "input.text",
         "audio.output", "control.volume", "video.mirror", "audio.outputs", "control.open_url",
+        "display.second_screen", "audio.tablet_capture",
     }
 )  # fmt: skip
 

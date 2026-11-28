@@ -1,7 +1,8 @@
 """Stand-in for `padbridge viewer` in tests: records units, reports like the real one.
 
 argv: display decoder outfile behaviour, where behaviour is "ok", "gone" (exit 3 after the
-first unit), or "crash" (exit 1 after the first unit the first time it runs).
+first unit), "crash" (exit 1 after the first unit the first time it runs), or "input" (one
+mouse click after the first unit).
 """
 
 import json
@@ -27,6 +28,8 @@ for n, unit in enumerate(read_units(sys.stdin.buffer)):
         if behaviour == "gone":
             print(f"error display {display} disconnected", flush=True)
             sys.exit(3)
+        if behaviour == "input":
+            print('input {"t":"button","b":1,"down":true,"x":0.5,"y":0.5}', flush=True)
         if behaviour == "crash" and run == 1:
             print("error decoder broke", flush=True)
             sys.exit(1)
