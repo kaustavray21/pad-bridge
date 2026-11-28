@@ -1,7 +1,10 @@
 package local.padbridge.client.tv
 
+import android.content.ComponentName
 import android.content.Intent
+import android.content.ServiceConnection
 import android.os.Bundle
+import android.os.IBinder
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -25,11 +28,18 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Card
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Slider
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,8 +66,11 @@ import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import local.padbridge.client.PadBridgeService
+import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.ui.LaunchableApp
 import local.padbridge.client.ui.PadBridgeTheme
+import local.padbridge.client.ui.soundIcon
 
 /**
  * PadBridge's home screen for the second screen (started there by the PC over adb). It
@@ -65,9 +78,37 @@ import local.padbridge.client.ui.PadBridgeTheme
  * and all apps, sized for a mouse. Apps open on this same display.
  * Started with `--es show recents`, it opens on the recent apps.
  */
-class TvLauncherActivity : ComponentActivity() {
+class TvLauncherActivity : ComponentActivity(), PadBridgeService.Listener {
     private var view by mutableStateOf(View.HOME)
     private var recents by mutableStateOf(emptyList<String>())
+    /** The PadBridge connection (same app): sound outputs and volume for the TV's sound menu. */
+    private var service: PadBridgeService? = null
+    private var connected by mutableStateOf<ConnectionState.Connected?>(null)
+    private val serviceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            service = (binder as PadBridgeService.LocalBinder).service.also { it.addListener(this@TvLauncherActivity) }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName) {
+            service = null
+        }
+    }
+
+    override fun onState(state: ConnectionState) {
+        connected = state as? ConnectionState.Connected
+    }
+
+    override fun onStart() {
+        super.onStart()
+        bindService(Intent(this, PadBridgeService::class.java), serviceConnection, BIND_AUTO_CREATE)
+    }
+
+    override fun onStop() {
+        service?.removeListener(this)
+        service = null
+        unbindService(serviceConnection)
+        super.onStop()
+    }
 
     private enum class View { HOME, RECENTS }
 
@@ -113,6 +154,8 @@ class TvLauncherActivity : ComponentActivity() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Clock()
                         Spacer(Modifier.weight(1f))
+                        SoundMenu()
+                        Spacer(Modifier.width(8.dp))
                         FilterChip(
                             selected = view == View.HOME, onClick = { view = View.HOME },
                             label = { Text("All apps") }, leadingIcon = { Icon(Icons.Rounded.Apps, null) },
@@ -214,6 +257,57 @@ class TvLauncherActivity : ComponentActivity() {
                     app.label, style = MaterialTheme.typography.labelLarge, maxLines = 2,
                     overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                 )
+            }
+        }
+    }
+
+    /**
+     * Where the tablet's sound plays, chosen from the TV: the same single choice as on the
+     * tablet (a PC output also becomes the PC's output), plus the PC's volume.
+     */
+    @Composable
+    private fun SoundMenu() {
+        val state = connected ?: return
+        if ("audio.tablet_capture" !in state.session.capabilities) return
+        var open by remember { mutableStateOf(false) }
+        val onPc = state.tabletAudio.output != "tablet" && state.tabletAudio.state in setOf("playing", "starting")
+        val outputs = state.soundOutputs.filter { it.kind != "tablet" }
+        val current = if (onPc) outputs.firstOrNull { it.isDefault }?.name ?: "PC" else "Tablet"
+        Box {
+            AssistChip(
+                onClick = { open = true },
+                label = { Text("Sound: $current") },
+                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.VolumeUp, null) },
+            )
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                DropdownMenuItem(
+                    text = { Text("Tablet speakers / its Bluetooth") },
+                    leadingIcon = { Icon(soundIcon("tablet"), null) },
+                    trailingIcon = { if (!onPc) Icon(Icons.Rounded.Check, null) },
+                    onClick = { service?.connection?.setTabletAudio("tablet"); open = false },
+                )
+                for (o in outputs) {
+                    val chosen = onPc && o.isDefault
+                    DropdownMenuItem(
+                        text = { Text(o.name) },
+                        leadingIcon = { Icon(soundIcon(o.kind), null) },
+                        trailingIcon = { if (chosen) Icon(Icons.Rounded.Check, null) },
+                        onClick = { if (!chosen) service?.connection?.setTabletAudio(o.id); open = false },
+                    )
+                }
+                state.volume?.let { v ->
+                    HorizontalDivider()
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).width(320.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("PC volume", style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.width(12.dp))
+                        Slider(
+                            value = v.level.toFloat(),
+                            onValueChange = { service?.connection?.setVolume(it.toDouble().coerceIn(0.0, 1.0), null) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text("${v.percent}%", Modifier.width(48.dp), textAlign = TextAlign.End)
+                    }
+                }
             }
         }
     }
