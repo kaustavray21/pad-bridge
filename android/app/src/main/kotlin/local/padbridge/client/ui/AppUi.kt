@@ -35,6 +35,10 @@ data class AppUi(
     val mode: Mode = Mode.EXTEND,
     val display: String? = null,
     val quality: MirrorQuality = MirrorQuality.BALANCED,
+    /** Second screen size: "compact", "comfortable", or "large". */
+    val tvSize: String = "compact",
+    /** Packages recently opened on the second screen, newest first. */
+    val tvRecents: List<String> = emptyList(),
     val mirror: MirrorRun? = null,
     /** The PC picture is on screen (Extend mode, first frame decoded). */
     val pcVisible: Boolean = false,
@@ -69,6 +73,8 @@ interface UiActions {
     fun openOnTv(packageName: String)
     fun stopSecondScreen()
     fun switchSecondScreen(id: String)
+    fun selectTvSize(size: String)
+    fun secondScreenKey(key: String)
     fun goHome()
     fun backToApps()
     fun disconnect()

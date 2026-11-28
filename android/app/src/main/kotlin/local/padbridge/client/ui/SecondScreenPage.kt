@@ -19,7 +19,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Widgets
@@ -82,6 +87,32 @@ fun SecondScreenPage(ui: AppUi, actions: UiActions) {
                         Icon(Icons.Rounded.Stop, null)
                         Spacer(Modifier.width(8.dp))
                         Text("Stop second screen")
+                    }
+                }
+                SectionTitle("Control $displayName")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for ((key, icon, label) in listOf(
+                        Triple("back", Icons.AutoMirrored.Rounded.ArrowBack, "Back"),
+                        Triple("home", Icons.Rounded.Home, "Home"),
+                        Triple("recents", Icons.Rounded.History, "Recent apps"),
+                        Triple("forward", Icons.AutoMirrored.Rounded.ArrowForward, "Forward"),
+                    )) {
+                        OutlinedButton(onClick = { actions.secondScreenKey(key) }) {
+                            Icon(icon, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(label)
+                        }
+                    }
+                }
+                Text(
+                    "On the PC: move the pointer to the bottom of $displayName for the same bar, or use Alt+← / Alt+→, Alt+Home, Alt+R.",
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                )
+                val recent = ui.tvRecents.mapNotNull { p -> ui.apps.firstOrNull { it.packageName == p } }
+                if (recent.isNotEmpty()) {
+                    SectionTitle("Recent on $displayName")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (app in recent) AppTile(app) { actions.openOnTv(app.packageName) }
                     }
                 }
                 if (ui.displays.size > 1 && status?.display != null) {

@@ -137,6 +137,8 @@ private fun SecondScreenOptions(ui: AppUi, actions: UiActions) {
     }
     SectionTitle("Quality")
     QualityChooser(ui.quality) { actions.selectQuality(it) }
+    SectionTitle("Size of apps and icons")
+    TvSizeChooser(ui.tvSize) { actions.selectTvSize(it) }
     if (ui.can("audio.tablet_capture")) {
         SectionTitle("Tablet sound plays on")
         TabletSoundChooser(ui.soundOutputs, ui.tabletAudio.output, ui.tabletAudio.state) { actions.chooseTabletSound(it) }

@@ -151,6 +151,8 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
             screen = screen,
             mode = prefs.getString("mode", null)?.let { m -> Mode.entries.firstOrNull { it.name == m } } ?: Mode.EXTEND,
             display = prefs.getString("display", null),
+            tvSize = prefs.getString("tv_size", null) ?: "compact",
+            tvRecents = local.padbridge.client.tv.TvApps.recents(this),
             quality = prefs.getString("quality", null)?.let { q -> MirrorQuality.entries.firstOrNull { it.name == q } }
                 ?: MirrorQuality.BALANCED,
         )
@@ -284,7 +286,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
             Mode.SECOND_SCREEN -> {
                 val display = ui.chosenDisplay ?: return
                 service?.mirror?.stop("replaced by the second screen")
-                service?.connection?.startSecondScreen(display.id, ui.quality.name.lowercase())
+                service?.connection?.startSecondScreen(display.id, ui.quality.name.lowercase(), ui.tvSize)
                 secondScreenSession = (state as? ConnectionState.Connected)?.session?.sessionId
                 screen = Screen.SECOND_SCREEN
                 loadApps()
@@ -322,13 +324,28 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         service?.connection?.setTabletAudio(id)
     }
 
+    /** Opens the app on the second display directly (and remembers it); the PC is the fallback. */
     override fun openOnTv(packageName: String) {
-        service?.connection?.openOnSecondScreen(packageName)
+        val displayId = ui.secondScreen?.androidDisplay
+        if (displayId == null || !local.padbridge.client.tv.TvApps.open(this, packageName, displayId)) {
+            service?.connection?.openOnSecondScreen(packageName)
+            local.padbridge.client.tv.TvApps.remember(this, packageName)
+        }
+        ui = ui.copy(tvRecents = local.padbridge.client.tv.TvApps.recents(this))
+    }
+
+    override fun selectTvSize(size: String) {
+        prefs.edit().putString("tv_size", size).apply()
+        ui = ui.copy(tvSize = size)
+    }
+
+    override fun secondScreenKey(key: String) {
+        service?.connection?.secondScreenKey(key)
     }
 
     override fun switchSecondScreen(id: String) {
         selectDisplay(id)
-        service?.connection?.startSecondScreen(id, ui.quality.name.lowercase()) // the PC replaces the old one
+        service?.connection?.startSecondScreen(id, ui.quality.name.lowercase(), ui.tvSize) // the PC replaces the old one
     }
 
     override fun stopSecondScreen() {

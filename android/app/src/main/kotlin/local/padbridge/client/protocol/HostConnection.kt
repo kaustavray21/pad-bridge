@@ -160,8 +160,12 @@ class HostConnection(
     }
 
     /** Thread-safe: give PC display [display] its own Android desktop (PROTOCOL.md §7.8). */
-    fun startSecondScreen(display: String, quality: String) =
-        sendControl(JSONObject().put("type", "second_screen_start").put("display", display).put("quality", quality))
+    fun startSecondScreen(display: String, quality: String, size: String = "compact") = sendControl(
+        JSONObject().put("type", "second_screen_start").put("display", display).put("quality", quality).put("size", size),
+    )
+
+    /** Thread-safe: "back", "home", "recents", or "forward" on the second screen. */
+    fun secondScreenKey(key: String) = sendControl(JSONObject().put("type", "second_screen_key").put("key", key))
 
     fun stopSecondScreen() = sendControl(JSONObject().put("type", "second_screen_stop").put("reason", "user"))
 
@@ -348,7 +352,10 @@ class HostConnection(
                     }
                     "mirror_keyframe_request" -> onMirrorKeyframeRequest()
                     "second_screen_state" -> {
-                        connected = connected.copy(secondScreen = SecondScreenStatus.fromMessage(message))
+                        val next = SecondScreenStatus.fromMessage(message)
+                        // Keep the display id for later messages of the same run that omit it.
+                        val keep = next.androidDisplay ?: connected.secondScreen?.androidDisplay?.takeIf { next.running }
+                        connected = connected.copy(secondScreen = next.copy(androidDisplay = keep))
                         listener(connected)
                     }
                     "tablet_audio_state" -> {

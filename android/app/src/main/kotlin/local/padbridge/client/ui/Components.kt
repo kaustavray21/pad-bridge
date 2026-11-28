@@ -237,6 +237,20 @@ fun TabletSoundChooser(outputs: List<SoundOutput>, current: String, state: Strin
     note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 }
 
+@Composable
+fun TvSizeChooser(size: String, onChoose: (String) -> Unit) {
+    val all = listOf("compact" to "Compact (desktop)", "comfortable" to "Comfortable", "large" to "Large (TV-style)")
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        for ((i, pair) in all.withIndex()) {
+            SegmentedButton(
+                selected = pair.first == size,
+                onClick = { onChoose(pair.first) },
+                shape = SegmentedButtonDefaults.itemShape(i, all.size),
+            ) { Text(pair.second) }
+        }
+    }
+}
+
 /** Streaming services we can hand to the PC's browser (MODES_SECOND_SCREEN_PLAN.md §2). */
 val STREAMING_SITES = listOf(
     "Netflix" to "https://www.netflix.com/",

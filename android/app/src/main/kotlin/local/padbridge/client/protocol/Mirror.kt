@@ -44,12 +44,19 @@ data class SoundOutput(val id: String, val name: String, val kind: String, val i
 }
 
 /** The second screen's state from `second_screen_state` (PROTOCOL.md §7.8). */
-data class SecondScreenStatus(val state: String, val display: String = "", val detail: String = "") {
+data class SecondScreenStatus(
+    val state: String,
+    val display: String = "",
+    val detail: String = "",
+    /** The second display's Android id (1.6), so apps can be opened there directly. */
+    val androidDisplay: Int? = null,
+) {
     val running: Boolean get() = state == "starting" || state == "showing"
 
     companion object {
         fun fromMessage(m: JSONObject) = SecondScreenStatus(
             m.optString("state", "failed"), m.optString("display", "").take(64), m.optString("detail", "").take(256),
+            if (m.has("android_display")) m.optInt("android_display") else null,
         )
     }
 }

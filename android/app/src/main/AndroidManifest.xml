@@ -41,6 +41,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Home screen of the second screen: started there by the PC over adb (the shell
+             user), in its own task so it never mixes with the tablet's PadBridge screen. -->
+        <activity
+            android:name=".tv.TvLauncherActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode|density"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="PadBridge TV"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:taskAffinity="local.padbridge.client.tv" />
+
         <service
             android:name=".PadBridgeService"
             android:exported="false"
