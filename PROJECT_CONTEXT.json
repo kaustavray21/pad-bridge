@@ -670,6 +670,10 @@
     {
       "id": "mirror-to-display",
       "result": "Branch feat/mirror-tablet-to-display: protocol 1.3 (video.mirror, channel 4), host viewer (GTK4 fullscreen_on_monitor + vah264dec/avdec_h264) and relay, Android foreground service, MediaProjection capture, and a mode menu. The tablet mirrored live to the TCL TV on HDMI-1 (user confirmed); stop restores the virtual monitor. See investigations/exp-005.md."
+    },
+    {
+      "id": "modes-second-screen",
+      "result": "Branch feat/modes-second-screen: Compose/Material 3 home with three modes, app icon, PC sound output choice (pw-dump/wpctl), open_url to the PC browser, protocol 1.5, second screen via scrcpy-server v5.0.1 (trusted virtual display, PC mouse/keyboard from the viewer), tablet sound to a PC output via an audio-only scrcpy session + pw-play. Second screen reached 'showing' on the TV. See investigations/exp-006.md."
     }
   ],
   "padbridge_runtime": {
@@ -698,7 +702,10 @@
     "Mirror: rotation, HDMI/USB unplug during a mirror, latency, and a 30-minute run not yet checked on the device",
     "Mirror: the Pad Go's encoder never repeats frames on a still screen; keyframe requests replay the tablet's cached GOP instead",
     "Mirror: tablet sound is not sent to the PC display (plan M10)",
-    "Ending a mirror recreates the virtual monitor; windows that were on it are not moved back"
+    "Ending a mirror recreates the virtual monitor; windows that were on it are not moved back",
+    "Second screen: mouse/keyboard, typing, app launch from the tablet grid, and tablet sound on the TV not yet confirmed by hand",
+    "Mouse/keyboard paired to the tablet cannot reach the second screen yet (OxygenOS blocks desktop mode; app-side forwarding planned as V10)",
+    "A USB drop ends a running second screen (its apps close)"
   ],
   "updated_date": "2026-11-28",
   "pending_decisions": [
@@ -708,9 +715,9 @@
     }
   ],
   "test_status": {
-    "host_unit": 336,
+    "host_unit": 380,
     "smoke": 11,
-    "android_unit": 63,
+    "android_unit": 64,
     "all_passing": true
   },
   "next_steps": {
@@ -805,6 +812,16 @@
         "id": "merge",
         "action": "Merge feat/mirror-tablet-to-display into main once the hand checks pass"
       }
+    ],
+    "modes_branch": [
+      {
+        "id": "V10",
+        "action": "App captures a tablet-paired mouse/keyboard (pointer capture) and offers the tablet as a touchpad for the second screen; viewer draws the pointer"
+      },
+      {
+        "id": "checks",
+        "action": "Hand checks of the second screen and tablet sound; then merge feat/mirror-tablet-to-display and feat/modes-second-screen"
+      }
     ]
   },
   "findings": [
@@ -897,7 +914,7 @@
       "finding": "GStreamer pipewiresrc as an Audio/Sink hung the probe process twice; pw-record in a subprocess works and needs node.want-driver."
     }
   ],
-  "runtime_now": "2026-11-28: branch feat/mirror-tablet-to-display deployed (host service restarted, app installed); protocol 1.3",
+  "runtime_now": "2026-11-28: feat/modes-second-screen deployed (host service restarted, app installed); protocol 1.5",
   "handoff": {
     "date": "2026-11-21",
     "reason": "User is continuing in a different Claude account; this section is the resume point.",

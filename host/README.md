@@ -144,3 +144,17 @@ notification, or the display or tablet disconnecting).
 - Needs GTK 4 and GStreamer for Python (`gir1.2-gtk-4.0`, `gstreamer1.0-gtk4` recommended).
   Apps that block screen capture, such as most streaming apps, show black.
 
+## Second screen and sound choices
+
+- **Second screen**: the TV (or any PC display) gets its own Android desktop from the
+  tablet, while the tablet does something else. Run `make display-server` once: it
+  downloads scrcpy's server (v5.0.1, checksum-verified) to `~/.local/share/padbridge`.
+  Use it with the PC's mouse and keyboard: move the pointer onto the TV and click once.
+  Apps can also be opened there from the tablet app.
+- **PC sound plays on** (all modes): the tablet app lists the PC's outputs (TV over HDMI,
+  Bluetooth speakers, laptop, tablet) and sets the chosen one as the default.
+- **Tablet sound plays on** (mirror, second screen): the tablet, or a PC output. On a PC
+  output the tablet goes quiet; apps that block capture keep playing on the tablet.
+- Streaming apps (Netflix, Hotstar, Prime Video) block screen capture in every mode; the
+  app offers to open them in the PC's browser instead.
+
