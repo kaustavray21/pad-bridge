@@ -1,6 +1,6 @@
 # PadBridge protocol v1
 
-Status: **draft 1.3**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
+Status: **draft 1.4**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
 
 Machine-readable message definitions live in [`schemas/v1/messages.schema.json`](schemas/v1/messages.schema.json). Examples live in [`examples/v1/`](examples/v1/) and are validated by `make test`. Byte-level framing and handshake-proof vectors shared by the host and Android tests live in [`test-vectors/v1/`](test-vectors/v1/).
 
@@ -71,6 +71,9 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 | `mirror_stop` | control | both | 1.3: end the mirror (§7.5) |
 | `mirror_state` | control | host → client | 1.3: state of the host's mirror viewer (§7.5) |
 | `mirror_keyframe_request` | control | host → client | 1.3: ask the client for a mirror keyframe (§7.5) |
+| `audio_outputs` | control | host → client | 1.4: the PC's sound outputs (§7.6) |
+| `audio_output` | control | client → host | 1.4: choose the PC's sound output (§7.6) |
+| `open_url` | control | client → host | 1.4: open an https link in the PC's browser (§7.7) |
 | `touch` | input | client → host | Direct-touch contacts |
 | `pointer` | input | client → host | Mouse-style motion, buttons, scroll |
 | `key` | input | client → host | Key press or release (X keysym) |
@@ -139,6 +142,8 @@ The host compares proofs in constant time. After 5 failed attempts in 60 s it MU
 | `audio.output` | 1.1: the host sends PC audio on channel 3 (§7.3) |
 | `control.volume` | 1.2: the client controls the PC's output volume (§7.4) |
 | `video.mirror` | 1.3: the client sends its own screen on channel 4 and the host shows it (§7.5) |
+| `audio.outputs` | 1.4: the client chooses the PC's sound output (§7.6) |
+| `control.open_url` | 1.4: the client opens https links in the PC's browser (§7.7) |
 | `input.stylus` | Reserved: pressure and tilt on `touch` contacts |
 | `clipboard.text` | Reserved for a later minor version |
 | `control.calibration` | `geometry.calibration` is honoured |
@@ -251,6 +256,24 @@ own screen and the host shows it fullscreen on one of its physical displays.
   `mirror_keyframe_request` when its decoder (re)starts or loses frames.
 - While a mirror runs the host MAY pause the video channel and remove the virtual monitor;
   it resumes with `stream_config` and a keyframe after the mirror ends.
+
+### 7.6 PC sound outputs (protocol 1.4)
+
+Only with `audio.outputs` granted.
+
+- The host sends `audio_outputs` after `welcome` and whenever the list or the default
+  changes. Each output has a stable `id`, a human `name`, and a `kind`: `hdmi` (a display's
+  speakers), `bluetooth`, `builtin` (the computer's own), `tablet` (the client's speakers,
+  §7.3), or `other`. At most one is `default`. Outputs with nothing plugged in are left out.
+- The client sends `audio_output` with an `id` to make that output the PC's default. The
+  host answers with a new `audio_outputs`. An unknown `id` gets `invalid_message`.
+
+### 7.7 Open a link on the PC (protocol 1.4)
+
+Only with `control.open_url` granted. `open_url` carries an `https://` URL of at most
+2048 characters; the host opens it in the user's default browser. Any other scheme is
+`invalid_message`. This lets the client hand over things it cannot show itself, such as a
+streaming service whose app blocks screen capture.
 
 ## 8. Input channel
 

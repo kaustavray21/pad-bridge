@@ -24,7 +24,10 @@
       "mirror_start",
       "mirror_stop",
       "mirror_state",
-      "mirror_keyframe_request"
+      "mirror_keyframe_request",
+      "audio_outputs",
+      "audio_output",
+      "open_url"
     ],
     "input": [
       "touch",
@@ -94,6 +97,15 @@
     },
     {
       "$ref": "#/$defs/mirror_keyframe_request"
+    },
+    {
+      "$ref": "#/$defs/audio_outputs"
+    },
+    {
+      "$ref": "#/$defs/audio_output"
+    },
+    {
+      "$ref": "#/$defs/open_url"
     },
     {
       "$ref": "#/$defs/touch"
@@ -166,6 +178,8 @@
           "audio.output",
           "control.volume",
           "video.mirror",
+          "audio.outputs",
+          "control.open_url",
           "input.stylus",
           "clipboard.text",
           "control.calibration"
@@ -928,6 +942,90 @@
         },
         "stream_epoch": {
           "$ref": "#/$defs/uint32"
+        }
+      }
+    },
+    "audio_outputs": {
+      "type": "object",
+      "required": [
+        "type",
+        "outputs"
+      ],
+      "description": "Protocol 1.4, audio.outputs: the PC's sound outputs; the default one is marked",
+      "properties": {
+        "type": {
+          "const": "audio_outputs"
+        },
+        "outputs": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "kind": {
+                "enum": [
+                  "hdmi",
+                  "bluetooth",
+                  "builtin",
+                  "tablet",
+                  "other"
+                ]
+              },
+              "default": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "audio_output": {
+      "type": "object",
+      "required": [
+        "type",
+        "id"
+      ],
+      "description": "Protocol 1.4, audio.outputs: make this output the PC's default",
+      "properties": {
+        "type": {
+          "const": "audio_output"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "open_url": {
+      "type": "object",
+      "required": [
+        "type",
+        "url"
+      ],
+      "description": "Protocol 1.4, control.open_url: open an https link in the PC's browser",
+      "properties": {
+        "type": {
+          "const": "open_url"
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https://",
+          "maxLength": 2048
         }
       }
     },

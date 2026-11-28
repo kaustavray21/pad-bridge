@@ -1,0 +1,10 @@
+{
+  "type": "audio_outputs",
+  "outputs": [
+    {
+      "id": "x",
+      "name": "x",
+      "kind": "radio"
+    }
+  ]
+}

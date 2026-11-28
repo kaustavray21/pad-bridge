@@ -14,6 +14,7 @@ CONTROL_TYPES = frozenset(
         "keyframe_request", "mode", "status", "ping", "pong", "error", "bye",
         "volume", "volume_state",
         "displays", "mirror_start", "mirror_stop", "mirror_state", "mirror_keyframe_request",
+        "audio_outputs", "audio_output", "open_url",
     }
 )  # fmt: skip
 INPUT_TYPES = frozenset({"touch", "pointer", "key", "text", "input_ack"})
