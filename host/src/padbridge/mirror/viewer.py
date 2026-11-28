@@ -1,0 +1,224 @@
+"""``padbridge viewer``: shows the tablet's H.264 screen fullscreen on one PC display.
+
+It runs as its own process, started by the host (like pw-record for audio), so a GTK or
+GStreamer stall or crash can never freeze the host. The pipe protocol is deliberately small:
+
+- stdin: access units, each a 4-byte big-endian length followed by Annex-B bytes. Whole
+  units (alignment=au) let the decoder start on a frame at once instead of waiting for the
+  next start code.
+- stdout: one event per line: ``ready``, ``showing <w>x<h>``, ``error <detail>``.
+
+The window goes fullscreen with ``Gtk.Window.fullscreen_on_monitor``, the supported way to
+pick a monitor on GNOME Wayland, and letterboxes the picture on black without a cursor.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import struct
+import sys
+import threading
+from collections.abc import Callable, Iterator
+from typing import BinaryIO
+
+UNIT_HEADER = struct.Struct("!I")
+MAX_UNIT = 8 * 1024 * 1024
+TITLE = "Pad Go mirror"
+EXIT_DISPLAY_GONE = 3
+
+
+def encode_unit(data: bytes) -> bytes:
+    """Frame one access unit for the viewer's stdin."""
+    return UNIT_HEADER.pack(len(data)) + data
+
+
+def _read_exact(stream: BinaryIO, size: int) -> bytes:
+    parts, got = [], 0
+    while got < size:
+        part = stream.read(size - got)
+        if not part:
+            break
+        parts.append(part)
+        got += len(part)
+    return b"".join(parts)
+
+
+def read_units(stream: BinaryIO) -> Iterator[bytes]:
+    """Yield access units from a stream written with encode_unit, until EOF."""
+    while True:
+        head = _read_exact(stream, UNIT_HEADER.size)
+        if len(head) < UNIT_HEADER.size:
+            return
+        (size,) = UNIT_HEADER.unpack(head)
+        if size == 0 or size > MAX_UNIT:
+            raise ValueError(f"bad unit size {size}")
+        data = _read_exact(stream, size)
+        if len(data) < size:
+            return
+        yield data
+
+
+def pipeline_description(decoder: str, sink: str) -> str:
+    """appsrc -> parse -> decode -> sink. ``sync=false``: show each frame as it arrives."""
+    caps = "video/x-h264,stream-format=byte-stream,alignment=au"
+    return (
+        f"appsrc name=src is-live=true do-timestamp=true format=time caps={caps} "
+        f"! h264parse ! {decoder} ! videoconvert ! {sink} name=sink sync=false"
+    )
+
+
+def choose_elements(prefer: str, have: Callable[[str], bool]) -> tuple[str, str]:
+    """Pick the decoder (VA-API unless told otherwise) and the sink that exist."""
+    decoder = "vah264dec" if prefer != "cpu" and have("vah264dec") else "avdec_h264"
+    sink = "gtk4paintablesink" if have("gtk4paintablesink") else "appsink"
+    return decoder, sink
+
+
+def emit(line: str) -> None:
+    print(line, flush=True)
+
+
+def run(monitor_id: str, prefer: str = "auto") -> int:  # pragma: no cover - needs a display
+    import gi
+
+    gi.require_version("Gst", "1.0")
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gdk", "4.0")
+    from gi.repository import Gdk, GLib, Gst, Gtk
+
+    Gst.init(None)
+    if not Gtk.init_check():
+        emit("error no graphical session")
+        return 1
+
+    display = Gdk.Display.get_default()
+    monitors = display.get_monitors()
+
+    def find_monitor():
+        for i in range(monitors.get_n_items()):
+            m = monitors.get_item(i)
+            if m.get_connector() == monitor_id:
+                return m
+        return None
+
+    target = find_monitor()
+    if target is None:
+        emit(f"error display {monitor_id} not found")
+        return EXIT_DISPLAY_GONE
+
+    decoder, sink_name = choose_elements(prefer, lambda n: Gst.ElementFactory.find(n) is not None)
+    pipeline = Gst.parse_launch(pipeline_description(decoder, sink_name))
+    src = pipeline.get_by_name("src")
+    sink = pipeline.get_by_name("sink")
+    loop = GLib.MainLoop()
+    result = {"code": 0}
+
+    def quit_with(code: int, line: str | None = None) -> bool:
+        if line:
+            emit(line)
+        result["code"] = code
+        loop.quit()
+        return False
+
+    css = Gtk.CssProvider()
+    css.load_from_string("window.padbridge-mirror { background: black; }")
+    Gtk.StyleContext.add_provider_for_display(display, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    window = Gtk.Window(title=TITLE)
+    window.add_css_class("padbridge-mirror")
+    window.set_cursor_from_name("none")
+    picture = Gtk.Picture()
+    picture.set_content_fit(Gtk.ContentFit.CONTAIN)  # letterbox, never stretch
+    window.set_child(picture)
+    window.connect("close-request", lambda *_: quit_with(0) or True)
+
+    if sink_name == "gtk4paintablesink":
+        picture.set_paintable(sink.get_property("paintable"))
+    else:
+        # Fallback without gstreamer1.0-gtk4: copy each frame into a texture.
+        sink.set_property("caps", Gst.Caps.from_string("video/x-raw,format=BGRx"))
+        sink.set_property("emit-signals", True)
+        sink.set_property("max-buffers", 1)
+        sink.set_property("drop", True)
+
+        def show(texture) -> bool:
+            picture.set_paintable(texture)
+            return False
+
+        def on_sample(appsink) -> Gst.FlowReturn:
+            sample = appsink.emit("pull-sample")
+            s = sample.get_caps().get_structure(0)
+            w, h = s.get_value("width"), s.get_value("height")
+            buf = sample.get_buffer()
+            ok, info = buf.map(Gst.MapFlags.READ)
+            if ok:
+                data = GLib.Bytes.new(info.data)
+                buf.unmap(info)
+                texture = Gdk.MemoryTexture.new(w, h, Gdk.MemoryFormat.B8G8R8X8, data, w * 4)
+                GLib.idle_add(show, texture)
+            return Gst.FlowReturn.OK
+
+        sink.connect("new-sample", on_sample)
+
+    shown = threading.Event()
+
+    def on_first_buffer(pad, _info):
+        if not shown.is_set():
+            shown.set()
+            caps = pad.get_current_caps()
+            s = caps.get_structure(0) if caps else None
+            size = f"{s.get_value('width')}x{s.get_value('height')}" if s else "?"
+            GLib.idle_add(emit, f"showing {size}")
+        return Gst.PadProbeReturn.REMOVE
+
+    sink.get_static_pad("sink").add_probe(Gst.PadProbeType.BUFFER, on_first_buffer)
+
+    def on_bus(_bus, message) -> None:
+        if message.type == Gst.MessageType.ERROR:
+            err, _debug = message.parse_error()
+            quit_with(1, f"error {err.message}")
+
+    bus = pipeline.get_bus()
+    bus.add_signal_watch()
+    bus.connect("message", on_bus)
+
+    def on_monitors_changed(*_args) -> None:
+        if find_monitor() is None:
+            quit_with(EXIT_DISPLAY_GONE, f"error display {monitor_id} disconnected")
+
+    monitors.connect("items-changed", on_monitors_changed)
+
+    def feed() -> None:
+        try:
+            # Unbuffered: a daemon thread blocked in a BufferedReader aborts interpreter shutdown.
+            stdin = os.fdopen(sys.stdin.fileno(), "rb", buffering=0, closefd=False)
+            for unit in read_units(stdin):
+                src.emit("push-buffer", Gst.Buffer.new_wrapped(unit))
+        except (ValueError, OSError) as exc:
+            GLib.idle_add(quit_with, 1, f"error input: {exc}")
+            return
+        GLib.idle_add(quit_with, 0)  # host closed the pipe: mirror ended
+
+    window.fullscreen_on_monitor(target)
+    window.present()
+    pipeline.set_state(Gst.State.PLAYING)
+    threading.Thread(target=feed, name="mirror-feed", daemon=True).start()
+    emit("ready")
+    try:
+        loop.run()
+    finally:
+        pipeline.set_state(Gst.State.NULL)
+        window.destroy()
+    return result["code"]
+
+
+def main(argv: list[str] | None = None) -> int:  # pragma: no cover - thin CLI
+    parser = argparse.ArgumentParser(prog="padbridge viewer", description=__doc__.split("\n")[0])
+    parser.add_argument("--monitor", required=True, help="connector, e.g. HDMI-1")
+    parser.add_argument("--decoder", choices=("auto", "cpu"), default="auto")
+    args = parser.parse_args(argv)
+    return run(args.monitor, args.decoder)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main())
