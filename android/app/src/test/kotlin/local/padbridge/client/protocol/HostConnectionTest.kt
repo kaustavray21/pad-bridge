@@ -31,6 +31,8 @@ class HostConnectionTest {
     private val streamConfigs = LinkedBlockingQueue<StreamConfig>()
     private var geometryMessage: JSONObject? = null
 
+    private val mirrorKeyframes = LinkedBlockingQueue<Unit>()
+
     private fun connect(creds: Credentials?) = HostConnection(
         credentials = { creds },
         handshake = { c ->
@@ -46,6 +48,7 @@ class HostConnectionTest {
             override fun onStreamConfig(config: StreamConfig) { streamConfigs.put(config) }
             override fun onAccessUnit(unit: AccessUnit) { videoUnits.put(unit) }
         },
+        onMirrorKeyframeRequest = { mirrorKeyframes.put(Unit) },
     ).also { connection = it; it.start() }
 
     private inline fun <reified T : ConnectionState> awaitState(timeoutMs: Long = 5_000): T {
@@ -104,6 +107,22 @@ class HostConnectionTest {
         fun sendRaw(bytes: ByteArray) {
             socket.getOutputStream().write(bytes)
             socket.getOutputStream().flush()
+        }
+
+        private val mirror = Reassembler(Channel.MIRROR)
+
+        /** Reads until a whole mirror access unit (channel 4) arrived; JSON frames are skipped. */
+        fun recvMirrorUnit(): AccessUnit {
+            val buf = ByteArray(65_536)
+            while (true) {
+                while (pending.isNotEmpty()) {
+                    val f = pending.removeFirst()
+                    if (f.channel == Channel.MIRROR) mirror.push(f)?.let { return it }
+                }
+                val n = socket.getInputStream().read(buf)
+                if (n < 0) throw java.io.EOFException()
+                pending.addAll(decoder.feed(buf, 0, n))
+            }
         }
 
         fun recvType(type: String): JSONObject {
@@ -300,5 +319,37 @@ class HostConnectionTest {
         assertTrue(sent.getBoolean("muted"))
         conn.setVolume(level = 2.0)
         assertEquals(1.0, host.recvType("volume").getDouble("level"), 0.0)
+    }
+
+    @Test
+    fun mirrorGoesOutInOrderAndHostMessagesArrive() {
+        val conn = connect(Credentials("pad-01", key))
+        val host = FakeHostSide(server.accept(), key)
+        awaitState<ConnectionState.Connected>()
+        host.send(
+            JSONObject().put("type", "displays").put(
+                "displays", org.json.JSONArray().put(JSONObject().put("id", "HDMI-1").put("name", "TV").put("width", 1920).put("height", 1080)),
+            ),
+        )
+        host.send(JSONObject().put("type", "mirror_state").put("state", "showing").put("display", "HDMI-1"))
+        host.send(JSONObject().put("type", "mirror_keyframe_request").put("stream_epoch", 1))
+        val deadline = System.nanoTime() + 5_000_000_000L
+        var seen: ConnectionState.Connected? = null
+        while (System.nanoTime() < deadline) {
+            val s = states.poll(100, TimeUnit.MILLISECONDS) as? ConnectionState.Connected ?: continue
+            if (s.mirror != null) { seen = s; break }
+        }
+        assertEquals(listOf("HDMI-1"), seen!!.displays.map { it.id })
+        assertEquals("showing", seen.mirror!!.state)
+        assertTrue(mirrorKeyframes.poll(5, TimeUnit.SECONDS) != null)
+
+        conn.mirrorControl(JSONObject().put("type", "mirror_start").put("display", "HDMI-1").put("stream_epoch", 1))
+        val data = ByteArray(100_000) { it.toByte() }
+        assertTrue(conn.mirrorUnit(AccessUnit(1, 5, data, keyframe = true, configOnly = false)))
+        assertEquals("mirror_start", host.recvType("mirror_start").getString("type"))
+        val unit = host.recvMirrorUnit()
+        assertEquals(1L, unit.streamEpoch)
+        assertTrue(unit.keyframe)
+        assertTrue(data.contentEquals(unit.data))
     }
 }

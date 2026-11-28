@@ -25,6 +25,10 @@ sealed interface ConnectionState {
         val inputStatus: String? = null,
         /** The PC's output volume (protocol 1.2, control.volume), once the host reports it. */
         val volume: VolumeState? = null,
+        /** PC displays the tablet can mirror to (protocol 1.3, video.mirror). */
+        val displays: List<DisplayInfo> = emptyList(),
+        /** The PC's mirror viewer, while a mirror runs or just ended. */
+        val mirror: MirrorStatus? = null,
     ) : ConnectionState
     data class Disconnected(val reason: String) : ConnectionState
     data class AuthFailed(val detail: String) : ConnectionState
@@ -48,7 +52,11 @@ class HostConnection(
     private val geometry: () -> JSONObject? = { null },
     private val video: VideoSink? = null,
     private val audio: AudioSink? = null,
+    /** The host asks the mirror encoder for a keyframe (§7.5); called on the connection thread. */
+    private val onMirrorKeyframeRequest: () -> Unit = {},
 ) {
+    private val mirrorOut = MirrorQueue()
+    private var mirrorThread: Thread? = null
     private val keyframeWanted = AtomicBoolean(false)
     private var pendingVolume: JSONObject? = null
     private val outgoingInput = LinkedBlockingQueue<JSONObject>()
@@ -105,6 +113,37 @@ class HostConnection(
     @Synchronized
     private fun takeVolume(): JSONObject? = pendingVolume.also { pendingVolume = null }
 
+    /**
+     * Thread-safe mirror output (§7.5), sent in order on its own thread after input and
+     * control. Dropped while not connected; [mirrorUnit] returns false when a unit was
+     * dropped, so the encoder can make a keyframe.
+     */
+    fun mirrorControl(message: JSONObject) {
+        if (currentIo != null) mirrorOut.control(message)
+    }
+
+    fun mirrorUnit(unit: AccessUnit): Boolean = currentIo != null && mirrorOut.offer(unit)
+
+    private fun mirrorLoop() {
+        while (true) {
+            val item = try {
+                mirrorOut.take()
+            } catch (e: InterruptedException) {
+                return
+            }
+            val io = currentIo ?: continue
+            try {
+                when (item) {
+                    is MirrorQueue.Item.Control -> io.send(item.message)
+                    // One chunk at a time, so input and control frames can go in between (§2.1).
+                    is MirrorQueue.Item.Unit -> Chunker.chunk(item.unit).forEach(io::sendFrame)
+                }
+            } catch (e: IOException) {
+                // The connection loop notices the broken socket and reconnects.
+            }
+        }
+    }
+
     /** Thread-safe: ask the host to resend a keyframe (decoder error or startup). */
     fun requestKeyframe() = keyframeWanted.set(true)
 
@@ -116,6 +155,12 @@ class HostConnection(
         running = true
         if (inputThread == null) {
             inputThread = Thread(::inputLoop, "padbridge-input").apply {
+                isDaemon = true
+                start()
+            }
+        }
+        if (mirrorThread == null) {
+            mirrorThread = Thread(::mirrorLoop, "padbridge-mirror-out").apply {
                 isDaemon = true
                 start()
             }
@@ -185,6 +230,7 @@ class HostConnection(
         keyframeWanted.set(false)
         takeVolume()
         outgoingInput.clear()
+        mirrorOut.clear()
         inputSeq.set(0)
         currentIo = io
         try {
@@ -192,6 +238,7 @@ class HostConnection(
         } finally {
             currentIo = null
             outgoingInput.clear()
+            mirrorOut.clear()
         }
     }
 
@@ -257,6 +304,15 @@ class HostConnection(
                             listener(connected)
                         }
                     }
+                    "displays" -> {
+                        connected = connected.copy(displays = DisplayInfo.listFrom(message))
+                        listener(connected)
+                    }
+                    "mirror_state" -> {
+                        connected = connected.copy(mirror = MirrorStatus.fromMessage(message))
+                        listener(connected)
+                    }
+                    "mirror_keyframe_request" -> onMirrorKeyframeRequest()
                     "volume_state" -> {
                         connected = connected.copy(volume = VolumeState.fromMessage(message))
                         listener(connected)
@@ -300,6 +356,12 @@ class HostConnection(
         @Synchronized
         fun send(message: JSONObject) {
             output.write(Framing.encode(Messages.encode(message)))
+            output.flush()
+        }
+
+        @Synchronized
+        fun sendFrame(frame: Frame) {
+            output.write(Framing.encode(frame))
             output.flush()
         }
 
