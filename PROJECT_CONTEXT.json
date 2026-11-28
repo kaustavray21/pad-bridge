@@ -666,6 +666,10 @@
     {
       "id": "pc-volume",
       "result": "Protocol 1.2 adds control.volume: the tablet's volume keys and an on-screen slider (tap icon = mute) set the PC's default output via wpctl, capped at 100%; the host reports volume_state after welcome, after each change, and when the PC changes it (0.5 s poll). Verified on the device 2026-11-28: VOLUME_UP 0.28->0.30, 2x DOWN ->0.20, slider showed '20% · <output name>'."
+    },
+    {
+      "id": "mirror-to-display",
+      "result": "Branch feat/mirror-tablet-to-display: protocol 1.3 (video.mirror, channel 4), host viewer (GTK4 fullscreen_on_monitor + vah264dec/avdec_h264) and relay, Android foreground service, MediaProjection capture, and a mode menu. The tablet mirrored live to the TCL TV on HDMI-1 (user confirmed); stop restores the virtual monitor. See investigations/exp-005.md."
     }
   ],
   "padbridge_runtime": {
@@ -690,7 +694,11 @@
     "Mutter does not clip touch to the stream: points beside the tablet land on neighbouring monitors (touch.py clamps, so real touches are safe)",
     "Audio latency on the tablet and A/V sync are not measured on the device",
     "The tablet app's audio stops while it is in the background (connection is per activity)",
-    "PC volume: the tablet's own media volume is no longer reachable by its keys while connected (use the Android quick settings); no volume control while the app is in the background"
+    "PC volume: the tablet's own media volume is no longer reachable by its keys while connected (use the Android quick settings); no volume control while the app is in the background",
+    "Mirror: rotation, HDMI/USB unplug during a mirror, latency, and a 30-minute run not yet checked on the device",
+    "Mirror: the Pad Go's encoder never repeats frames on a still screen; keyframe requests replay the tablet's cached GOP instead",
+    "Mirror: tablet sound is not sent to the PC display (plan M10)",
+    "Ending a mirror recreates the virtual monitor; windows that were on it are not moved back"
   ],
   "updated_date": "2026-11-28",
   "pending_decisions": [
@@ -700,9 +708,9 @@
     }
   ],
   "test_status": {
-    "host_unit": 303,
+    "host_unit": 336,
     "smoke": 11,
-    "android_unit": 55,
+    "android_unit": 63,
     "all_passing": true
   },
   "next_steps": {
@@ -782,6 +790,20 @@
         "id": "App-polish",
         "action": "Control window follow-ups",
         "how": "Resolution/encoder settings editor (config.toml), tray icon (separate Ayatana GTK3 process), signed release APK, .deb packaging (Phase 7)."
+      }
+    ],
+    "mirror_branch": [
+      {
+        "id": "M8-hands",
+        "action": "Hand checks: rotate during a mirror, unplug HDMI, unplug USB, measure latency, 30-minute run"
+      },
+      {
+        "id": "M10",
+        "action": "Tablet sound on the PC display via AudioPlaybackCapture (plan D2)"
+      },
+      {
+        "id": "merge",
+        "action": "Merge feat/mirror-tablet-to-display into main once the hand checks pass"
       }
     ]
   },
@@ -875,7 +897,7 @@
       "finding": "GStreamer pipewiresrc as an Audio/Sink hung the probe process twice; pw-record in a subprocess works and needs node.want-driver."
     }
   ],
-  "runtime_now": "2026-11-28: host and app (protocol 1.2) deployed from the working tree; tablet volume keys control the PC volume",
+  "runtime_now": "2026-11-28: branch feat/mirror-tablet-to-display deployed (host service restarted, app installed); protocol 1.3",
   "handoff": {
     "date": "2026-11-21",
     "reason": "User is continuing in a different Claude account; this section is the resume point.",

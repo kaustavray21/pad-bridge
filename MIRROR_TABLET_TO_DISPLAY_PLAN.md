@@ -1,7 +1,20 @@
 # Plan: mirror the tablet's own screen to a PC display
 
 Branch: `feat/mirror-tablet-to-display` (from `main` at `bcdd565`, protocol 1.2).
-Status: **draft, awaiting approval**. Nothing is implemented yet.
+Status: **built 2026-11-28** with the recommended decisions (D1 remove the virtual monitor,
+D2 sound later, D3 Balanced 1080p30, D4 no install needed: `gstreamer1.0-gtk4` and VA-API
+decoding were already present). Device results: [exp-005](investigations/exp-005.md).
+
+Deviations from the plan below:
+
+- Display changes are polled every 2 s by the host loop instead of watching
+  `MonitorsChanged`.
+- The Android work landed as four commits (mirror messages, MediaProjection capture, the
+  menu, a menu fix) rather than M5-M7 exactly; M5 (foreground service) is as planned.
+- Added during testing: the tablet replays its current GOP when a keyframe is requested on
+  a still screen, because the Pad Go's encoder never repeats frames.
+- Still to check by hand: rotation, HDMI and USB unplug during a mirror, latency, a
+  30-minute run. D2 (tablet sound on the TV) is open as M10.
 
 ## 1. Goal
 

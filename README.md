@@ -13,6 +13,8 @@ follows [CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md](CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.m
 - GNOME/Mutter virtual monitor
 - PipeWire capture and H.264 streaming
 - Calibrated touch, pointer, precision, keyboard, and clipboard input
+- Mirror the tablet's own screen to a PC display, such as a TV on HDMI (protocol 1.3)
+- PC volume from the tablet's volume keys
 - Optional HDMI TV relay
 - Optional browser/WebRTC TV receiver
 

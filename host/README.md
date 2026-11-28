@@ -127,3 +127,20 @@ journalctl --user -u padbridge -f        # logs
 ```
 
 With the service installed there is nothing to run by hand: when the tablet is plugged in over USB the host sets up `adb reverse`, opens the PadBridge app on the tablet (`launch_tablet_app = true`, `android_package` in the config), creates the virtual monitor, and streams to it. The virtual monitor exists only while the tablet is plugged in; it is removed 10 s after unplugging (a quick replug keeps it). If GNOME removes the monitor on its own, the host recreates it.
+
+## Mirror the tablet to a PC display
+
+The tablet can also send its own screen the other way: from the app's menu (☰, bottom
+left) choose a PC display, such as a TV on HDMI, and **Start mirroring**. After Android's
+"Start now", the host opens a fullscreen "Pad Go mirror" window on that display and
+removes the tablet's virtual monitor until the mirror ends (Stop in the app or the
+notification, or the display or tablet disconnecting).
+
+- The window is `padbridge viewer` in its own process, using VA-API decoding when it works
+  and the CPU otherwise. Run it by hand with `padbridge viewer --monitor HDMI-1` and
+  length-prefixed H.264 units on stdin.
+- `padbridge status --json` shows the mirror under `mirror`; the last display chosen is
+  kept in `~/.local/state/padbridge/mirror.json`.
+- Needs GTK 4 and GStreamer for Python (`gir1.2-gtk-4.0`, `gstreamer1.0-gtk4` recommended).
+  Apps that block screen capture, such as most streaming apps, show black.
+

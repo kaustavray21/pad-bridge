@@ -20,3 +20,16 @@ make android-install # install the debug APK on the connected tablet
 | minSdk / targetSdk / compileSdk | 31 / 35 / 35 |
 | Language | Kotlin 2.1, JVM target 17 |
 | Build | Gradle 8.11.1 wrapper, Android Gradle Plugin 8.7.3 |
+
+## Using the app
+
+- **Extended display** (default): the app shows the PC's virtual monitor; touch goes to
+  the PC; the volume keys set the PC's volume.
+- **Menu** (☰, bottom left): mirror this tablet to a PC display with a quality choice
+  (Balanced 1080p30, Smooth 1080p60, Sharp full resolution), PC volume, Disconnect.
+- **Mirroring**: after Android's "Start now", the app steps aside; everything on the
+  tablet appears on the chosen PC display. Reopen the app for Stop mirroring or Switch
+  display, or use the notification.
+- The connection runs in a foreground service ("PadBridge" notification), so PC audio and
+  the mirror continue while other apps are open. **Disconnect** in the notification ends it.
+
