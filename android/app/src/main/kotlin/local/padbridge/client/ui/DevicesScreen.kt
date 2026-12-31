@@ -29,7 +29,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,17 +49,19 @@ import local.padbridge.client.protocol.PairingState
 fun DevicesScreen(ui: AppUi, actions: UiActions) {
     BackHandler { actions.goHome() }
     var forgetting by remember { mutableStateOf<PcEntry?>(null) }
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { opened = true } // what is listed from the start does not move in
     Page(maxWidth = 820.dp) {
         PageHeader("Devices") { if (ui.wifi) Searching() }
         val (new, paired) = ui.pcs.partition { it.state == PcState.NEW }
         SectionTitle("Your PCs")
         Panel {
-            for (pc in paired) PcRow(pc, actions) { forgetting = pc }
+            for (pc in paired) key(pc.keyId) { Arriving(opened) { PcRow(pc, actions) { forgetting = pc } } }
             if (paired.isEmpty()) Hint("No PC yet", "Pair one below, or plug in a USB cable and click Pair over USB on the PC.")
         }
         SectionTitle("Nearby")
         Panel {
-            for (pc in new) PcRow(pc, actions) {}
+            for (pc in new) key(pc.address) { Arriving(opened) { PcRow(pc, actions) {} } }
             if (new.isEmpty()) searchHint(ui.wifi).let { (title, advice) -> Hint(title, advice, offline = !ui.wifi) }
         }
         SectionTitle("Not listed?")
@@ -88,7 +92,7 @@ private fun PcRow(pc: PcEntry, actions: UiActions, onForget: () -> Unit) {
     val buttonBelow = LocalNarrow.current && pc.keyId != null
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Computer, null, tint = if (pc.state == PcState.CONNECTED) colors.primary else colors.onSurfaceVariant)
+            Icon(Icons.Rounded.Computer, null, tint = blended(if (pc.state == PcState.CONNECTED) colors.primary else colors.onSurfaceVariant))
             Column(Modifier.weight(1f)) {
                 Text(pc.name, style = MaterialTheme.typography.titleMedium)
                 Text(

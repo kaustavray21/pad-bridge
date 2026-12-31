@@ -42,10 +42,14 @@ fun HomeScreen(ui: AppUi, actions: UiActions) {
         PageHeader(if (LocalNarrow.current) "Home" else "What would you like to do?") { ConnectionButton(ui.state, actions::openDevices) }
         Modes(ui, actions)
         Panel {
-            when (ui.mode) {
-                Mode.EXTEND -> ExtendOptions(ui, actions)
-                Mode.MIRROR -> MirrorOptions(ui, actions)
-                Mode.SECOND_SCREEN -> SecondScreenOptions(ui, actions)
+            Transition(ui.mode, ui, rise = false) { mode, shown ->
+                Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                    when (mode) {
+                        Mode.EXTEND -> ExtendOptions(shown, actions)
+                        Mode.MIRROR -> MirrorOptions(shown, actions)
+                        Mode.SECOND_SCREEN -> SecondScreenOptions(shown, actions)
+                    }
+                }
             }
         }
     }

@@ -89,7 +89,7 @@ fun ModeCard(mode: Mode, selected: Boolean, enabled: Boolean, badge: String?, on
         modifier = modifier,
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
-            containerColor = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
+            containerColor = blended(if (selected) colors.primaryContainer else colors.surfaceContainerHigh),
             disabledContainerColor = colors.surfaceContainer,
         ),
         border = if (selected) BorderStroke(2.dp, colors.primary) else null,
@@ -99,7 +99,7 @@ fun ModeCard(mode: Mode, selected: Boolean, enabled: Boolean, badge: String?, on
             Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(if (narrow) 40.dp else 48.dp).clip(CircleShape)
-                        .background(if (selected) colors.primary else colors.secondaryContainer),
+                        .background(blended(if (selected) colors.primary else colors.secondaryContainer)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(mode.icon, null, tint = if (selected) colors.onPrimary else colors.onSecondaryContainer)
@@ -135,7 +135,7 @@ fun ConnectionButton(state: ConnectionState, onClick: () -> Unit) {
         ConnectionState.Idle -> status.off
     }
     FilledTonalButton(onClick = onClick, contentPadding = PaddingValues(start = Space.l, end = Space.m)) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+        Box(Modifier.size(10.dp).clip(CircleShape).background(blended(dot)))
         Spacer(Modifier.width(Space.s))
         Text(connectionLabel(state), Modifier.widthIn(max = 200.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp))
@@ -155,7 +155,7 @@ fun StatusChip(state: ConnectionState) {
     }
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+            Box(Modifier.size(10.dp).clip(CircleShape).background(blended(dot)))
             Spacer(Modifier.width(8.dp))
             Text(text, style = MaterialTheme.typography.labelLarge)
         }

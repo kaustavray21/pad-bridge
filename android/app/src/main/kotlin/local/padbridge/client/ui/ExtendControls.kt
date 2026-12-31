@@ -203,24 +203,32 @@ private val BUTTON_AREA = 68.dp // the 44 dp button and the space around it
 /** The whole app UI for the current page. */
 @Composable
 fun PadBridgeApp(ui: AppUi, actions: UiActions) {
-    // Nothing bright belongs next to the picture, so its controls are dark in every theme.
-    PadBridgeTheme(if (ui.screen == Screen.EXTEND) ThemeChoice.DARK else ui.theme) {
-        val device = if (LocalConfiguration.current.smallestScreenWidthDp >= 600) "tablet" else "phone"
-        CompositionLocalProvider(LocalDevice provides device) {
-            when (ui.screen) {
-                Screen.EXTEND -> ExtendControls(ui, actions)
-                else -> WithSidePanel(ui, actions) {
-                    when (ui.screen) {
-                        Screen.DEVICES -> DevicesScreen(ui, actions)
-                        Screen.SETTINGS -> SettingsScreen(ui, actions)
-                        Screen.MIRRORING -> if (ui.mirror != null) MirrorScreen(ui, actions) else HomeScreen(ui, actions)
-                        Screen.SECOND_SCREEN -> SecondScreenPage(ui, actions)
-                        else -> HomeScreen(ui, actions)
-                    }
-                }
+    val device = if (LocalConfiguration.current.smallestScreenWidthDp >= 600) "tablet" else "phone"
+    CompositionLocalProvider(LocalDevice provides device) {
+        Transition(ui.screen == Screen.EXTEND, ui, rise = false) { extend, shown ->
+            // Nothing bright belongs next to the picture, so its controls are dark in every theme.
+            PadBridgeTheme(if (extend) ThemeChoice.DARK else shown.theme) {
+                if (extend) ExtendControls(shown, actions) else WithSidePanel(shown, actions) { Pages(shown, actions) }
             }
         }
-        ui.pairAsk?.let { PairAskDialog(it, actions) }
+        PadBridgeTheme(if (ui.screen == Screen.EXTEND) ThemeChoice.DARK else ui.theme) {
+            ui.pairAsk?.let { PairAskDialog(it, actions) }
+        }
+    }
+}
+
+@Composable
+private fun Pages(ui: AppUi, actions: UiActions) {
+    val page = if (ui.screen == Screen.MIRRORING && ui.mirror == null) Screen.HOME else ui.screen
+    // The colour of the pages behind them: a page that fades would show the black under the app.
+    Transition(page, ui, Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) { shown, state ->
+        when (shown) {
+            Screen.DEVICES -> DevicesScreen(state, actions)
+            Screen.SETTINGS -> SettingsScreen(state, actions)
+            Screen.MIRRORING -> MirrorScreen(state, actions)
+            Screen.SECOND_SCREEN -> SecondScreenPage(state, actions)
+            else -> HomeScreen(state, actions)
+        }
     }
 }
 
