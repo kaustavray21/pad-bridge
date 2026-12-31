@@ -9,7 +9,11 @@ with no wait over 100 ms (8 s test; the video target is 16).
 host restart. The cause was not found; the C5 build did not repeat it, but was only tried
 with the cable in and its USB route removed.
 Not yet tried: mirroring over Wi-Fi, and long sessions.
-Next: Q (moved to just before D, which uses its numbers), D, F, E, G.
+**Q1 is done; Q2 is half done** (`investigations/exp-007.md`): 2.4 GHz carries 16 Mbit/s both
+ways with 13-16 ms typical delay, but about one gap over 100 ms every 10 s. Still open: 5 GHz,
+and today's app over adb Wi-Fi.
+The second screen does not work over Wi-Fi yet; that is E1.
+Next: the rest of Q2, then D, F, E, G.
 Baseline on `main`: lint, 384 host tests,
 11 smoke tests, and the Android unit tests pass.
 
