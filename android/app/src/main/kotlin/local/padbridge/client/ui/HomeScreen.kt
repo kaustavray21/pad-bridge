@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -20,11 +21,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import local.padbridge.client.protocol.ConnectionState
 
 /** Home: pick what PadBridge should do, set it up, and start it. */
 @Composable
 fun HomeScreen(ui: AppUi, actions: UiActions) {
-    Page {
+    val action = homeAction(ui)
+    Page(action = {
+        StartRow(hint = { Text(action.hint, it, color = MaterialTheme.colorScheme.onSurfaceVariant) }) { modifier ->
+            Button(
+                onClick = if (action.choosePc) actions::openDevices else actions::start, modifier, enabled = action.enabled,
+                contentPadding = PaddingValues(horizontal = Space.xl, vertical = Space.l),
+            ) {
+                Icon(if (action.choosePc) Icons.Rounded.Devices else Icons.Rounded.PlayArrow, null)
+                Spacer(Modifier.width(8.dp))
+                Text(action.label, style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }) {
         PageHeader(if (LocalNarrow.current) "Home" else "What would you like to do?") { ConnectionButton(ui.state, actions::openDevices) }
         Modes(ui, actions)
         Panel {
@@ -32,20 +46,6 @@ fun HomeScreen(ui: AppUi, actions: UiActions) {
                 Mode.EXTEND -> ExtendOptions(ui, actions)
                 Mode.MIRROR -> MirrorOptions(ui, actions)
                 Mode.SECOND_SCREEN -> SecondScreenOptions(ui, actions)
-            }
-            StartRow(hint = { Text(startHint(ui), it, color = MaterialTheme.colorScheme.onSurfaceVariant) }) { modifier ->
-                Button(onClick = actions::start, modifier, enabled = canStart(ui), contentPadding = PaddingValues(horizontal = Space.xl, vertical = Space.l)) {
-                    Icon(Icons.Rounded.PlayArrow, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        when (ui.mode) {
-                            Mode.EXTEND -> "Show the PC"
-                            Mode.MIRROR -> "Start mirroring"
-                            Mode.SECOND_SCREEN -> "Start second screen"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
             }
         }
     }
@@ -77,8 +77,10 @@ private fun Modes(ui: AppUi, actions: UiActions) {
 @Composable
 private fun StartRow(hint: @Composable (Modifier) -> Unit, button: @Composable (Modifier) -> Unit) {
     if (LocalNarrow.current) {
-        hint(Modifier)
-        button(Modifier.fillMaxWidth())
+        Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+            hint(Modifier)
+            button(Modifier.fillMaxWidth())
+        }
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(Space.l), verticalAlignment = Alignment.CenterVertically) {
             hint(Modifier.weight(1f))
@@ -90,14 +92,18 @@ private fun StartRow(hint: @Composable (Modifier) -> Unit, button: @Composable (
 @Composable
 private fun ExtendOptions(ui: AppUi, actions: UiActions) {
     SectionTitle("PC sound plays on")
-    SoundChooser(ui.soundOutputs) { actions.chooseSound(it) }
+    if (ui.connected == null) {
+        Text("Connect to a PC to choose.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
+        SoundChooser(ui.soundOutputs) { actions.chooseSound(it) }
+    }
 }
 
 @Composable
 private fun MirrorOptions(ui: AppUi, actions: UiActions) {
-    SectionTitle("Show this tablet on")
+    SectionTitle("Show this ${LocalDevice.current} on")
     when {
-        ui.connected == null -> Text("Waiting for the PC…")
+        ui.connected == null -> Text("Connect to a PC to see its displays.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         !ui.can("video.mirror") -> Text("Update PadBridge on the PC to mirror.")
         ui.displays.isEmpty() -> Text("The PC has no display to show it on.")
         else -> DisplayChooser(ui.displays, ui.chosenDisplay?.id) { actions.selectDisplay(it) }
@@ -105,7 +111,7 @@ private fun MirrorOptions(ui: AppUi, actions: UiActions) {
     SectionTitle("Quality")
     QualityChooser(ui.quality) { actions.selectQuality(it) }
     if (ui.can("audio.tablet_capture")) {
-        SectionTitle("Tablet sound plays on")
+        DeviceSoundTitle()
         TabletSoundChooser(ui.soundOutputs, ui.tabletAudio.output, ui.tabletAudio.state) { actions.chooseTabletSound(it) }
     }
     SecureAppsNote(ui.can("control.open_url")) { actions.openOnPc(it) }
@@ -115,7 +121,7 @@ private fun MirrorOptions(ui: AppUi, actions: UiActions) {
 private fun SecondScreenOptions(ui: AppUi, actions: UiActions) {
     SectionTitle("Give this display its own Android desktop")
     when {
-        ui.connected == null -> Text("Waiting for the PC…")
+        ui.connected == null -> Text("Connect to a PC to see its displays.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         !ui.can("display.second_screen") -> Text("Update PadBridge on the PC for the second screen.")
         ui.displays.isEmpty() -> Text("The PC has no display to show it on.")
         else -> DisplayChooser(ui.displays, ui.chosenDisplay?.id) { actions.selectDisplay(it) }
@@ -125,12 +131,12 @@ private fun SecondScreenOptions(ui: AppUi, actions: UiActions) {
     SectionTitle("Size of apps and icons")
     TvSizeChooser(ui.tvSize) { actions.selectTvSize(it) }
     if (ui.can("audio.tablet_capture")) {
-        SectionTitle("Tablet sound plays on")
+        DeviceSoundTitle()
         TabletSoundChooser(ui.soundOutputs, ui.tabletAudio.output, ui.tabletAudio.state) { actions.chooseTabletSound(it) }
     }
     Text(
         "Use the PC's mouse and keyboard on that display: move the pointer onto it, and click once before typing. " +
-            "This tablet stays free for something else.",
+            "This ${LocalDevice.current} stays free for something else.",
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     SecureAppsNote(ui.can("control.open_url")) { actions.openOnPc(it) }
@@ -142,9 +148,22 @@ fun canStart(ui: AppUi): Boolean = ui.connected != null && when (ui.mode) {
     Mode.SECOND_SCREEN -> ui.can("display.second_screen") && ui.chosenDisplay != null
 }
 
-private fun startHint(ui: AppUi): String = when {
-    ui.connected == null -> "Connect a USB cable, or choose a PC in Devices."
-    ui.mode == Mode.MIRROR -> "Android will ask to share your screen: tap \"Start now\"."
-    ui.mode == Mode.SECOND_SCREEN -> "The display shows a desktop with an app drawer; you can also open apps from here."
-    else -> "Tip: tap the small line at the bottom left to come back here."
+/** The button that Home leads to. Without a PC it opens Devices instead of being dead. */
+data class HomeAction(val label: String, val hint: String, val enabled: Boolean = true, val choosePc: Boolean = false)
+
+fun homeAction(ui: AppUi): HomeAction {
+    if (ui.connected == null) {
+        val hint = when (ui.state) {
+            ConnectionState.NotPaired -> "Pair a PC first, over Wi-Fi or a USB cable."
+            is ConnectionState.AuthFailed -> "The PC does not accept this device any more. Pair again."
+            ConnectionState.Connecting, is ConnectionState.Disconnected -> "Looking for your PC. A USB cable also works."
+            else -> "Connect a USB cable, or choose a PC."
+        }
+        return HomeAction("Choose a PC", hint, choosePc = true)
+    }
+    return when (ui.mode) {
+        Mode.EXTEND -> HomeAction("Show the PC", "To come back, tap the small line at the bottom left.")
+        Mode.MIRROR -> HomeAction("Start mirroring", "Android will ask to share your screen: tap \"Start now\".", canStart(ui))
+        Mode.SECOND_SCREEN -> HomeAction("Start second screen", "The display shows a desktop with an app drawer.", canStart(ui))
+    }
 }

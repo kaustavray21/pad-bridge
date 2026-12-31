@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,21 +38,35 @@ import androidx.compose.ui.unit.dp
 /** The page is as narrow as a phone held upright: put things below each other. */
 val LocalNarrow = compositionLocalOf { false }
 
+/** What this device is called in the texts: "tablet" or "phone". */
+val LocalDevice = compositionLocalOf { "tablet" }
+
 private val NARROW_BELOW = 600.dp
 
-/** The frame of every page except the video: margins, scrolling, and a comfortable line length. */
+/**
+ * The frame of every page except the video: margins, scrolling, and a comfortable line length.
+ * [action] is what the page is for: right below the content, and always in view when that scrolls.
+ */
 @Composable
-fun Page(maxWidth: Dp = 960.dp, content: @Composable ColumnScope.() -> Unit) {
+fun Page(maxWidth: Dp = 960.dp, action: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         BoxWithConstraints(Modifier.safeDrawingPadding()) {
             val narrow = this.maxWidth < NARROW_BELOW
             CompositionLocalProvider(LocalNarrow provides narrow) {
-                Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-                    Column(
-                        Modifier.widthIn(max = maxWidth).fillMaxWidth()
-                            .padding(horizontal = if (narrow) Space.l else Space.xxl, vertical = if (narrow) Space.m else Space.xl),
-                        verticalArrangement = Arrangement.spacedBy(Space.l), content = content,
-                    )
+                val side = if (narrow) Space.l else Space.xxl
+                val scroll = rememberScrollState()
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.weight(1f, fill = action == null).fillMaxWidth().verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
+                        Column(
+                            Modifier.widthIn(max = maxWidth).fillMaxWidth()
+                                .padding(horizontal = side, vertical = if (narrow) Space.m else Space.xl),
+                            verticalArrangement = Arrangement.spacedBy(Space.l), content = content,
+                        )
+                    }
+                    if (action != null) {
+                        if (scroll.canScrollForward || scroll.canScrollBackward) HorizontalDivider()
+                        Box(Modifier.widthIn(max = maxWidth).fillMaxWidth().padding(horizontal = side, vertical = Space.m)) { action() }
+                    }
                 }
             }
         }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Check
@@ -27,10 +28,13 @@ import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Laptop
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TabletAndroid
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -69,10 +73,10 @@ val Mode.title: String
         Mode.SECOND_SCREEN -> "Second screen"
     }
 
-val Mode.blurb: String
-    get() = when (this) {
-        Mode.EXTEND -> "This tablet becomes another screen of your PC. Touch it to use PC apps."
-        Mode.MIRROR -> "Show this tablet on a PC display, such as the TV. Everything you do appears there."
+fun Mode.blurb(device: String): String =
+    when (this) {
+        Mode.EXTEND -> "This $device becomes another screen of your PC. Touch it to use PC apps."
+        Mode.MIRROR -> "Show this $device on a PC display, such as the TV. Everything you do appears there."
         Mode.SECOND_SCREEN -> "Give the TV its own Android desktop, used with a mouse and keyboard."
     }
 
@@ -105,7 +109,7 @@ fun ModeCard(mode: Mode, selected: Boolean, enabled: Boolean, badge: String?, on
                 badge?.let { Pill(it) }
             }
             if (!narrow) Text(mode.title, style = MaterialTheme.typography.titleLarge)
-            Text(mode.blurb, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            Text(mode.blurb(LocalDevice.current), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
     }
 }
@@ -209,25 +213,38 @@ fun DisplayChooser(displays: List<DisplayInfo>, selected: String?, onChoose: (St
 
 @Composable
 fun QualityChooser(quality: MirrorQuality, onChoose: (MirrorQuality) -> Unit) {
-    val all = MirrorQuality.entries
+    Choice(MirrorQuality.entries.map { it to it.name.lowercase().replaceFirstChar(Char::uppercase) }, quality, onChoose)
+    Detail(
+        when (quality) {
+            MirrorQuality.BALANCED -> "1080p at 30 frames per second."
+            MirrorQuality.SMOOTH -> "1080p at 60 frames per second, for video and games."
+            MirrorQuality.SHARP -> "Full resolution at 30 frames per second, for reading."
+        },
+    )
+}
+
+/** A few short choices in one row; [Detail] below says what the chosen one means. */
+@Composable
+private fun <T> Choice(all: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit) {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        for ((i, q) in all.withIndex()) {
+        for ((i, choice) in all.withIndex()) {
+            val selected = choice.first == chosen
             SegmentedButton(
-                selected = q == quality,
-                onClick = { onChoose(q) },
+                selected = selected,
+                onClick = { onChoose(choice.first) },
                 shape = SegmentedButtonDefaults.itemShape(i, all.size),
-            ) {
-                Text(
-                    when (q) {
-                        MirrorQuality.BALANCED -> "Balanced · 1080p30"
-                        MirrorQuality.SMOOTH -> "Smooth · 1080p60"
-                        MirrorQuality.SHARP -> "Sharp · full res"
-                    },
-                )
-            }
+                icon = { if (!LocalNarrow.current) SegmentedButtonDefaults.Icon(selected) },
+            ) { Text(choice.second, maxLines = 1) }
         }
     }
 }
+
+@Composable
+private fun Detail(text: String) =
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+fun DeviceSoundTitle() = SectionTitle("${LocalDevice.current.replaceFirstChar(Char::uppercase)} sound plays on")
 
 /** "Tablet sound plays on": the tablet itself, or any PC output except the tablet's own sink. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -240,7 +257,7 @@ fun TabletSoundChooser(outputs: List<SoundOutput>, current: String, state: Strin
         FilterChip(
             selected = !onPc,
             onClick = { if (onPc) onChoose("tablet") },
-            label = { Text("This tablet") },
+            label = { Text("This ${LocalDevice.current}") },
             leadingIcon = { Icon(Icons.Rounded.TabletAndroid, null, Modifier.size(FilterChipDefaults.IconSize)) },
         )
         for (o in outputs.filter { it.kind != "tablet" }) {
@@ -254,9 +271,9 @@ fun TabletSoundChooser(outputs: List<SoundOutput>, current: String, state: Strin
         }
     }
     val note = when (state) {
-        "starting" -> "Moving the tablet's sound…"
-        "playing" -> "The tablet is silent; its sound plays wherever the PC's sound goes (also set from the PC's sound menu)."
-        "failed" -> "Could not move the tablet's sound."
+        "starting" -> "Moving the ${LocalDevice.current}'s sound…"
+        "playing" -> "The ${LocalDevice.current} is silent; its sound plays wherever the PC's sound goes (also set from the PC's sound menu)."
+        "failed" -> "Could not move the ${LocalDevice.current}'s sound."
         else -> null
     }
     note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -264,14 +281,42 @@ fun TabletSoundChooser(outputs: List<SoundOutput>, current: String, state: Strin
 
 @Composable
 fun TvSizeChooser(size: String, onChoose: (String) -> Unit) {
-    val all = listOf("compact" to "Compact (desktop)", "comfortable" to "Comfortable", "large" to "Large (TV-style)")
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        for ((i, pair) in all.withIndex()) {
-            SegmentedButton(
-                selected = pair.first == size,
-                onClick = { onChoose(pair.first) },
-                shape = SegmentedButtonDefaults.itemShape(i, all.size),
-            ) { Text(pair.second) }
+    Choice(listOf("compact" to "Compact", "comfortable" to "Medium", "large" to "Large"), size, onChoose)
+    Detail(
+        when (size) {
+            "compact" -> "As on a desktop, for use from nearby."
+            "comfortable" -> "Between the two."
+            else -> "As on a TV, for use from the sofa."
+        },
+    )
+}
+
+/** The top of the page of a running mode: where it is shown, how it goes, and how to stop it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RunningPanel(mode: Mode, display: String, status: String, stopLabel: String, onStop: () -> Unit, onApps: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Panel {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.l), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(if (LocalNarrow.current) 48.dp else 64.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
+                Icon(mode.icon, null, tint = colors.onPrimary)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(display, style = MaterialTheme.typography.titleLarge)
+                Text(status, color = colors.onSurfaceVariant)
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+            FilledTonalButton(onClick = onApps) {
+                Icon(Icons.Rounded.Apps, null)
+                Spacer(Modifier.width(Space.s))
+                Text("Back to my apps")
+            }
+            Button(onClick = onStop, colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError)) {
+                Icon(Icons.Rounded.Stop, null)
+                Spacer(Modifier.width(Space.s))
+                Text(stopLabel)
+            }
         }
     }
 }

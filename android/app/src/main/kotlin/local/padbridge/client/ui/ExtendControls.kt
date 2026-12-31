@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,9 +21,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -46,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -106,43 +112,50 @@ fun ExtendControls(ui: AppUi, actions: UiActions) {
     }
     if (!open) return
     ModalBottomSheet(onDismissRequest = { open = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl).padding(bottom = Space.xxl), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        ControlsSheet(ui, actions) { open = false }
+    }
+}
+
+/** Everything in the sheet. It scrolls, because a phone held sideways is too low for it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ControlsSheet(ui: AppUi, actions: UiActions, close: () -> Unit) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.xl).padding(bottom = Space.xxl), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(Space.s)) {
+            Text("Extending the PC", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.titleLarge)
+            StatusChip(ui.state)
+        }
+        ui.volume?.let { v ->
+            SectionTitle("PC volume")
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Extending the PC", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                StatusChip(ui.state)
-            }
-            ui.volume?.let { v ->
-                SectionTitle("PC volume")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = actions::toggleMute) {
-                        Icon(if (v.muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, "Mute")
-                    }
-                    Slider(value = v.level.toFloat(), onValueChange = { actions.setVolume(it.toDouble()) }, modifier = Modifier.weight(1f))
-                    Spacer(Modifier.width(12.dp))
-                    Text(if (v.muted) "muted" else "${v.percent}%", Modifier.width(56.dp))
+                IconButton(onClick = actions::toggleMute) {
+                    Icon(if (v.muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, "Mute")
                 }
+                Slider(value = v.level.toFloat(), onValueChange = { actions.setVolume(it.toDouble()) }, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                Text(if (v.muted) "muted" else "${v.percent}%", Modifier.width(56.dp))
             }
-            SectionTitle("PC sound plays on")
-            SoundChooser(ui.soundOutputs) { actions.chooseSound(it) }
-            Row(
-                Modifier.fillMaxWidth().toggleable(ui.keepStats, role = Role.Switch, onValueChange = actions::setKeepStats),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Show connection details", Modifier.weight(1f))
-                Switch(checked = ui.keepStats, onCheckedChange = null)
+        }
+        SectionTitle("PC sound plays on")
+        SoundChooser(ui.soundOutputs) { actions.chooseSound(it) }
+        Row(
+            Modifier.fillMaxWidth().toggleable(ui.keepStats, role = Role.Switch, onValueChange = actions::setKeepStats),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Show connection details", Modifier.weight(1f))
+            Switch(checked = ui.keepStats, onCheckedChange = null)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+            FilledTonalButton(onClick = { close(); actions.goHome() }) {
+                Icon(Icons.Rounded.Home, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Change mode")
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalButton(onClick = { open = false; actions.goHome() }) {
-                    Icon(Icons.Rounded.Home, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Change mode")
-                }
-                val connected = ui.connected != null
-                OutlinedButton(onClick = { open = false; if (connected) actions.disconnect() else actions.openDevices() }) {
-                    Icon(if (connected) Icons.Rounded.LinkOff else Icons.Rounded.Devices, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (connected) "Disconnect" else "Devices")
-                }
+            val connected = ui.connected != null
+            OutlinedButton(onClick = { close(); if (connected) actions.disconnect() else actions.openDevices() }) {
+                Icon(if (connected) Icons.Rounded.LinkOff else Icons.Rounded.Devices, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (connected) "Disconnect" else "Devices")
             }
         }
     }
@@ -192,15 +205,18 @@ private val BUTTON_AREA = 68.dp // the 44 dp button and the space around it
 fun PadBridgeApp(ui: AppUi, actions: UiActions) {
     // Nothing bright belongs next to the picture, so its controls are dark in every theme.
     PadBridgeTheme(if (ui.screen == Screen.EXTEND) ThemeChoice.DARK else ui.theme) {
-        when (ui.screen) {
-            Screen.EXTEND -> ExtendControls(ui, actions)
-            else -> WithSidePanel(ui, actions) {
-                when (ui.screen) {
-                    Screen.DEVICES -> DevicesScreen(ui, actions)
-                    Screen.SETTINGS -> SettingsScreen(ui, actions)
-                    Screen.MIRRORING -> if (ui.mirror != null) MirrorScreen(ui, actions) else HomeScreen(ui, actions)
-                    Screen.SECOND_SCREEN -> SecondScreenPage(ui, actions)
-                    else -> HomeScreen(ui, actions)
+        val device = if (LocalConfiguration.current.smallestScreenWidthDp >= 600) "tablet" else "phone"
+        CompositionLocalProvider(LocalDevice provides device) {
+            when (ui.screen) {
+                Screen.EXTEND -> ExtendControls(ui, actions)
+                else -> WithSidePanel(ui, actions) {
+                    when (ui.screen) {
+                        Screen.DEVICES -> DevicesScreen(ui, actions)
+                        Screen.SETTINGS -> SettingsScreen(ui, actions)
+                        Screen.MIRRORING -> if (ui.mirror != null) MirrorScreen(ui, actions) else HomeScreen(ui, actions)
+                        Screen.SECOND_SCREEN -> SecondScreenPage(ui, actions)
+                        else -> HomeScreen(ui, actions)
+                    }
                 }
             }
         }

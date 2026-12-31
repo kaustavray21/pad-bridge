@@ -1,7 +1,6 @@
 package local.padbridge.client.ui
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,21 +12,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -35,8 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,42 +40,18 @@ fun SecondScreenPage(ui: AppUi, actions: UiActions) {
     val status = ui.secondScreen
     val displayName = ui.displays.firstOrNull { it.id == status?.display }?.name ?: ui.chosenDisplay?.name ?: "the PC display"
     Page(maxWidth = 960.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PanelButton()
-            Box(Modifier.size(64.dp).clip(CircleShape).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Widgets, null, Modifier.size(32.dp), tint = colors.onPrimaryContainer)
-            }
-            Spacer(Modifier.width(18.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Second screen on $displayName", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                Text(
-                    when (status?.state) {
-                        "showing" -> "On screen now: a separate Android desktop."
-                        "failed", "stopped" -> status.detail.ifEmpty { status.state }
-                        else -> "Starting the second screen…"
-                    },
-                    color = colors.onSurfaceVariant,
-                )
-            }
-            if (!LocalNarrow.current) StatusChip(ui.state)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledTonalButton(onClick = actions::backToApps) {
-                Icon(Icons.Rounded.Apps, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Back to my apps")
-            }
-            Button(
-                onClick = actions::stopSecondScreen,
-                colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
-            ) {
-                Icon(Icons.Rounded.Stop, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Stop second screen")
-            }
-        }
+        PageHeader("Second screen") { if (!LocalNarrow.current) ConnectionButton(ui.state, actions::openDevices) }
+        RunningPanel(
+            Mode.SECOND_SCREEN, displayName,
+            when (status?.state) {
+                "showing" -> "On screen now: a separate Android desktop."
+                "failed", "stopped" -> status.detail.ifEmpty { status.state }
+                else -> "Starting the second screen…"
+            },
+            "Stop second screen", actions::stopSecondScreen, actions::backToApps,
+        )
         SectionTitle("Control $displayName")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             for ((key, icon, label) in listOf(
                 Triple("back", Icons.AutoMirrored.Rounded.ArrowBack, "Back"),
                 Triple("home", Icons.Rounded.Home, "Home"),
@@ -137,7 +104,7 @@ fun SecondScreenPage(ui: AppUi, actions: UiActions) {
             }
         }
         if (ui.can("audio.tablet_capture")) {
-            SectionTitle("Tablet sound plays on")
+            DeviceSoundTitle()
             TabletSoundChooser(ui.soundOutputs, ui.tabletAudio.output, ui.tabletAudio.state) { actions.chooseTabletSound(it) }
         }
         SecureAppsNote(ui.can("control.open_url")) { actions.openOnPc(it) }
