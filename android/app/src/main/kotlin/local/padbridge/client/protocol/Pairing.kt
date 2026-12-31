@@ -43,9 +43,10 @@ sealed interface PairingState {
 class Pairing(
     private val address: HostAddress,
     private val device: ClientDevice,
-    private val replaces: String?,
+    /** The key this device already has for the PC with that certificate, if any. */
+    private val replaces: (fingerprint: ByteArray) -> String?,
     private val newSocket: () -> Socket = ::Socket,
-    private val onPaired: (Credentials) -> Boolean,
+    private val onPaired: (Credentials, hostName: String) -> Boolean,
     private val onState: (PairingState) -> Unit,
 ) {
     @Volatile private var socket: Socket? = null
@@ -99,7 +100,7 @@ class Pairing(
                 .put("protocol", JSONObject().put("major", ProtocolVersion.MAJOR).put("minor", ProtocolVersion.MINOR))
                 .put("device", device.toJson())
                 .put("commitment", Base64.getEncoder().encodeToString(PairingCode.commitment(tls.fingerprint, nonce)))
-                .apply { replaces?.let { put("replaces", it) } },
+                .apply { replaces(tls.fingerprint)?.let { put("replaces", it) } },
         )
         val reply = expect(io.receiveBlocking(), "pair_nonce")
         val hostNonce = Proofs.decodeNonce(reply.opt("host_nonce"), "host_nonce")
@@ -114,7 +115,7 @@ class Pairing(
         val key = Proofs.decodeNonce(result.opt("key"), "key")
         val keyId = result.optString("key_id")
         if (keyId.length !in 1..64) throw ProtocolException("invalid_message", "bad key_id")
-        if (!onPaired(Credentials(keyId, key, tls.fingerprint))) return PairingState.Failed("Could not save the pairing.")
+        if (!onPaired(Credentials(keyId, key, tls.fingerprint), shown.hostName)) return PairingState.Failed("Could not save the pairing.")
         return PairingState.Paired(shown.hostName)
     }
 

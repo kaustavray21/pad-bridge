@@ -23,8 +23,10 @@ import local.padbridge.client.audio.AudioPlayer
 import local.padbridge.client.mirror.MirrorQuality
 import local.padbridge.client.mirror.MirrorSession
 import local.padbridge.client.protocol.MirrorStatus
+import local.padbridge.client.protocol.Attempt
 import local.padbridge.client.protocol.ClientHandshake
 import local.padbridge.client.protocol.ConnectionState
+import local.padbridge.client.protocol.Credentials
 import local.padbridge.client.protocol.HostAddress
 import local.padbridge.client.protocol.HostConnection
 import local.padbridge.client.protocol.Pairing
@@ -63,7 +65,7 @@ class PadBridgeService : Service() {
     lateinit var decoder: VideoDecoder
         private set
     private val speaker = AudioPlayer()
-    private lateinit var store: PairingStore
+    private lateinit var store: PcStore
     lateinit var identity: DeviceIdentity
         private set
     private lateinit var network: LocalNetwork
@@ -96,7 +98,7 @@ class PadBridgeService : Service() {
         super.onCreate()
         createChannel(this)
         startForeground(NOTIFICATION_ID, notification(getString(R.string.status_connecting)), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
-        store = PairingStore(this)
+        store = PcStore(this)
         identity = DeviceIdentity(this)
         network = LocalNetwork(
             this,
@@ -115,18 +117,9 @@ class PadBridgeService : Service() {
             onStats = { s -> main.post { stats = s; listeners.forEach { it.onStats(s) } } },
         )
         connection = HostConnection(
-            credentials = store::load,
+            attempts = ::attempts,
             handshake = { creds ->
                 ClientHandshake(creds.keyId, creds.key, CAPABILITIES, BuildConfig.VERSION_NAME, identity.describe())
-            },
-            routes = { creds ->
-                val fingerprint = creds.fingerprint
-                listOf(UsbRoute()) + if (fingerprint == null) {
-                    emptyList()
-                } else {
-                    PcFinder.candidates(fingerprint, finder.found, store.address)
-                        .map { LanRoute(it, fingerprint, network::socket) }
-                }
             },
             listener = { s -> main.post { onState(s) } },
             idle = { listeners.isEmpty() },
@@ -213,13 +206,10 @@ class PadBridgeService : Service() {
         pairing?.cancel()
         lateinit var attempt: Pairing
         attempt = Pairing(
-            address, identity.describe(), replaces = store.load()?.keyId, newSocket = network::socket,
-            onPaired = { creds ->
-                store.save(creds.keyId, creds.key, creds.fingerprint).also { saved ->
-                    if (saved) {
-                        store.address = address
-                        connection.retryNow()
-                    }
+            address, identity.describe(), replaces = { PcBook.replacedBy(store.load(), Credentials.hostIdOf(it)) }, newSocket = network::socket,
+            onPaired = { creds, name ->
+                store.add(Pc(creds, name, address, System.currentTimeMillis())).also { saved ->
+                    if (saved) connection.retryNow()
                 }
             },
             onState = { s ->
@@ -289,11 +279,25 @@ class PadBridgeService : Service() {
         updateWifiLock()
     }
 
+    /** Every way to reach a paired PC: any of them over USB, then each over Wi-Fi, latest used first. */
+    private fun attempts(): List<Attempt>? {
+        val pcs = store.load().sortedByDescending { it.lastUsed }.ifEmpty { return null }
+        return listOf(Attempt(UsbRoute(), pcs.map { it.credentials })) + pcs.flatMap { pc ->
+            val fingerprint = pc.credentials.fingerprint ?: return@flatMap emptyList()
+            PcFinder.candidates(pc.hostId, finder.found, pc.address)
+                .map { Attempt(LanRoute(it, fingerprint, network::socket), listOf(pc.credentials)) }
+        }
+    }
+
     private fun onState(newState: ConnectionState) {
+        val before = state as? ConnectionState.Connected
         state = newState
         if (newState is ConnectionState.Connected) {
             if (!choosingPc) finder.stop()
-            newState.address?.let { if (it != store.address) store.address = it }
+            val session = newState.session
+            if (before?.session?.sessionId != session.sessionId) {
+                store.used(session.keyId, session.hostId, session.hostName, newState.address)
+            }
         } else {
             finder.start()
         }

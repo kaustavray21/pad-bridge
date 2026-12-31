@@ -108,12 +108,8 @@ class PcFinder(context: Context, private val onChange: (List<FoundPc>) -> Unit) 
         private const val TAG = "PadBridge"
         private const val SERVICE_TYPE = "_padbridge._tcp"
 
-        fun idOf(fingerprint: ByteArray): String = fingerprint.take(8).joinToString("") { "%02x".format(it) }
-
-        /** Where to look for the paired PC: where it announces itself, then where it last was. */
-        fun candidates(fingerprint: ByteArray, found: List<FoundPc>, last: HostAddress?): List<HostAddress> {
-            val id = idOf(fingerprint)
-            return (found.filter { it.id == id }.map { it.address } + listOfNotNull(last)).distinct()
-        }
+        /** Where to look for a paired PC: where it announces itself, then where it last was. */
+        fun candidates(hostId: String?, found: List<FoundPc>, last: HostAddress?): List<HostAddress> =
+            (found.filter { it.id == hostId }.map { it.address } + listOfNotNull(last)).distinct()
     }
 }

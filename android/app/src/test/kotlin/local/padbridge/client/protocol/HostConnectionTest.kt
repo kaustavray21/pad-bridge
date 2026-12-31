@@ -16,7 +16,7 @@ import org.junit.Test
 
 class HostConnectionTest {
     private val key = hex(Vectors.framing.getJSONObject("handshake").getString("key_hex"))
-    private val server = ServerSocket(0, 5, InetAddress.getLoopbackAddress())
+    private val server = ServerSocket(0, 5, InetAddress.getLoopbackAddress()).apply { soTimeout = 10_000 }
     private val states = LinkedBlockingQueue<ConnectionState>()
     private var connection: HostConnection? = null
 
@@ -34,13 +34,15 @@ class HostConnectionTest {
 
     private val mirrorKeyframes = LinkedBlockingQueue<Unit>()
 
-    private fun connect(creds: Credentials?, routes: List<Route> = listOf(UsbRoute(server.localPort))) = HostConnection(
-        credentials = { creds },
+    private fun connect(creds: Credentials?, routes: List<Route> = listOf(UsbRoute(server.localPort))) =
+        connectTo { creds?.let { c -> routes.map { Attempt(it, listOf(c)) } } }
+
+    private fun connectTo(attempts: () -> List<Attempt>?) = HostConnection(
+        attempts = attempts,
         handshake = { c ->
             ClientHandshake(c.keyId, c.key, listOf("video.h264"), "test", ClientDevice("jvm", 34))
         },
         listener = { states.put(it) },
-        routes = { routes },
         retryDelayMs = 50,
         authRetryDelayMs = 50,
         usbProbeMs = 50,
@@ -63,14 +65,14 @@ class HostConnectionTest {
     }
 
     /** Minimal host: challenge, verify hello, welcome. Returns I/O helpers for the test. */
-    private class FakeHostSide(val socket: Socket, key: ByteArray, acceptProof: Boolean = true) {
+    private class FakeHostSide(val socket: Socket, key: ByteArray, acceptProof: Boolean = true, hostId: String? = null) {
         private val decoder = FrameDecoder()
         private val pending = ArrayDeque<Frame>()
         private val hostNonce = ByteArray(32) { 7 }
 
         init {
             socket.soTimeout = 5_000
-            send(JSONObject().put("type", "challenge").put("host_nonce", Base64.getEncoder().encodeToString(hostNonce)))
+            send(JSONObject().put("type", "challenge").put("host_nonce", Base64.getEncoder().encodeToString(hostNonce)).putOpt("host_id", hostId))
             val hello = recv()
             val auth = hello.getJSONObject("auth")
             val clientNonce = Base64.getDecoder().decode(auth.getString("client_nonce"))
@@ -299,7 +301,7 @@ class HostConnectionTest {
         awaitState<ConnectionState.Connecting>()
     }
 
-    private val lanServer by lazy { TestTls.server("pc") }
+    private val lanServer by lazy { TestTls.server("pc").apply { soTimeout = 10_000 } }
     private val lanAddress get() = HostAddress("127.0.0.1", lanServer.localPort)
 
     @Test
@@ -363,6 +365,60 @@ class HostConnectionTest {
         }
         assertEquals(-1, received)
         assertTrue(awaitState<ConnectionState.Disconnected>().reason.contains("not the PC you paired with"))
+    }
+
+    private val otherKey = ByteArray(32) { 9 }
+    private val desk = Credentials("pad-desk", key, hostId = "d".repeat(16))
+    private val laptop = Credentials("pad-laptop", otherKey, hostId = "a".repeat(16))
+
+    @Test
+    fun theCableSaysWhichPcItIsSoTheRightKeyIsUsedAtOnce() {
+        connectTo { listOf(Attempt(UsbRoute(server.localPort), listOf(laptop, desk))) }
+        FakeHostSide(server.accept(), key, hostId = desk.hostId)
+        val session = awaitState<ConnectionState.Connected>().session
+        assertEquals("pad-desk" to desk.hostId, session.keyId to session.hostId)
+    }
+
+    @Test
+    fun olderPcsDoNotSayWhoTheyAreSoKeysTakeTurns() {
+        connectTo { listOf(Attempt(UsbRoute(server.localPort), listOf(laptop, desk))) }
+        FakeHostSide(server.accept(), key) // refuses the laptop's key
+        assertEquals("pad-laptop", awaitState<ConnectionState.AuthFailed>().keyId)
+        FakeHostSide(server.accept(), key)
+        assertEquals("pad-desk", awaitState<ConnectionState.Connected>().session.keyId)
+    }
+
+    @Test
+    fun aCableToAnUnknownPcDoesNotStopWifi() {
+        val lan = LanRoute(lanAddress, TestTls.fingerprint("pc"))
+        connectTo { listOf(Attempt(UsbRoute(server.localPort), listOf(desk)), Attempt(lan, listOf(desk))) }
+        server.accept().use { usb ->
+            val challenge = JSONObject().put("type", "challenge").put("host_id", "e".repeat(16))
+                .put("host_nonce", Base64.getEncoder().encodeToString(ByteArray(32)))
+            usb.getOutputStream().write(Framing.encode(Messages.encode(challenge)))
+            val sent = try { usb.getInputStream().read() } catch (e: java.io.IOException) { -1 }
+            assertEquals("no key may be used", -1, sent)
+        }
+        val wifi = FakeHostSide(lanServer.accept(), key, hostId = desk.hostId)
+        assertEquals(true, awaitState<ConnectionState.Connected>().wireless)
+        // The probe sees the same stranger again and must leave the session alone.
+        server.accept().use { usb ->
+            val challenge = JSONObject().put("type", "challenge").put("host_id", "e".repeat(16))
+                .put("host_nonce", Base64.getEncoder().encodeToString(ByteArray(32)))
+            usb.getOutputStream().write(Framing.encode(Messages.encode(challenge)))
+        }
+        wifi.send(JSONObject().put("type", "ping").put("t_us", 7))
+        assertEquals("pong", wifi.recvType("pong").getString("type"))
+        assertTrue(states.none { it is ConnectionState.Disconnected })
+    }
+
+    @Test
+    fun aPcThatRefusesDoesNotKeepOthersFromConnecting() {
+        val lan = LanRoute(lanAddress, TestTls.fingerprint("pc"))
+        connectTo { listOf(Attempt(UsbRoute(server.localPort), listOf(laptop)), Attempt(lan, listOf(desk))) }
+        FakeHostSide(server.accept(), key, acceptProof = false, hostId = laptop.hostId)
+        FakeHostSide(lanServer.accept(), key, hostId = desk.hostId)
+        assertEquals("pad-desk", awaitState<ConnectionState.Connected>().session.keyId)
     }
 
     @Test

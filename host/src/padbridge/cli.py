@@ -8,6 +8,7 @@ import base64
 import json
 import logging
 import platform
+import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -137,6 +138,14 @@ def host_fingerprint() -> list[tuple[str, str]]:
         return []
 
 
+def host_label() -> list[tuple[str, str]]:
+    """The PC's name for the app's list, if it is safe to pass through the tablet's shell."""
+    from padbridge.transport.discovery import host_name
+
+    name = host_name()
+    return [("host_name", name)] if re.fullmatch(r"[A-Za-z0-9-]+", name) else []
+
+
 def pair_wireless() -> int:
     """Open pairing on the running host and compare codes (PROTOCOL.md §5.5)."""
     from padbridge.control import PairingClient
@@ -184,7 +193,12 @@ def pair(config: Config, package: str, keystore: KeyStore | None = None) -> int:
         key_id, key = keystore.create()
         result = adb.broadcast(
             f"{package}/{PAIRING_RECEIVER}",
-            [("key_id", key_id), ("key", base64.b64encode(key).decode()), *host_fingerprint()],
+            [
+                ("key_id", key_id),
+                ("key", base64.b64encode(key).decode()),
+                *host_fingerprint(),
+                *host_label(),
+            ],
         )
     except AdbError as exc:
         print(f"padbridge: pairing failed: {exc}", file=sys.stderr)

@@ -11,8 +11,26 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONObject
 
-/** [fingerprint] is the PC's certificate to accept over Wi-Fi; null when paired for USB only. */
-class Credentials(val keyId: String, val key: ByteArray, val fingerprint: ByteArray? = null)
+/**
+ * [fingerprint] is the PC's certificate to accept over Wi-Fi; null when paired for USB only.
+ * [hostId] tells which PC this key is for (PROTOCOL.md §1.1); null until the PC has said so.
+ */
+class Credentials(
+    val keyId: String,
+    val key: ByteArray,
+    val fingerprint: ByteArray? = null,
+    val hostId: String? = fingerprint?.let(::hostIdOf),
+) {
+    companion object {
+        fun hostIdOf(fingerprint: ByteArray): String = fingerprint.take(8).joinToString("") { "%02x".format(it) }
+    }
+}
+
+/** One thing to try: a [route], and the PCs that may answer there. */
+class Attempt(val route: Route, val pcs: List<Credentials>)
+
+/** A PC answered, but none of the keys is for it. */
+class UnknownPcException : IOException("the PC on the cable is not paired with this device")
 
 sealed interface ConnectionState {
     data object NotPaired : ConnectionState
@@ -42,7 +60,8 @@ sealed interface ConnectionState {
         val wireless: Boolean get() = address != null
     }
     data class Disconnected(val reason: String) : ConnectionState
-    data class AuthFailed(val detail: String) : ConnectionState
+    /** The PC refused the key [keyId]: it was probably removed there. */
+    data class AuthFailed(val detail: String, val keyId: String? = null) : ConnectionState
 }
 
 /**
@@ -52,11 +71,10 @@ sealed interface ConnectionState {
  * [listener].
  */
 class HostConnection(
-    private val credentials: () -> Credentials?,
+    /** What to try now, best first (USB before Wi-Fi); null while no PC is paired. */
+    private val attempts: () -> List<Attempt>?,
     private val handshake: (Credentials) -> ClientHandshake,
     private val listener: (ConnectionState) -> Unit,
-    /** Ways to reach the PC now, best first (USB before Wi-Fi). */
-    private val routes: (Credentials) -> List<Route> = { listOf(UsbRoute()) },
     private val retryDelayMs: Long = 1_000,
     private val authRetryDelayMs: Long = 15_000,
     /** Used instead once nobody has been watching (see [idle]) for a while and the PC stays away. */
@@ -236,62 +254,89 @@ class HostConnection(
 
     private fun loop() {
         while (running) {
-            val creds = credentials()
-            val delay = if (creds == null) {
+            val next = attempts()
+            val delay = if (next == null) {
                 listener(ConnectionState.NotPaired)
                 retryDelayMs
             } else {
-                attempt(creds)
+                attempt(next)
             }
             failures = if (sessionStarted) 0 else failures + 1
             sleepWhileRunning(if (failures > IDLE_AFTER_FAILURES && idle()) maxOf(delay, idleRetryDelayMs) else delay)
         }
     }
 
-    /** Tries each route until one gives a session; returns how long to wait before retrying. */
-    private fun attempt(creds: Credentials): Long {
+    /** Works through [attempts] until one gives a session; returns how long to wait before retrying. */
+    private fun attempt(attempts: List<Attempt>): Long {
         listener(ConnectionState.Connecting)
         sessionStarted = false
-        var problem: IOException? = null
-        for (route in routes(creds)) {
+        var problem: Exception? = null
+        var refused: ConnectionState.AuthFailed? = null
+        val done = mutableSetOf<String>() // PCs that answered and said no
+        for (next in attempts) {
             if (!running) break
+            val pcs = next.pcs.filter { it.keyId !in done }
+            if (pcs.isEmpty()) continue
+            val route = next.route
+            chosen = null
             try {
                 route.open(if (route.address != null) lanConnectTimeoutMs else handshakeTimeoutMs).use { socket ->
-                    val reason = runSession(socket, creds, route.address)
+                    val reason = runSession(socket, pcs, route.address)
                     listener(ConnectionState.Disconnected(reason))
                 }
                 return if (usbReady) 0 else retryDelayMs
-            } catch (e: ProtocolException) {
-                if (e.code == "auth_failed") {
-                    listener(ConnectionState.AuthFailed(e.detail))
-                    return authRetryDelayMs
-                }
-                listener(ConnectionState.Disconnected(e.message ?: e.code))
-                return retryDelayMs
-            } catch (e: IOException) {
+            } catch (e: Exception) {
+                if (e !is IOException && e !is ProtocolException) throw e
                 if (sessionStarted) {
                     listener(ConnectionState.Disconnected(e.message ?: e.javaClass.simpleName))
                     return retryDelayMs
                 }
-                if (route.address == null && e !is java.net.ConnectException) usbBrokenAt = System.nanoTime()
+                if (e is ProtocolException) {
+                    chosen?.let { done += it.keyId }
+                    if (e.code == "auth_failed") {
+                        refused = refused ?: ConnectionState.AuthFailed(e.detail, chosen?.keyId)
+                        olderPcTurn++
+                    }
+                } else if (route.address == null && e !is java.net.ConnectException && e !is UnknownPcException) {
+                    usbBrokenAt = System.nanoTime()
+                }
                 // USB is refused whenever no cable is in, so any other problem says more.
                 if (problem == null || problem is java.net.ConnectException) problem = e
             }
+        }
+        if (refused != null) {
+            listener(refused)
+            return authRetryDelayMs
         }
         val reason = if (problem == null || problem is java.net.ConnectException) "host not running" else problem.message
         listener(ConnectionState.Disconnected(reason ?: "cannot reach the PC"))
         return retryDelayMs
     }
 
+    /** The PC whose key the current attempt uses, once the PC has said which one it is. */
+    private var chosen: Credentials? = null
+    /** PCs before protocol 1.8 do not say who they are, so their keys take turns. */
+    private var olderPcTurn = 0
+
+    private fun choose(challenge: JSONObject, pcs: List<Credentials>): Credentials {
+        val id = ClientHandshake.hostId(challenge)
+        pcs.firstOrNull { id != null && it.hostId == id }?.let { return it }
+        val possible = if (id == null) pcs else pcs.filter { it.hostId == null }
+        if (possible.isEmpty()) throw UnknownPcException()
+        return possible[olderPcTurn % possible.size]
+    }
+
     /** The current route got as far as a session, so its end is not a reason to try the next. */
     private var sessionStarted = false
 
-    private fun runSession(socket: Socket, creds: Credentials, address: HostAddress?): String {
+    private fun runSession(socket: Socket, pcs: List<Credentials>, address: HostAddress?): String {
         sessionStarted = false
         val io = FrameIo(socket.getInputStream(), socket.getOutputStream())
         socket.soTimeout = handshakeTimeoutMs
+        val challenge = io.receiveBlocking()
+        val creds = choose(challenge, pcs).also { chosen = it }
         val hs = handshake(creds)
-        io.send(hs.receiveChallenge(io.receiveBlocking()))
+        io.send(hs.receiveChallenge(challenge))
         val session = hs.receiveWelcome(io.receiveBlocking())
         sessionStarted = true
         listener(ConnectionState.Connected(session, address = address))
@@ -304,7 +349,7 @@ class HostConnection(
         currentIo = io
         currentSocket = socket.takeIf { address != null }
         usbReady = false
-        val probe = if (address != null) startUsbProbe(creds) else null
+        val probe = if (address != null) startUsbProbe(creds, session.hostId) else null
         try {
             return sessionLoop(io, session, socket, address)
         } finally {
@@ -317,9 +362,17 @@ class HostConnection(
         }
     }
 
-    /** While on Wi-Fi, notice a cable: it is faster and steadier, so the session moves there. */
-    private fun startUsbProbe(creds: Credentials): Thread? {
-        val usb = routes(creds).firstOrNull { it.address == null } ?: return null
+    /**
+     * While on Wi-Fi, notice a cable to the same PC: it is faster and steadier, so the session
+     * moves there. A cable to another PC changes nothing.
+     */
+    private fun startUsbProbe(creds: Credentials, hostId: String?): Thread? {
+        val plan = attempts().orEmpty().firstOrNull { it.route.address == null && it.pcs.any { pc -> pc.keyId == creds.keyId } }
+        val usb = plan?.route ?: return null
+        val same: (JSONObject) -> Boolean = { challenge ->
+            val id = ClientHandshake.hostId(challenge)
+            if (id == null) plan.pcs.size == 1 else id == hostId
+        }
         return Thread({
             try {
                 while (!usbReady) {
@@ -330,7 +383,7 @@ class HostConnection(
                         usb.open(1_000).use { socket ->
                             socket.soTimeout = 2_000
                             val first = FrameIo(socket.getInputStream(), socket.getOutputStream()).receiveBlocking()
-                            if (first.optString("type") == "challenge") usbReady = true
+                            if (first.optString("type") == "challenge" && same(first)) usbReady = true
                         }
                     } catch (e: IOException) {
                         // No cable.

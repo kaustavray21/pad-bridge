@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -44,6 +46,8 @@ android {
         unitTests.all {
             // Lets unit tests read the shared protocol spec from the repository.
             it.systemProperty("padbridge.repoRoot", rootProject.projectDir.parentFile.absolutePath)
+            // A hung test fails the build instead of blocking it.
+            it.timeout.set(Duration.ofMinutes(2))
         }
     }
 }
