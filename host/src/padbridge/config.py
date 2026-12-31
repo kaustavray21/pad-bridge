@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_PORT = 27200
+DEFAULT_WIRELESS_PORT = 27201
 LOG_LEVELS = ("debug", "info", "warning", "error")
 LOG_FORMATS = ("text", "json")
 ENCODERS = ("auto", "vah264enc", "x264enc", "openh264enc")
@@ -47,6 +48,8 @@ class VideoConfig:
 class Config:
     bind_host: str = "127.0.0.1"
     port: int = DEFAULT_PORT
+    wireless_port: int = DEFAULT_WIRELESS_PORT
+    wireless_interface: str | None = None  # default: every physical interface
     adb_serial: str | None = None
     android_package: str = "local.padbridge.client.debug"
     launch_tablet_app: bool = True
@@ -62,10 +65,14 @@ class Config:
         if not loopback:
             raise ConfigError(
                 f"bind_host {self.bind_host!r} is not a loopback address; "
-                "protocol v1 must only listen on loopback (see protocol/PROTOCOL.md §1)"
+                "plain connections must stay on loopback (see protocol/PROTOCOL.md §1)"
             )
         if not 1024 <= self.port <= 65535:
             raise ConfigError(f"port {self.port} must be in 1024-65535")
+        if not 1024 <= self.wireless_port <= 65535 or self.wireless_port == self.port:
+            raise ConfigError(
+                f"wireless_port {self.wireless_port} must be in 1024-65535 and not equal port"
+            )
         if self.log_level not in LOG_LEVELS:
             raise ConfigError(f"log_level must be one of {LOG_LEVELS}")
         if self.log_format not in LOG_FORMATS:

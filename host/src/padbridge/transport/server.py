@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import logging
 import re
+import ssl
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable
@@ -32,6 +33,8 @@ KeyLookup = Callable[[str], bytes | None]
 KEYFRAME_MIN_INTERVAL = 0.25
 MAX_URL = 2048
 PACKAGE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$")
+MAX_LAN_STRANGERS = 16  # network connections that have not authenticated yet
+MAX_THROTTLES = 256
 VOLUME_POLL_SECONDS = 0.5  # picks up changes made on the PC itself
 
 
@@ -62,8 +65,26 @@ class AuthThrottle:
             self._failures.clear()
 
 
+class AddressThrottle:
+    """One AuthThrottle per client address, so one device cannot lock out another (§1.1)."""
+
+    def __init__(self, new: Callable[[], AuthThrottle] = AuthThrottle) -> None:
+        self._new = new
+        self._by_address: dict[str, AuthThrottle] = {}
+
+    def of(self, address: str) -> AuthThrottle:
+        throttle = self._by_address.pop(address, None) or self._new()
+        self._by_address[address] = throttle  # most recent last
+        while len(self._by_address) > MAX_THROTTLES:
+            self._by_address.pop(next(iter(self._by_address)))
+        return throttle
+
+
 class Connection:
-    def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    def __init__(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, *, lan: bool = False
+    ) -> None:
+        self.lan = lan  # over TLS from the local network, not adb
         self.reader = reader
         self.writer = writer
         self.decoder = FrameDecoder()
@@ -105,6 +126,7 @@ class Connection:
             "connected_for_s": round(time.monotonic() - self.started_at, 1),
             "capabilities": sorted(self.session.capabilities),
             "client": self.client,
+            "route": "wireless" if self.lan else "usb",
             "rtt_ms": None if self.rtt_ms is None else round(self.rtt_ms, 2),
         }
 
@@ -142,6 +164,9 @@ class Connection:
         self.writer.close()
         with contextlib.suppress(Exception):
             await asyncio.wait_for(self.writer.wait_closed(), 1.0)
+            return
+        # A peer that vanished from Wi-Fi never acknowledges the close.
+        self.writer.transport.abort()
 
 
 class HostServer:
@@ -175,7 +200,11 @@ class HostServer:
         self.heartbeat_ms = heartbeat_ms
         self._handshake_timeout = handshake_timeout
         self.throttle = throttle or AuthThrottle()
+        self.lan_throttles = AddressThrottle()
         self._server: asyncio.Server | None = None
+        self._lan: asyncio.Server | None = None
+        self._lan_connections: set[Connection] = set()
+        self.lan_port: int | None = None
         self.active: Connection | None = None
         self.port = 0
         self.sessions_started = 0
@@ -212,7 +241,35 @@ class HostServer:
         log.info("listening", extra={"fields": {"bind": f"{self._bind_host}:{self.port}"}})
         return self.port
 
+    async def start_lan(self, context: ssl.SSLContext, addresses: list[str], port: int) -> None:
+        """Listen on the local network, TLS only (§1.1). Raises OSError if the port is taken:
+        clients and firewall rules expect this port, so there is no fallback."""
+        self._lan = await asyncio.start_server(
+            self._handle_lan, addresses, port, ssl=context, ssl_handshake_timeout=5.0
+        )
+        self.lan_port = self._lan.sockets[0].getsockname()[1]
+
+    async def stop_lan(self) -> None:
+        server, self._lan, self.lan_port = self._lan, None, None
+        if server is not None:
+            server.close()
+        for conn in list(self._lan_connections):
+            await conn.close("wireless stopped", bye="shutdown")
+
+    async def _handle_lan(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        strangers = sum(conn.session is None for conn in self._lan_connections)
+        if self._lan is None or strangers >= MAX_LAN_STRANGERS:
+            writer.transport.abort()
+            return
+        conn = Connection(reader, writer, lan=True)
+        self._lan_connections.add(conn)
+        try:
+            await self._handle_connection(conn)
+        finally:
+            self._lan_connections.discard(conn)
+
     async def close(self) -> None:
+        await self.stop_lan()
         if self.active:
             await self.active.close("host shutdown", bye="shutdown")
         if self._server:
@@ -220,7 +277,9 @@ class HostServer:
             await self._server.wait_closed()
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        conn = Connection(reader, writer)
+        await self._handle_connection(Connection(reader, writer))
+
+    async def _handle_connection(self, conn: Connection) -> None:
         try:
             await self._serve(conn)
         except ProtocolError as exc:
@@ -245,7 +304,11 @@ class HostServer:
                 )
 
     async def _serve(self, conn: Connection) -> None:
-        if self.throttle.blocked():
+        throttle = self.throttle
+        if conn.lan:
+            peer = conn.writer.get_extra_info("peername")
+            throttle = self.lan_throttles.of(peer[0] if peer else "")
+        if throttle.blocked():
             raise ProtocolError("auth_failed", "too many failed attempts; try again later")
         capabilities = HOST_CAPABILITIES
         if self.volume is None or not self.volume.available:
@@ -275,7 +338,7 @@ class HostServer:
             welcome = hs.receive_hello(hello)
         except ProtocolError as exc:
             if exc.code == "auth_failed":
-                self.throttle.record_failure()
+                throttle.record_failure()
             raise
         session = hs.session
         assert session is not None
@@ -301,6 +364,7 @@ class HostServer:
         log.info(
             "session started",
             extra={"fields": {"key_id": session.key_id, "session_id": session.session_id,
+                              "route": "wireless" if conn.lan else "usb",
                               "capabilities": ",".join(sorted(session.capabilities))}},
         )  # fmt: skip
         if "audio.output" in session.capabilities:
