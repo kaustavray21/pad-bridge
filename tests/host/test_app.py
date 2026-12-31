@@ -1,0 +1,98 @@
+"""The host loop: the virtual monitor follows a wireless session when adb sees nothing."""
+
+import asyncio
+import os
+import signal
+
+import pytest
+from padbridge import app
+from padbridge.config import Config
+from padbridge.diagnostics.status import Component, StatusFile
+from padbridge.pairing import KeyStore
+from padbridge.transport.adb import AdbError
+from padbridge.transport.lan import Address, WirelessSwitch
+from test_lan import WirelessTablet
+from test_transport import KEY, until
+
+pytest.importorskip("cryptography")
+
+
+class NoAdb:
+    def __init__(self, serial=None):
+        self.serial = serial
+
+    def select_device(self):
+        raise AdbError("no ADB device connected")
+
+
+class FakeVideo:
+    width, height, fps, encoder = 1792, 1280, 30, "fake"
+    input_backend = None
+    failed = encoder_restart_due = False
+    current = None
+
+    def __init__(self, *args, **kwargs):
+        self.pipeline = None
+        FakeVideo.current = self
+
+    def restart(self):
+        self.pipeline = object()
+        return {"display": Component("ok", "fake")}
+
+    def check(self):
+        return {}
+
+    def close(self):
+        self.pipeline = None
+
+
+@pytest.fixture
+async def host(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setattr(app, "Adb", NoAdb)
+    monkeypatch.setattr(app, "VideoService", FakeVideo)
+    monkeypatch.setattr(app, "SystemVolume", lambda: None)
+    monkeypatch.setattr(app, "SoundOutputs", lambda: None)
+    monkeypatch.setattr(app, "physical_outputs", list)
+    monkeypatch.setattr(app, "probe_encoders", lambda: {"fake": True})
+    monkeypatch.setattr(app, "choose_encoder", lambda *_: "fake")
+    monkeypatch.setattr(app, "ADB_POLL_SECONDS", 0.05)
+    monkeypatch.setattr(app, "UNPLUG_GRACE", 0.3)
+    monkeypatch.setattr(
+        "padbridge.transport.lan.LanListener.__init__.__kwdefaults__",
+        {**app.LanListener.__init__.__kwdefaults__,
+         "addresses": lambda _only: [Address("lo", 1, "127.0.0.1")]},
+    )  # fmt: skip
+    keys = KeyStore()
+    keys.save("pad-01", KEY)
+    WirelessSwitch().set(True)
+    status = StatusFile(app.default_status_path())
+    config = Config(port=27950, wireless_port=27951)
+    task = asyncio.create_task(app.run_host(config, keystore=keys, status_file=status))
+
+    def wireless():
+        return ((status.read() or {}).get("wireless") or {}).get("state")
+
+    await until(lambda: wireless() == "ready", timeout=5)
+    yield status
+    os.kill(os.getpid(), signal.SIGTERM)
+    assert await asyncio.wait_for(task, 5) == 0
+
+
+async def test_monitor_follows_the_wireless_session(host):
+    video = FakeVideo.current
+    await asyncio.sleep(0.15)
+    assert video.pipeline is None  # wireless on is not enough: nobody is watching
+    tablet = WirelessTablet(27951)
+    await tablet.connect()
+    await until(lambda: video.pipeline is not None)
+    assert host.read()["session"]["route"] == "wireless"
+    tablet.close()
+    await asyncio.sleep(0.1)
+    assert video.pipeline is not None  # a short dropout keeps every window in place
+    await until(lambda: video.pipeline is None)
+
+
+async def test_turning_wireless_off_reaches_a_running_host(host):
+    WirelessSwitch().set(False)
+    await until(lambda: host.read()["wireless"]["state"] == "off")

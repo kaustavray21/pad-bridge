@@ -30,6 +30,7 @@ from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.second_screen import server_jar
 from padbridge.second_screen.session import SecondScreen, TabletSound
 from padbridge.transport.adb import Adb, AdbError
+from padbridge.transport.lan import LanListener, WirelessSwitch
 from padbridge.transport.server import HostServer
 from padbridge.volume import SystemVolume
 
@@ -38,7 +39,7 @@ log = logging.getLogger("padbridge.app")
 ADB_POLL_SECONDS = 2.0
 RECOVERY_BACKOFF = (2.0, 5.0, 10.0)
 UNPLUG_GRACE = 10.0  # replug recovers in ~6 s; keep the monitor through it
-WAITING_FOR_TABLET = "waiting for the tablet (plug it in over USB)"
+WAITING_FOR_TABLET = "waiting for a device (over USB, or wirelessly if turned on)"
 TABLET_ACTIVITY = "local.padbridge.client.MainActivity"
 MIRRORING = "paused while the tablet mirrors its screen to a PC display"
 
@@ -115,7 +116,7 @@ def default_status_path() -> Path:
 
 
 def build_snapshot(
-    server: HostServer, supervisor: ReverseSupervisor | None, paired: int
+    server: HostServer, supervisor: ReverseSupervisor | None, lan: LanListener, paired: int
 ) -> dict[str, Any]:
     active = server.active
     return {
@@ -130,6 +131,7 @@ def build_snapshot(
             "device_port": supervisor.device_port if supervisor else None,
             "host_port": server.port,
         },
+        "wireless": lan.describe(),
         "session": active.describe() if active and active.session else None,
         "components": {k: c.to_wire() for k, c in server.components.items()},
         "mirror": server.mirror.describe() if server.mirror else None,
@@ -163,9 +165,15 @@ async def run_host(
         log.warning("no paired tablets; run `padbridge pair` first")
     # Install signal handlers before listening so an early SIGTERM still cleans up.
     stop = asyncio.Event()
+    wake = asyncio.Event()  # poll now: stopping, or a device came or went
     loop = asyncio.get_running_loop()
+
+    def request_stop() -> None:
+        stop.set()
+        wake.set()
+
     for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, stop.set)
+        loop.add_signal_handler(sig, request_stop)
     probed = await asyncio.to_thread(probe_encoders)
     components = initial_components(config.video.encoder, probed)
     log.info(
@@ -195,6 +203,15 @@ async def run_host(
             return None
         return stream_params()
 
+    had_session = False
+
+    def on_change() -> None:
+        nonlocal had_session
+        dirty.set()
+        if (server.active is not None) != had_session:
+            had_session = not had_session
+            wake.set()
+
     relay = MirrorRelay() if use_display else None
     supervisor_ref: list[ReverseSupervisor | None] = [None]
 
@@ -208,7 +225,7 @@ async def run_host(
         port=config.port,
         host_version=__version__,
         components=components,
-        on_change=dirty.set,
+        on_change=on_change,
         video=feed,
         stream_info=stream_info,
         touch=lambda: touch,
@@ -250,6 +267,8 @@ async def run_host(
         else None
     )
     supervisor_ref[0] = supervisor
+    lan = LanListener(server, config.wireless_port, config.wireless_interface)
+    wireless = WirelessSwitch()
     publisher: asyncio.Task[None] | None = None
     audio = AudioOutput(server.push_audio)
     try:
@@ -260,7 +279,7 @@ async def run_host(
         async def publish() -> None:
             while not stop.is_set():
                 dirty.clear()
-                status_file.write(build_snapshot(server, supervisor, paired))
+                status_file.write(build_snapshot(server, supervisor, lan, paired))
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(dirty.wait(), ADB_POLL_SECONDS)
 
@@ -341,6 +360,8 @@ async def run_host(
             for key in ("display", "capture", "encoder", "input"):
                 await server.set_component(key, Component("unavailable", WAITING_FOR_TABLET))
         while not stop.is_set():
+            wake.clear()
+            await lan.update(wireless.on)
             if supervisor:
                 await asyncio.to_thread(supervisor.check)
                 dirty.set()
@@ -355,13 +376,13 @@ async def run_host(
                     log.debug("display list failed", extra={"fields": {"detail": str(exc)}})
             if server.active is not None and server.sound is not None:
                 await server.refresh_sound_outputs()
-            # The virtual monitor exists only while a tablet is plugged in (always with
-            # --no-adb), so GNOME never keeps an invisible monitor around. While the tablet
+            # The virtual monitor exists only while a tablet is plugged in or connected
+            # (always with --no-adb), so GNOME never keeps an invisible one. While the tablet
             # mirrors its own screen nobody sees the monitor, so it goes at once.
             mirroring = server.mirroring
             wanted = (
                 use_display
-                and (supervisor is None or supervisor.state == "ready")
+                and (supervisor is None or supervisor.state == "ready" or server.active is not None)
                 and not mirroring
             )
             now = loop.time()
@@ -417,7 +438,7 @@ async def run_host(
                 if loop.time() - audio_unwanted_since >= UNPLUG_GRACE:
                     await audio.stop()
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), ADB_POLL_SECONDS)
+                await asyncio.wait_for(wake.wait(), ADB_POLL_SECONDS)
     finally:
         log.info("host stopping")
         if server.second_screen is not None:

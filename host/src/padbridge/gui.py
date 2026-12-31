@@ -56,9 +56,15 @@ def summary(snapshot: dict | None, service_active: bool) -> list[tuple[str, str,
         client = session.get("client") or {}
         rtt = session.get("rtt_ms")
         rtt_text = f" · {rtt:.1f} ms" if isinstance(rtt, (int, float)) else ""
-        rows.append(("Tablet", "connected", f"{client.get('model', '?')}{rtt_text}"))
+        rows.append(
+            (
+                "Tablet",
+                "connected",
+                f"{client.get('model', '?')} · {session.get('route', 'usb')}{rtt_text}",
+            )
+        )
     else:
-        rows.append(("Tablet", "waiting", "Plug the tablet in over USB"))
+        rows.append(("Tablet", "waiting", "Plug it in over USB, or connect wirelessly"))
     for key in COMPONENTS:
         comp = (snapshot.get("components") or {}).get(key, {})
         rows.append((key.capitalize(), comp.get("state", "?"), comp.get("detail", "")))

@@ -57,12 +57,18 @@ def format_report(
     else:
         route = t.get("detail") or ""
     lines.append(_row("transport", t["state"], route))
+    w = snapshot.get("wireless") or {}
+    lines.append(_row("wireless", w.get("state", "off"), w.get("detail", "")))
     s = snapshot.get("session")
     if s:
         rtt = f" · rtt {s['rtt_ms']:.1f} ms" if s.get("rtt_ms") is not None else ""
         uptime = _duration(s["connected_for_s"])
         lines.append(
-            _row("session", "connected", f"{s['key_id']} · {s['session_id'][:8]} · {uptime}{rtt}")
+            _row(
+                "session",
+                "connected",
+                f"{s['key_id']} · {s['session_id'][:8]} · {s.get('route', 'usb')} · {uptime}{rtt}",
+            )
         )
         c = s.get("client") or {}
         client = f"client {c.get('app_version', '?')} on {c.get('model', '?')}"

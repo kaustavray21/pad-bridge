@@ -76,6 +76,8 @@ def build_parser() -> argparse.ArgumentParser:
     viewer.add_argument("--monitor", required=True, help="connector, e.g. HDMI-1")
     viewer.add_argument("--decoder", choices=("auto", "cpu"), default="auto")
     viewer.add_argument("--input", action="store_true", help="forward mouse and keyboard")
+    wireless = sub.add_parser("wireless", help="turn connections over the local network on or off")
+    wireless.add_argument("switch", choices=("on", "off", "status"))
     desktop = sub.add_parser("desktop", help="add PadBridge to the application grid")
     desktop.add_argument("desktop_action", choices=("install",))
     service = sub.add_parser("service", help="run the host automatically at login (systemd user)")
@@ -90,7 +92,7 @@ def resolve_config(args: argparse.Namespace) -> Config:
     path = getattr(args, "config", None)
     config = load_config(path, required=path is not None)
     skip = {"command", "config", "no_adb", "no_display", "package", "json", "action",
-            "desktop_action"}  # fmt: skip
+            "desktop_action", "switch"}  # fmt: skip
     overrides = {k: v for k, v in vars(args).items() if k not in skip}
     return with_overrides(config, **overrides)
 
@@ -176,6 +178,32 @@ def status(config: Config, as_json: bool) -> int:
     return 0 if running else 3
 
 
+def wireless_command(config: Config, action: str) -> int:
+    from padbridge.app import default_status_path
+    from padbridge.diagnostics.report import host_running
+    from padbridge.diagnostics.status import StatusFile
+    from padbridge.pairing import default_state_dir
+    from padbridge.transport.lan import WirelessSwitch
+
+    switch = WirelessSwitch()
+    if action != "status":
+        switch.set(action == "on")
+    print(f"wireless is {'on' if switch.on else 'off'}")
+    if not switch.on:
+        return 0
+    if action == "on":
+        print(
+            "If a firewall is active, allow the port once, for example:\n"
+            f"  sudo ufw allow from 192.168.0.0/16 to any port {config.wireless_port} proto tcp"
+        )
+    elif host_running(default_state_dir() / "host.lock"):
+        state = (StatusFile(default_status_path()).read() or {}).get("wireless") or {}
+        print(f"{state.get('state', 'unknown')}  {state.get('detail', '')}".rstrip())
+    else:
+        print("the host is not running")
+    return 0
+
+
 def service_command(action: str) -> int:
     from padbridge import service
     from padbridge.diagnostics.report import host_running
@@ -245,6 +273,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if command == "config":
         print(json.dumps(config.to_dict(), indent=2))
         return 0
+    if command == "wireless":
+        return wireless_command(config, args.switch)
     if command == "status":
         return status(config, args.json)
     configure_logging(config.log_level, config.log_format)

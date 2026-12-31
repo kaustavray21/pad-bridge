@@ -108,7 +108,7 @@ def test_report_running_with_session():
     text = format_report(SNAPSHOT, running=True, offline={})
     assert "running, pid 42" in text
     assert "tablet tcp:27200 -> host tcp:27200" in text
-    assert "pad-1 · abcdef01 · 1m 15s · rtt 2.0 ms" in text
+    assert "pad-1 · abcdef01 · usb · 1m 15s · rtt 2.0 ms" in text
     assert "OPD2305 (Android API 34)" in text
     for key in ("display", "capture", "encoder", "input"):
         assert f"\n{key}" in text
