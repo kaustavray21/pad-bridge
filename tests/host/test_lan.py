@@ -243,3 +243,13 @@ async def test_the_host_is_announced_only_while_listening(server, tmp_path):
     announcer.error = OSError("no Avahi")
     await listener.update(True)
     assert listener.state == "ready" and "not announced: no Avahi" in listener.detail
+
+
+async def test_a_vanished_tablet_is_dropped_even_while_a_send_to_it_is_stuck(server, lan):
+    """Regression: after a network change the heartbeat waited for the same stuck send."""
+    tablet = WirelessTablet(server.lan_port)
+    await tablet.connect()
+    await until(lambda: server.active is not None)
+    async with server.active._write_lock:  # as while video waits for a peer that is gone
+        await until(lambda: server.active is None, timeout=4)
+    tablet.close()

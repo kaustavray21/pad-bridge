@@ -850,5 +850,7 @@ class HostServer:
             if time.monotonic() - conn.last_rx > 5 * interval:
                 await conn.close("heartbeat timeout")
                 return
+            # Bounded: a send to a peer that is gone never ends, and this loop must notice it.
             with contextlib.suppress(Exception):
-                await conn.send({"type": "ping", "t_us": time.monotonic_ns() // 1000})
+                ping = {"type": "ping", "t_us": time.monotonic_ns() // 1000}
+                await asyncio.wait_for(conn.send(ping), interval)
