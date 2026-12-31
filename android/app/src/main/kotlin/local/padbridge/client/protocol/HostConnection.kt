@@ -7,6 +7,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONObject
@@ -42,8 +43,9 @@ sealed interface ConnectionState {
 
 /**
  * Client connection loop over the adb reverse port (PROTOCOL.md §1, §5): connect, handshake,
- * answer and send heartbeats, and reconnect after any failure. All socket I/O happens on one
- * background thread; [listener] is called from that thread.
+ * answer and send heartbeats, and reconnect after any failure. A reader thread only reads the
+ * socket; everything received is handled in order on the connection thread, which also calls
+ * [listener].
  */
 class HostConnection(
     private val credentials: () -> Credentials?,
@@ -273,6 +275,7 @@ class HostConnection(
         try {
             return sessionLoop(io, session, socket)
         } finally {
+            io.stopReader()
             currentIo = null
             outgoingInput.clear()
             mirrorOut.clear()
@@ -282,10 +285,11 @@ class HostConnection(
     private fun sessionLoop(io: FrameIo, session: Session, socket: Socket): String {
         var connected = ConnectionState.Connected(session)
         val hbNanos = session.heartbeatMs * 1_000_000L
-        // Short reads so geometry changes and keyframe requests go out promptly.
-        socket.soTimeout = minOf(session.heartbeatMs, POLL_MS)
-        var lastRx = System.nanoTime()
-        var lastPing = lastRx
+        // Silence this long means the transport is dead (§5.2). The reader then closes the
+        // socket, which also frees a thread stuck writing to it.
+        socket.soTimeout = 5 * session.heartbeatMs
+        io.startReader(socket)
+        var lastPing = System.nanoTime()
         var sentGeometryEpoch: Long? = null
         var streamEpoch: Long? = null
         var lastKeyframeRequest = 0L
@@ -312,8 +316,7 @@ class HostConnection(
             while (true) io.send(outgoingControl.poll() ?: break)
             val messages = io.poll(onVideo) { pcm -> audio?.onPcm(pcm) }
             val now = System.nanoTime()
-            if (messages != null) lastRx = now
-            for (message in messages.orEmpty()) {
+            for (message in messages) {
                 when (message.optString("type")) {
                     "stream_config" -> {
                         val config = StreamConfig.fromMessage(message)
@@ -380,7 +383,6 @@ class HostConnection(
                     }
                 }
             }
-            if (now - lastRx > 5 * hbNanos) return "heartbeat timeout"
             if (now - lastPing >= hbNanos) {
                 io.send(JSONObject().put("type", "ping").put("t_us", now / 1000))
                 lastPing = now
@@ -391,7 +393,9 @@ class HostConnection(
     }
 
     private companion object {
-        const val POLL_MS = 50
+        /** How long to wait for a frame before looking for geometry changes and requests to send. */
+        const val POLL_MS = 50L
+        const val READ_AHEAD_FRAMES = 64
         const val MAX_PENDING_INPUT = 256
         const val KEYFRAME_REQUEST_INTERVAL_NS = 500_000_000L
     }
@@ -405,6 +409,11 @@ class HostConnection(
         private val decoder = FrameDecoder()
         private val pending = ArrayDeque<Frame>()
         private val buf = ByteArray(65_536)
+        private val received = LinkedBlockingQueue<Received>(READ_AHEAD_FRAMES)
+        private var reader: Thread? = null
+        @Volatile private var failure: Exception? = null
+
+        private class Received(val frame: Frame?)
 
         @Synchronized
         fun send(message: JSONObject) {
@@ -424,19 +433,45 @@ class HostConnection(
             return Messages.decode(pending.removeFirst())
         }
 
-        /**
-         * Returns decoded control/input messages (video frames go to [onVideo]), or null if
-         * nothing arrived before the socket timeout.
-         */
-        fun poll(onVideo: (Frame) -> Unit = {}, onAudio: (ByteArray) -> Unit = {}): List<JSONObject>? {
-            try {
-                read()
-            } catch (e: SocketTimeoutException) {
-                return null
+        /** From now on a thread of its own reads the socket; [poll] returns what it received. */
+        fun startReader(socket: Socket) {
+            reader = Thread({
+                try {
+                    while (true) {
+                        while (pending.isNotEmpty()) received.put(Received(frame = pending.removeFirst()))
+                        read()
+                    }
+                } catch (e: InterruptedException) {
+                    // The session ended first.
+                } catch (e: Exception) {
+                    socket.closeQuietly()
+                    failure = if (e is SocketTimeoutException) IOException("heartbeat timeout") else e
+                    received.offer(Received(frame = null)) // wakes poll; a full queue wakes it anyway
+                }
+            }, "padbridge-read").apply {
+                isDaemon = true
+                start()
             }
+        }
+
+        fun stopReader() = reader?.interrupt()
+
+        /**
+         * Handles what arrived, waiting up to [POLL_MS] for the first frame: returns the
+         * control and input messages; video and audio go to the callbacks. Throws once the
+         * connection failed and everything received before that was handled.
+         */
+        fun poll(onVideo: (Frame) -> Unit = {}, onAudio: (ByteArray) -> Unit = {}): List<JSONObject> {
+            val frames = ArrayDeque<Frame>()
+            var next = received.poll(POLL_MS, TimeUnit.MILLISECONDS)
+            while (next != null && frames.size < READ_AHEAD_FRAMES) {
+                next.frame?.let(frames::add)
+                next = received.poll()
+            }
+            next?.frame?.let(frames::add)
+            if (frames.isEmpty() && received.isEmpty()) failure?.let { throw it }
             val out = mutableListOf<JSONObject>()
-            while (pending.isNotEmpty()) {
-                val frame = pending.removeFirst()
+            for (frame in frames) {
                 if (frame.channel == Channel.VIDEO) {
                     onVideo(frame)
                     continue
@@ -460,5 +495,13 @@ class HostConnection(
             if (n < 0) throw IOException("host closed the connection")
             pending.addAll(decoder.feed(buf, 0, n))
         }
+    }
+}
+
+internal fun Socket.closeQuietly() {
+    try {
+        close()
+    } catch (e: IOException) {
+        // Already gone.
     }
 }
