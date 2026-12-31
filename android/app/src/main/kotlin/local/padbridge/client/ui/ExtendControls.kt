@@ -9,7 +9,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,7 +57,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -68,31 +66,31 @@ import local.padbridge.client.PcAsk
 /**
  * Over the PC picture: one small button in the bottom-left corner (the least used part of
  * a desktop). It opens a sheet with sound, volume, and the way back Home. While the picture
- * is up the button slides away after [HIDE_AFTER_MS], leaving a thin line at the edge that a
- * tap or a drag pulls back out. Everything else on screen goes to the PC.
+ * is up the button slides away after [HIDE_AFTER_MS], leaving a thin line in its place: a
+ * tap there brings it back. Everything else on screen goes to the PC.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExtendControls(ui: AppUi, actions: UiActions) {
     var open by rememberSaveable { mutableStateOf(false) }
-    var pulledOut by remember { mutableStateOf(true) }
+    var buttonOut by remember { mutableStateOf(true) }
     // Nothing to uncover without a picture, and a screen reader needs a control that stays put.
     val canHide = ui.pcVisible && !touchExplorationEnabled()
-    LaunchedEffect(canHide, open, pulledOut) {
-        if (!canHide) pulledOut = true
-        if (canHide && !open && pulledOut) {
+    LaunchedEffect(canHide, open, buttonOut) {
+        if (!canHide) buttonOut = true
+        if (canHide && !open && buttonOut) {
             delay(HIDE_AFTER_MS)
-            pulledOut = false
+            buttonOut = false
         }
     }
-    val shown = pulledOut || !canHide
+    val shown = buttonOut || !canHide
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = !shown,
             modifier = Modifier.align(Alignment.BottomStart),
             enter = fadeIn(),
             exit = fadeOut(),
-        ) { EdgeLine { pulledOut = true } }
+        ) { HiddenLine { buttonOut = true } }
         AnimatedVisibility(
             visible = shown,
             modifier = Modifier.align(Alignment.BottomStart),
@@ -101,7 +99,7 @@ fun ExtendControls(ui: AppUi, actions: UiActions) {
         ) {
             FilledTonalIconButton(
                 onClick = { open = true },
-                modifier = Modifier.padding(12.dp).size(44.dp).alpha(0.7f),
+                modifier = Modifier.size(BUTTON_AREA).padding(12.dp).alpha(0.7f),
                 colors = IconButtonDefaults.filledTonalIconButtonColors(),
             ) { Icon(Icons.Rounded.Tune, "PadBridge controls") }
         }
@@ -150,22 +148,24 @@ fun ExtendControls(ui: AppUi, actions: UiActions) {
     }
 }
 
-/** The hidden button's line: thin to look at, wider to touch, and kept out of the Back swipe. */
+/**
+ * The hidden button's line: thin to look at, but a tap anywhere the button was brings it back.
+ * It stands in the middle of that place, not at the edge: OxygenOS drops the first tap within
+ * 24 dp of the edge. Kept out of the Back swipe, so that a finger that moves a little does not
+ * leave the page.
+ */
 @Composable
-private fun EdgeLine(onPull: () -> Unit) {
+private fun HiddenLine(onTap: () -> Unit) {
     Box(
         Modifier
-            .padding(bottom = 4.dp)
-            .size(width = 24.dp, height = 72.dp)
+            .size(BUTTON_AREA)
             .systemGestureExclusion()
-            .pointerInput(Unit) { detectHorizontalDragGestures { _, dx -> if (dx > 0) onPull() } }
-            .clickable(interactionSource = null, indication = null, onClickLabel = "Show PadBridge controls", onClick = onPull),
-        contentAlignment = Alignment.CenterStart,
+            .clickable(interactionSource = null, indication = null, onClickLabel = "Show PadBridge controls", onClick = onTap),
+        contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
-                .padding(start = 2.dp)
-                .size(width = 4.dp, height = 48.dp)
+                .size(width = 4.dp, height = 32.dp)
                 .background(Color.White.copy(alpha = 0.55f), CircleShape)
                 .border(0.5.dp, Color.Black.copy(alpha = 0.4f), CircleShape),
         )
@@ -185,6 +185,7 @@ private fun touchExplorationEnabled(): Boolean {
 }
 
 private const val HIDE_AFTER_MS = 4_000L
+private val BUTTON_AREA = 68.dp // the 44 dp button and the space around it
 
 /** The whole app UI for the current page. */
 @Composable

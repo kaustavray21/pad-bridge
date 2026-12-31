@@ -146,5 +146,5 @@ private fun startHint(ui: AppUi): String = when {
     ui.connected == null -> "Connect a USB cable, or choose a PC in Devices."
     ui.mode == Mode.MIRROR -> "Android will ask to share your screen: tap \"Start now\"."
     ui.mode == Mode.SECOND_SCREEN -> "The display shows a desktop with an app drawer; you can also open apps from here."
-    else -> "Tip: the handle at the bottom left brings you back here."
+    else -> "Tip: tap the small line at the bottom left to come back here."
 }
