@@ -1,6 +1,8 @@
 # Plan: a polished interface, nearby devices, and automatic connection
 
-Status (2026-12-31): **approved, in progress.** Branch: `feat/ui`, from `feat/wireless`,
+Status (2026-12-31): **in progress.** Built: A1-A6, B1, B2 (one commit).
+Still to check on the tablet: moving today's pairing, being found, pairing from the PC, and the
+PC's code dialog. Next: approval of the B2 look, then B3. Branch: `feat/ui`, from `feat/wireless`,
 because it builds on wireless discovery and pairing.
 
 ## 1. Goal
@@ -42,7 +44,8 @@ A tablet is visible only while its app is running. That is an Android limit.
   and a random ID. It opens no port: the tablet always makes the connection, as today.
 - **The PC window searches** through Avahi, only while the window is open.
 - **Pairing can start on either side.** From the PC: click Pair next to a tablet; the PC opens
-  its 2-minute pairing window and names that tablet's ID in its own announcement; the tablet
+  its 2-minute pairing window and announces a short-lived `_padbridge-ask._tcp` service with that
+  tablet's ID (Android reports new services reliably, but not changes to known ones); the tablet
   then asks "Pair with *desk*?". The 6-digit code and all security checks stay as they are.
 - **Automatic connection.** USB first, then the PC used last, then any other known PC that
   is visible. It never leaves a working connection for another PC. "Disconnect" stops it
