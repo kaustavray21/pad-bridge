@@ -56,3 +56,32 @@ def test_the_browser_follows_announcements(monkeypatch):
     assert browser.found == [] and len(freed) == 2
     browser._on_resolver("Found", found("Tab", [f"id={A}"]))  # a late answer
     assert browser.found == []
+
+
+def test_the_browser_listens_for_answers_before_it_asks(monkeypatch):
+    gi = pytest.importorskip("gi")
+    assert gi
+    from gi.repository import Gio
+
+    class Bus:
+        def call_sync(self, *a):
+            return type("Reply", (), {"unpack": lambda self: (":1.7",)})()
+
+        def signal_subscribe(self, sender, interface, member, path, *a):
+            order.append((sender, interface.rsplit(".", 1)[1], path))
+            return len(order)
+
+    order: list = []
+    monkeypatch.setattr(Gio, "bus_get_sync", lambda *a: Bus())
+    browser = NearbyBrowser(lambda: None)
+    monkeypatch.setattr(browser, "_prepare", lambda kind, args: f"/{kind}")
+    monkeypatch.setattr(browser, "_call", lambda path, kind, method, *a: order.append(method))
+    browser.start()
+    # Avahi's own bus name, and every resolver: both answers from its cache were lost before.
+    assert order == [
+        (":1.7", "ServiceResolver", None),
+        (":1.7", "ServiceBrowser", "/ServiceBrowser"),
+        "Start",
+    ]
+    browser._on_browser("ItemNew", item("Tab"))
+    assert order[3:] == ["Start"]

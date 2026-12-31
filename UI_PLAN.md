@@ -1,10 +1,9 @@
 # Plan: a polished interface, nearby devices, and automatic connection
 
-Status (2026-12-31): **in progress.** Built: A1-A6, B1-B3, C1, C2. Next: approval of the C2 look,
-then C3 (which also shortens the second-screen size labels, too long for a phone).
-Still to check, because PC and tablet were on two different Wi-Fi networks: finding each other,
-pairing from the PC with the code, and connecting from the PC. Branch: `feat/ui`, from
-`feat/wireless`, because it builds on wireless discovery and pairing.
+Status (2026-12-31): **in progress.** Built: A1-A6, B1-B3, C1, C2, and their look is approved.
+Checked on one Wi-Fi network: finding the tablet, pairing from the PC with the code, and
+disconnecting and connecting from the PC. Next: C3 (which also shortens the second-screen size
+labels, too long for a phone).
 
 ## 1. Goal
 

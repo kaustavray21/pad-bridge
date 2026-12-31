@@ -72,6 +72,7 @@ class NearbyBrowser:
         self._bus: Any = None
         self._subscriptions: list[int] = []
         self._browser: str | None = None
+        self._owner: str | None = None  # Avahi's unique name on the bus
         self._resolvers: dict[tuple[int, str], str] = {}
         self._found: dict[tuple[int, str], Nearby] = {}
         self.error = ""
@@ -91,6 +92,16 @@ class NearbyBrowser:
             self._browser = self._prepare(
                 "ServiceBrowser", GLib.Variant("(iissu)", (ANY_INTERFACE, IPV4, APP_TYPE, "", 0))
             )
+            # GLib drops signals from a well-known name until it has looked up who owns it, and
+            # Avahi answers from its cache before that. So subscribe to the owner itself.
+            self._owner = self._bus.call_sync(
+                "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                "GetNameOwner", GLib.Variant("(s)", (BUS,)), None,
+                Gio.DBusCallFlags.NONE, 2000, None,
+            ).unpack()[0]  # fmt: skip
+            # For every resolver, before any exists: a cached answer comes at once, and
+            # subscribing to each resolver after making it was too late.
+            self._subscribe("ServiceResolver", None, self._on_resolver)
             self._subscribe("ServiceBrowser", self._browser, self._on_browser)
             self._call(self._browser, "ServiceBrowser", "Start")
         except GLib.Error as exc:
@@ -124,12 +135,12 @@ class NearbyBrowser:
             BUS, path, f"{BUS}.{kind}", "Free", None, None, Gio.DBusCallFlags.NONE, 2000, None, None
         )
 
-    def _subscribe(self, kind: str, path: str, handler: Callable[..., None]) -> None:
+    def _subscribe(self, kind: str, path: str | None, handler: Callable[..., None]) -> None:
         from gi.repository import Gio
 
         self._subscriptions.append(
             self._bus.signal_subscribe(
-                BUS, f"{BUS}.{kind}", None, path, None, Gio.DBusSignalFlags.NONE,
+                self._owner, f"{BUS}.{kind}", None, path, None, Gio.DBusSignalFlags.NONE,
                 lambda _bus, _sender, _path, _iface, name, args: handler(name, args.unpack()),
             )
         )  # fmt: skip
@@ -145,7 +156,6 @@ class NearbyBrowser:
             try:
                 path = self._prepare("ServiceResolver", GLib.Variant("(iisssiu)", query))
                 self._resolvers[interface, name] = path
-                self._subscribe("ServiceResolver", path, self._on_resolver)
                 self._call(path, "ServiceResolver", "Start")
             except GLib.Error:
                 return  # it left again
