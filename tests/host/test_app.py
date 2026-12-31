@@ -51,6 +51,7 @@ async def host(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(app, "Adb", NoAdb)
     monkeypatch.setattr(app, "VideoService", FakeVideo)
+    monkeypatch.setattr(app, "AvahiAnnouncer", lambda: None)
     monkeypatch.setattr(app, "SystemVolume", lambda: None)
     monkeypatch.setattr(app, "SoundOutputs", lambda: None)
     monkeypatch.setattr(app, "physical_outputs", list)

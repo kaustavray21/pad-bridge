@@ -7,10 +7,10 @@ import json
 import logging
 import os
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from padbridge.pairing import default_state_dir
 from padbridge.transport.identity import Identity, load_or_create
@@ -74,6 +74,14 @@ class WirelessSwitch:
         temporary.replace(self.path)
 
 
+class Announcer(Protocol):
+    """How clients find the host (transport/discovery.py). Methods may block."""
+
+    def announce(self, addresses: Sequence[Address], port: int, fingerprint: bytes) -> None: ...
+    def healthy(self) -> bool: ...
+    def withdraw(self) -> None: ...
+
+
 class LanListener:
     """Starts, stops, and rebinds the TLS listener; `update` runs on every host poll."""
 
@@ -85,12 +93,14 @@ class LanListener:
         *,
         identity: Callable[[], Identity] = load_or_create,
         addresses: Callable[[str | None], list[Address]] = lan_addresses,
+        announcer: Announcer | None = None,
     ) -> None:
         self._server = server
         self._port = port
         self._interface = interface
         self._load_identity = identity
         self._find_addresses = addresses
+        self._announcer = announcer
         self.identity: Identity | None = None
         self.addresses: list[Address] = []  # bound now
         self.state = "off"
@@ -128,13 +138,29 @@ class LanListener:
                 )
                 self.addresses = wanted
             places = ", ".join(f"{a.ip}:{self._server.lan_port}" for a in self.addresses)
-            self._set("ready", places)
+            self._set("ready", places + await self._announce())
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             await self.stop()
             self._set("failed", str(exc))
 
+    async def _announce(self) -> str:
+        """Keep the announcement up. A failure only costs discovery, so it is just reported."""
+        announcer, port = self._announcer, self._server.lan_port
+        if announcer is None or self.identity is None or port is None:
+            return ""
+        try:
+            if not await asyncio.to_thread(announcer.healthy):
+                await asyncio.to_thread(
+                    announcer.announce, self.addresses, port, self.identity.fingerprint
+                )
+        except (OSError, ImportError) as exc:
+            return f" (not announced: {exc})"
+        return ""
+
     async def stop(self) -> None:
         if self.addresses:
+            if self._announcer is not None:
+                await asyncio.to_thread(self._announcer.withdraw)
             self.addresses = []
             await self._server.stop_lan()
 

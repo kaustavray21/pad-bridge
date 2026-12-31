@@ -201,3 +201,45 @@ def test_the_switch_is_off_until_turned_on(tmp_path):
     assert not switch.on
     switch.path.write_text("[1]")
     assert not switch.on
+
+
+class FakeAnnouncer:
+    def __init__(self):
+        self.calls, self.up, self.error = [], False, None
+
+    def announce(self, addresses, port, fingerprint):
+        if self.error:
+            raise self.error
+        self.up = True
+        self.calls.append(([a.ip for a in addresses], port, len(fingerprint)))
+
+    def healthy(self):
+        return self.up
+
+    def withdraw(self):
+        self.up = False
+        self.calls.append("withdraw")
+
+
+async def test_the_host_is_announced_only_while_listening(server, tmp_path):
+    announcer = FakeAnnouncer()
+    listener = LanListener(
+        server, 0,
+        identity=lambda: load_or_create(tmp_path / "id.pem"),
+        addresses=lambda _only: LOCAL,
+        announcer=announcer,
+    )  # fmt: skip
+    await listener.update(False)
+    assert announcer.calls == []
+    await listener.update(True)
+    await listener.update(True)
+    announced = (["127.0.0.1"], server.lan_port, 32)
+    assert announcer.calls == [announced]
+    announcer.up = False  # Avahi restarted
+    await listener.update(True)
+    assert announcer.calls == [announced, announced]
+    await listener.update(False)
+    assert announcer.calls[-1] == "withdraw"
+    announcer.error = OSError("no Avahi")
+    await listener.update(True)
+    assert listener.state == "ready" and "not announced: no Avahi" in listener.detail

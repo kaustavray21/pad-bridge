@@ -30,6 +30,7 @@ from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.second_screen import server_jar
 from padbridge.second_screen.session import SecondScreen, TabletSound
 from padbridge.transport.adb import Adb, AdbError
+from padbridge.transport.discovery import AvahiAnnouncer
 from padbridge.transport.lan import LanListener, WirelessSwitch
 from padbridge.transport.server import HostServer
 from padbridge.volume import SystemVolume
@@ -267,7 +268,9 @@ async def run_host(
         else None
     )
     supervisor_ref[0] = supervisor
-    lan = LanListener(server, config.wireless_port, config.wireless_interface)
+    lan = LanListener(
+        server, config.wireless_port, config.wireless_interface, announcer=AvahiAnnouncer()
+    )
     wireless = WirelessSwitch()
     publisher: asyncio.Task[None] | None = None
     audio = AudioOutput(server.push_audio)
@@ -454,6 +457,7 @@ async def run_host(
                 await publisher
         status_file.remove()
         await asyncio.to_thread(video.close)
+        await lan.stop()
         await server.close()
         if supervisor:
             await asyncio.to_thread(supervisor.remove)
