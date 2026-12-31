@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -58,20 +58,25 @@ fun Page(maxWidth: Dp = 960.dp, content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-/** The page's name, with a way [back] if it has one, and what belongs at the other end. */
+/** The page's name, with the button of the side panel where that is hidden, and what belongs at the other end. */
 @Composable
-fun PageHeader(title: String, back: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
+fun PageHeader(title: String, trailing: @Composable () -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp),
         horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically,
     ) {
-        back?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } }
+        PanelButton()
         Text(
             title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         trailing()
     }
+}
+
+@Composable
+fun PanelButton() {
+    LocalOpenPanel.current?.let { open -> IconButton(onClick = open) { Icon(Icons.Rounded.Menu, "Menu") } }
 }
 
 /** A group of settings or facts that belong together. */

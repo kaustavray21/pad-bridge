@@ -50,6 +50,7 @@ fun SecondScreenPage(ui: AppUi, actions: UiActions) {
     val displayName = ui.displays.firstOrNull { it.id == status?.display }?.name ?: ui.chosenDisplay?.name ?: "the PC display"
     Page(maxWidth = 960.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            PanelButton()
             Box(Modifier.size(64.dp).clip(CircleShape).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Widgets, null, Modifier.size(32.dp), tint = colors.onPrimaryContainer)
             }
@@ -65,7 +66,7 @@ fun SecondScreenPage(ui: AppUi, actions: UiActions) {
                     color = colors.onSurfaceVariant,
                 )
             }
-            StatusChip(ui.state)
+            if (!LocalNarrow.current) StatusChip(ui.state)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FilledTonalButton(onClick = actions::backToApps) {

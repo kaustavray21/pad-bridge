@@ -164,7 +164,7 @@ def pair_wireless() -> int:
         for event in client.events():
             kind, detail = event.get("event"), event.get("detail", "")
             if kind == "open":
-                print("In PadBridge on the device, tap Connect wirelessly and choose this PC.")
+                print("In PadBridge on the device, open Devices and choose this PC.")
             elif kind == "code":
                 code = f"{event['code'][:3]} {event['code'][3:]}"
                 question = f"Does {event['device'] or 'the device'} show {code}? [y/N] "

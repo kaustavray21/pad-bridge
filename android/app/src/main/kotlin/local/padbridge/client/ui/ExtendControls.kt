@@ -26,6 +26,7 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Tune
@@ -138,10 +139,11 @@ fun ExtendControls(ui: AppUi, actions: UiActions) {
                     Spacer(Modifier.width(8.dp))
                     Text("Change mode")
                 }
-                OutlinedButton(onClick = { open = false; actions.disconnect() }) {
-                    Icon(Icons.Rounded.LinkOff, null, Modifier.size(18.dp))
+                val connected = ui.connected != null
+                OutlinedButton(onClick = { open = false; if (connected) actions.disconnect() else actions.openDevices() }) {
+                    Icon(if (connected) Icons.Rounded.LinkOff else Icons.Rounded.Devices, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Disconnect")
+                    Text(if (connected) "Disconnect" else "Devices")
                 }
             }
         }
@@ -190,12 +192,16 @@ fun PadBridgeApp(ui: AppUi, actions: UiActions) {
     // Nothing bright belongs next to the picture, so its controls are dark in every theme.
     PadBridgeTheme(if (ui.screen == Screen.EXTEND) ThemeChoice.DARK else ui.theme) {
         when (ui.screen) {
-            Screen.HOME -> HomeScreen(ui, actions)
-            Screen.CONNECT -> ConnectScreen(ui, actions)
-            Screen.SETTINGS -> SettingsScreen(ui, actions)
             Screen.EXTEND -> ExtendControls(ui, actions)
-            Screen.MIRRORING -> if (ui.mirror != null) MirrorScreen(ui, actions) else HomeScreen(ui, actions)
-            Screen.SECOND_SCREEN -> SecondScreenPage(ui, actions)
+            else -> WithSidePanel(ui, actions) {
+                when (ui.screen) {
+                    Screen.DEVICES -> DevicesScreen(ui, actions)
+                    Screen.SETTINGS -> SettingsScreen(ui, actions)
+                    Screen.MIRRORING -> if (ui.mirror != null) MirrorScreen(ui, actions) else HomeScreen(ui, actions)
+                    Screen.SECOND_SCREEN -> SecondScreenPage(ui, actions)
+                    else -> HomeScreen(ui, actions)
+                }
+            }
         }
         ui.pairAsk?.let { PairAskDialog(it, actions) }
     }

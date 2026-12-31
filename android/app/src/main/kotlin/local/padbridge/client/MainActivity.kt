@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.ComposeView
 import android.content.ComponentName
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.IBinder
 import android.graphics.Color
@@ -48,6 +49,8 @@ import local.padbridge.client.ui.MirrorRun
 import local.padbridge.client.ui.PadBridgeApp
 import local.padbridge.client.ui.Screen
 import local.padbridge.client.ui.StatsLine
+import local.padbridge.client.ui.pageFor
+import local.padbridge.client.ui.pcList
 import local.padbridge.client.ui.ThemeChoice
 import local.padbridge.client.ui.UiActions
 import local.padbridge.client.video.DecoderStats
@@ -69,6 +72,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     private var screen = Screen.HOME
     /** The connection a second screen was started on: it dies with that connection. */
     private var secondScreenSession: String? = null
+    private var mirrorShown = false
     private val prefs by lazy { getSharedPreferences("mirror", MODE_PRIVATE) }
     private val settings by lazy { AppSettings(this) }
     /** Mirror the user chose, waiting for Android's screen-capture consent. */
@@ -101,6 +105,8 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
                 screen = Screen.SECOND_SCREEN
                 loadApps()
             }
+            ui = ui.copy(deviceName = s.identity.name)
+            if (screen == Screen.DEVICES) s.choosePc(true)
             s.addListener(this@MainActivity)
             onPairAsk(s.pairAsk)
         }
@@ -226,13 +232,19 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
     override fun onDisconnect() = finish()
 
-    override fun onPcsFound(pcs: List<FoundPc>) {
-        ui = ui.copy(foundPcs = pcs)
+    override fun onPcsFound(pcs: List<FoundPc>) = showPcs()
+
+    override fun onNetwork(connected: Boolean) = showPcs()
+
+    /** The Devices page: paired PCs and those found on this network. */
+    private fun showPcs() {
+        val s = service ?: return
+        if (screen != Screen.DEVICES) return
+        val pcs = pcList(s.pcs(), s.finder.found, state, s.chosen, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
+        ui = ui.copy(pcs = pcs, wifi = s.onNetwork, pairing = s.pairingState)
     }
 
-    override fun onPairing(state: PairingState) {
-        ui = ui.copy(pairing = state)
-    }
+    override fun onPairing(state: PairingState) = showPcs()
 
     override fun onPairAsk(ask: PcAsk?) {
         ui = ui.copy(pairAsk = ask)
@@ -240,22 +252,49 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
     override fun answerAsk(pair: Boolean) {
         val s = service ?: return
-        if (pair) openConnect()
+        if (pair) openDevices()
         s.answerAsk(pair)
     }
 
-    override fun openConnect() {
-        val s = service ?: return
-        s.choosePc(true)
-        ui = ui.copy(foundPcs = s.finder.found, pairing = s.pairingState)
-        screen = Screen.CONNECT
+    /** Leaving the Devices page ends its search, and a pairing with it. */
+    private fun open(page: Screen) {
+        if (screen == Screen.DEVICES && page != Screen.DEVICES) service?.choosePc(false)
+        screen = page
         refresh()
     }
 
-    override fun closeConnect() {
-        service?.choosePc(false)
-        ui = ui.copy(pairing = null)
-        goHome()
+    override fun openDevices() {
+        service?.choosePc(true)
+        open(Screen.DEVICES)
+    }
+
+    override fun closePairing() {
+        service?.run {
+            choosePc(false)
+            choosePc(true) // keep searching
+        }
+        showPcs()
+    }
+
+    override fun connectTo(keyId: String) {
+        service?.connectTo(keyId)
+        showPcs()
+    }
+
+    override fun setAuto(keyId: String, on: Boolean) {
+        service?.setAuto(keyId, on)
+        showPcs()
+    }
+
+    override fun forgetPc(keyId: String) {
+        service?.forget(keyId)
+        showPcs()
+    }
+
+    override fun renameDevice(name: String) {
+        val s = service ?: return
+        s.rename(name)
+        ui = ui.copy(deviceName = s.identity.name)
     }
 
     override fun pairWith(address: HostAddress) {
@@ -271,24 +310,23 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         val s = service
         val session = s?.mirror
         val connected = state as? ConnectionState.Connected
-        val leaving = screen
-        if (screen == Screen.MIRRORING && s != null && session == null) screen = Screen.HOME // mirror ended
         val second = connected?.secondScreen
-        if (second?.running == true) screen = Screen.SECOND_SCREEN
         val sessionId = connected?.session?.sessionId
         if (second?.running == true) secondScreenSession = sessionId
-        val lost = secondScreenSession != null && sessionId != secondScreenSession
-        if (screen == Screen.SECOND_SCREEN && lost) {
-            screen = Screen.HOME // the USB connection dropped, and the second screen with it
+        var modeEnded = false
+        // It ends on the PC, or with the USB connection it ran on.
+        if (secondScreenSession != null && (sessionId != secondScreenSession || second?.running == false)) {
             secondScreenSession = null
+            modeEnded = true
+            if (second?.state == "failed") android.widget.Toast.makeText(this, second.detail, android.widget.Toast.LENGTH_LONG).show()
         }
-        if (screen == Screen.SECOND_SCREEN && second != null && !second.running) {
-            secondScreenSession = null
-            screen = Screen.HOME
-            if (second.state == "failed") android.widget.Toast.makeText(this, second.detail, android.widget.Toast.LENGTH_LONG).show()
+        if (s != null) {
+            if (mirrorShown && session == null) modeEnded = true
+            mirrorShown = session != null
+            screen = pageFor(screen, mirroring = session != null, secondScreen = secondScreenSession != null)
         }
         // The tablet's sound goes back to the tablet when a mode that moved it ends.
-        if (leaving != screen && screen == Screen.HOME && connected?.tabletAudio?.output?.let { it != "tablet" } == true) {
+        if (modeEnded && connected?.tabletAudio?.output?.let { it != "tablet" } == true) {
             s?.connection?.setTabletAudio("tablet")
         }
         ui = ui.copy(
@@ -303,6 +341,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
             },
             pcVisible = screen == Screen.EXTEND && stats?.streamDecoded?.let { it > 0 } == true,
         )
+        showPcs()
         render()
     }
 
@@ -407,7 +446,9 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
     override fun stopSecondScreen() {
         service?.connection?.stopSecondScreen()
-        if (ui.secondScreen?.running != true) goHome() // nothing running on the PC: just leave
+        if (ui.secondScreen?.running == true) return
+        secondScreenSession = null // nothing running on the PC: just leave
+        goHome()
     }
 
     /** Launchable apps for "Open an app on the TV", read once in the background. */
@@ -435,15 +476,9 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         }.start()
     }
 
-    override fun goHome() {
-        screen = Screen.HOME
-        refresh()
-    }
+    override fun goHome() = open(Screen.HOME)
 
-    override fun openSettings() {
-        screen = Screen.SETTINGS
-        refresh()
-    }
+    override fun openSettings() = open(Screen.SETTINGS)
 
     override fun selectTheme(theme: ThemeChoice) {
         settings.theme = theme
@@ -454,8 +489,10 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         moveTaskToBack(true)
     }
 
+    /** Stays disconnected until the user connects again; the app stays open for that. */
     override fun disconnect() {
-        startService(Intent(this, PadBridgeService::class.java).setAction(PadBridgeService.ACTION_DISCONNECT))
+        service?.disconnect()
+        if (screen == Screen.EXTEND) goHome() else refresh() // no picture without the PC
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -465,7 +502,6 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
     override fun onState(newState: ConnectionState) {
         state = newState
-        if (service?.mirror != null) screen = Screen.MIRRORING
         val hostVolume = (newState as? ConnectionState.Connected)?.volume
         if (hostVolume == null) {
             pcVolume = null
@@ -526,6 +562,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         }
         overlay.setBackgroundColor(if (playing) 0x66000000 else Color.TRANSPARENT)
         overlay.text = if (playing) overlayText(state as ConnectionState.Connected, s!!) else statusText(BuildConfig.VERSION_NAME, state)
+        followOrientation()
         root.removeCallbacks(rerender)
         val remaining = if (playing) {
             statsLine.remainingMs((state as ConnectionState.Connected).session.sessionId, android.os.SystemClock.uptimeMillis())
@@ -534,6 +571,13 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         }
         if (remaining > 0) root.postDelayed(rerender, remaining)
         showOverlay(!playing || remaining > 0 || ui.keepStats)
+    }
+
+    /** Tablets stay in landscape. A phone is held as the user likes, except to see the PC's wide picture. */
+    private fun followOrientation() {
+        val phone = resources.configuration.smallestScreenWidthDp < PHONE_BELOW_DP
+        val wanted = if (phone && screen != Screen.EXTEND) ActivityInfo.SCREEN_ORIENTATION_USER else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (requestedOrientation != wanted) requestedOrientation = wanted
     }
 
     /** Shows the diagnostic text at once, or fades it out. */
@@ -623,6 +667,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         /** How long a local volume change outranks the host's possibly older report. */
         private const val LOCAL_VOLUME_HOLD_MS = 1_000L
         private const val FADE_MS = 400L
+        private const val PHONE_BELOW_DP = 600
         private const val DEFAULT_W = 1792
         private const val DEFAULT_H = 1280
 
@@ -637,7 +682,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
         fun statusText(versionName: String, state: ConnectionState): String {
             val host = when (state) {
-                ConnectionState.NotPaired -> "not paired — open the controls, choose Change mode, then Connect wirelessly"
+                ConnectionState.NotPaired -> "not paired — open the controls, choose Change mode, then Devices"
                 ConnectionState.Connecting -> "connecting…"
                 ConnectionState.Idle -> "disconnected"
                 is ConnectionState.Connected -> "connected · session ${state.session.sessionId.take(8)}" +

@@ -2,8 +2,6 @@ package local.padbridge.client.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,46 +9,23 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /** Home: pick what PadBridge should do, set it up, and start it. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(ui: AppUi, actions: UiActions) {
     Page {
-        PageHeader("PadBridge") { StatusChip(ui.state) }
-        FlowRow {
-            TextButton(onClick = actions::openConnect) {
-                Icon(Icons.Rounded.Wifi, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Connect wirelessly")
-            }
-            TextButton(onClick = actions::disconnect) {
-                Icon(Icons.Rounded.LinkOff, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Disconnect")
-            }
-            TextButton(onClick = actions::openSettings) {
-                Icon(Icons.Rounded.Settings, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Settings")
-            }
-        }
+        PageHeader(if (LocalNarrow.current) "Home" else "What would you like to do?") { ConnectionButton(ui.state, actions::openDevices) }
         Modes(ui, actions)
         Panel {
             when (ui.mode) {
@@ -168,7 +143,7 @@ fun canStart(ui: AppUi): Boolean = ui.connected != null && when (ui.mode) {
 }
 
 private fun startHint(ui: AppUi): String = when {
-    ui.connected == null -> "Connect to the PC with USB, or tap Connect wirelessly."
+    ui.connected == null -> "Connect a USB cable, or choose a PC in Devices."
     ui.mode == Mode.MIRROR -> "Android will ask to share your screen: tap \"Start now\"."
     ui.mode == Mode.SECOND_SCREEN -> "The display shows a desktop with an app drawer; you can also open apps from here."
     else -> "Tip: the handle at the bottom left brings you back here."

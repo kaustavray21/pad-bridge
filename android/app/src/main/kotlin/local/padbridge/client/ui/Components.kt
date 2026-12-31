@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,8 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Cast
@@ -30,6 +33,7 @@ import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -44,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import local.padbridge.client.mirror.MirrorQuality
 import local.padbridge.client.protocol.ConnectionState
@@ -115,12 +120,30 @@ fun Pill(text: String) {
     }
 }
 
+/** The PC and its state in short; opens the Devices page. */
+@Composable
+fun ConnectionButton(state: ConnectionState, onClick: () -> Unit) {
+    val status = LocalStatusColors.current
+    val dot = when (state) {
+        is ConnectionState.Connected -> status.good
+        ConnectionState.NotPaired, is ConnectionState.AuthFailed -> status.problem
+        ConnectionState.Connecting, is ConnectionState.Disconnected -> status.waiting
+        ConnectionState.Idle -> status.off
+    }
+    FilledTonalButton(onClick = onClick, contentPadding = PaddingValues(start = Space.l, end = Space.m)) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+        Spacer(Modifier.width(Space.s))
+        Text(connectionLabel(state), Modifier.widthIn(max = 200.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp))
+    }
+}
+
 @Composable
 fun StatusChip(state: ConnectionState) {
     val status = LocalStatusColors.current
     val (dot, text) = when (state) {
         is ConnectionState.Connected -> status.good to ((if (state.wireless) "Connected over Wi-Fi" else "Connected over USB") + (state.rttMs?.let { " · %.0f ms".format(it) } ?: ""))
-        ConnectionState.NotPaired -> status.problem to "Not paired: tap Connect wirelessly"
+        ConnectionState.NotPaired -> status.problem to "Not paired"
         is ConnectionState.AuthFailed -> status.problem to "Pairing rejected: pair again"
         ConnectionState.Connecting -> status.waiting to "Connecting…"
         ConnectionState.Idle -> status.off to "Disconnected"

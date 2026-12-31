@@ -1,24 +1,35 @@
 package local.padbridge.client.ui
 
-import local.padbridge.client.FoundPc
+import androidx.compose.ui.graphics.ImageBitmap
 import local.padbridge.client.PcAsk
 import local.padbridge.client.mirror.MirrorQuality
-import local.padbridge.client.protocol.HostAddress
-import local.padbridge.client.protocol.PairingState
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.protocol.DisplayInfo
-import androidx.compose.ui.graphics.ImageBitmap
+import local.padbridge.client.protocol.HostAddress
 import local.padbridge.client.protocol.MirrorStatus
+import local.padbridge.client.protocol.PairingState
 import local.padbridge.client.protocol.SecondScreenStatus
-import local.padbridge.client.protocol.TabletAudioStatus
 import local.padbridge.client.protocol.SoundOutput
+import local.padbridge.client.protocol.TabletAudioStatus
 import local.padbridge.client.protocol.VolumeState
 
 /** What the user wants PadBridge to do (MODES_SECOND_SCREEN_PLAN.md §3). */
 enum class Mode { EXTEND, MIRROR, SECOND_SCREEN }
 
 /** Which page the app shows. */
-enum class Screen { HOME, CONNECT, SETTINGS, EXTEND, MIRRORING, SECOND_SCREEN }
+enum class Screen { HOME, DEVICES, SETTINGS, EXTEND, MIRRORING, SECOND_SCREEN }
+
+/**
+ * The page to show after something changed. A running mirror or second screen has a page of its
+ * own, but never pulls the user away from Devices or Settings; Home leads back to it.
+ */
+fun pageFor(current: Screen, mirroring: Boolean, secondScreen: Boolean): Screen = when {
+    current == Screen.DEVICES || current == Screen.SETTINGS -> current
+    mirroring -> Screen.MIRRORING
+    secondScreen -> Screen.SECOND_SCREEN
+    current == Screen.MIRRORING || current == Screen.SECOND_SCREEN -> Screen.HOME
+    else -> current
+}
 
 /** An app that can be opened on the second screen. */
 data class LaunchableApp(val packageName: String, val label: String, val icon: ImageBitmap?)
@@ -49,8 +60,12 @@ data class AppUi(
     val pcVisible: Boolean = false,
     /** Keep the stats line on screen instead of hiding it after connecting. */
     val keepStats: Boolean = false,
-    /** PCs found on this network, for the Connect page. */
-    val foundPcs: List<FoundPc> = emptyList(),
+    /** Paired and nearby PCs, for the Devices page. */
+    val pcs: List<PcEntry> = emptyList(),
+    /** On a local network, so that PCs can be found. */
+    val wifi: Boolean = true,
+    /** What PCs call this device. */
+    val deviceName: String = "",
     val pairing: PairingState? = null,
     /** A PC asking to pair with this device. */
     val pairAsk: PcAsk? = null,
@@ -91,8 +106,12 @@ interface UiActions {
     fun goHome()
     fun openSettings()
     fun selectTheme(theme: ThemeChoice)
-    fun openConnect()
-    fun closeConnect()
+    fun openDevices()
+    fun closePairing()
+    fun connectTo(keyId: String)
+    fun setAuto(keyId: String, on: Boolean)
+    fun forgetPc(keyId: String)
+    fun renameDevice(name: String)
     fun pairWith(address: HostAddress)
     fun answerCode(same: Boolean)
     fun answerAsk(pair: Boolean)

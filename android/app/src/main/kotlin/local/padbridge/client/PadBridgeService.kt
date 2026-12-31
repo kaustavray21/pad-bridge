@@ -48,6 +48,8 @@ class PadBridgeService : Service() {
         fun onStats(stats: DecoderStats) = Unit
         /** PCs announcing PadBridge on this network, while looking for one. */
         fun onPcsFound(pcs: List<FoundPc>) = Unit
+        /** This device joined or left a local network. */
+        fun onNetwork(connected: Boolean) = Unit
         fun onPairing(state: PairingState) = Unit
         /** A PC asks to pair with this device; null once it stopped asking. */
         fun onPairAsk(ask: PcAsk?) = Unit
@@ -121,8 +123,12 @@ class PadBridgeService : Service() {
                     finder.start()
                 }
                 connection.retryNow()
+                listeners.forEach { it.onNetwork(true) }
             },
-            onLost = { connection.networkLost() },
+            onLost = {
+                connection.networkLost()
+                listeners.forEach { it.onNetwork(false) }
+            },
         )
         announcer = AppAnnouncer(this, identity)
         finder = PcFinder(this, ::onFound)
@@ -302,7 +308,8 @@ class PadBridgeService : Service() {
     }
 
     /** The PC the user chose, until something connects; and whether they disconnected. */
-    @Volatile private var chosen: String? = null
+    @Volatile var chosen: String? = null
+        private set
     @Volatile private var paused = false
 
     private fun attempts(): List<Attempt>? {
@@ -314,6 +321,14 @@ class PadBridgeService : Service() {
     }
 
     fun pcs(): List<Pc> = store.load()
+
+    val onNetwork: Boolean get() = network.connected
+
+    /** PCs see the new name at once if they are searching, else with the next connection. */
+    fun rename(name: String) {
+        identity.name = name
+        announcer.restart()
+    }
 
     /** Connect to this PC now, leaving another one if needed. */
     fun connectTo(keyId: String) {

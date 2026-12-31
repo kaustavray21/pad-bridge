@@ -34,6 +34,7 @@ fun MirrorScreen(ui: AppUi, actions: UiActions) {
     val colors = MaterialTheme.colorScheme
     Page(maxWidth = 820.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            PanelButton()
             Box(Modifier.size(64.dp).clip(CircleShape).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Cast, null, Modifier.size(32.dp), tint = colors.onPrimaryContainer)
             }
@@ -42,7 +43,7 @@ fun MirrorScreen(ui: AppUi, actions: UiActions) {
                 Text("Mirroring to ${run.displayName}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text(mirrorStatus(run), color = colors.onSurfaceVariant)
             }
-            StatusChip(ui.state)
+            if (!LocalNarrow.current) StatusChip(ui.state)
         }
         Text(
             "${run.quality.label} · ${run.framesSent} frames sent",

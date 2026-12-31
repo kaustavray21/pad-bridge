@@ -22,6 +22,7 @@ class LocalNetwork(context: Context, private val onAvailable: () -> Unit, privat
     )?.apply { setReferenceCounted(false) }
 
     @Volatile private var network: Network? = null
+    val connected: Boolean get() = network != null
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
