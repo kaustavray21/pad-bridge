@@ -45,6 +45,7 @@ class Pairing(
     private val model: String,
     private val androidSdk: Int,
     private val replaces: String?,
+    private val newSocket: () -> Socket = ::Socket,
     private val onPaired: (Credentials) -> Boolean,
     private val onState: (PairingState) -> Unit,
 ) {
@@ -88,7 +89,7 @@ class Pairing(
     }
 
     private fun pair(): PairingState {
-        val tls = PinnedTls.connect(address, expected = null, CONNECT_TIMEOUT_MS)
+        val tls = PinnedTls.connect(address, expected = null, CONNECT_TIMEOUT_MS, newSocket)
         socket = tls.socket
         val io = HostConnection.FrameIo(tls.socket.getInputStream(), tls.socket.getOutputStream())
         this.io = io

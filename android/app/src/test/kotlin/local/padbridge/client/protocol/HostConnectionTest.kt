@@ -43,6 +43,7 @@ class HostConnectionTest {
         routes = { routes },
         retryDelayMs = 50,
         authRetryDelayMs = 50,
+        usbProbeMs = 50,
         geometry = { geometryMessage },
         video = object : VideoSink {
             override fun onStreamConfig(config: StreamConfig) { streamConfigs.put(config) }
@@ -319,6 +320,35 @@ class HostConnectionTest {
         assertEquals(99L, host.recvType("pong").getLong("echo_t_us"))
         conn.stop()
         assertEquals("user", host.recvType("bye").getString("reason"))
+    }
+
+    @Test
+    fun aCableTakesOverFromWifi() {
+        val port = server.localPort.also { server.close() }
+        connect(Credentials("pad-01", key), listOf(UsbRoute(port), LanRoute(lanAddress, TestTls.fingerprint("pc"))))
+        val wifi = FakeHostSide(lanServer.accept(), key)
+        assertEquals(true, awaitState<ConnectionState.Connected>().wireless)
+        ServerSocket(port, 5, InetAddress.getLoopbackAddress()).use { usb ->
+            val challenge = JSONObject().put("type", "challenge").put("host_nonce", Base64.getEncoder().encodeToString(ByteArray(32)))
+            usb.accept().use { it.getOutputStream().write(Framing.encode(Messages.encode(challenge))); it.getInputStream().read() }
+            assertEquals("restart", wifi.recvType("bye").getString("reason"))
+            wifi.socket.close()
+            FakeHostSide(usb.accept(), key)
+            assertEquals(false, generateSequence { awaitState<ConnectionState.Connected>() }.first { !it.wireless }.wireless)
+        }
+    }
+
+    @Test
+    fun aLostNetworkEndsTheSessionAtOnceAndItComesBack() {
+        val port = server.localPort.also { server.close() }
+        val conn = connect(Credentials("pad-01", key), listOf(UsbRoute(port), LanRoute(lanAddress, TestTls.fingerprint("pc"))))
+        val first = FakeHostSide(lanServer.accept(), key)
+        awaitState<ConnectionState.Connected>()
+        conn.networkLost()
+        first.socket.close()
+        awaitState<ConnectionState.Disconnected>()
+        FakeHostSide(lanServer.accept(), key)
+        assertEquals(true, awaitState<ConnectionState.Connected>().wireless)
     }
 
     @Test

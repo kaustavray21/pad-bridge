@@ -65,6 +65,7 @@ class PadBridgeService : Service() {
         private set
     private val speaker = AudioPlayer()
     private lateinit var store: PairingStore
+    private lateinit var network: LocalNetwork
     lateinit var finder: PcFinder
         private set
     /** Latest geometry message from the activity (PROTOCOL.md §6); kept while it is away. */
@@ -95,6 +96,17 @@ class PadBridgeService : Service() {
         createChannel(this)
         startForeground(NOTIFICATION_ID, notification(getString(R.string.status_connecting)), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         store = PairingStore(this)
+        network = LocalNetwork(
+            this,
+            onAvailable = {
+                if (state !is ConnectionState.Connected) {
+                    finder.stop() // a search does not follow a change of network
+                    finder.start()
+                }
+                connection.retryNow()
+            },
+            onLost = { connection.networkLost() },
+        )
         finder = PcFinder(this) { pcs -> listeners.forEach { it.onPcsFound(pcs) } }
         decoder = VideoDecoder(
             requestKeyframe = { connection.requestKeyframe() },
@@ -110,16 +122,19 @@ class PadBridgeService : Service() {
                 listOf(UsbRoute()) + if (fingerprint == null) {
                     emptyList()
                 } else {
-                    PcFinder.candidates(fingerprint, finder.found, store.address).map { LanRoute(it, fingerprint) }
+                    PcFinder.candidates(fingerprint, finder.found, store.address)
+                        .map { LanRoute(it, fingerprint, network::socket) }
                 }
             },
             listener = { s -> main.post { onState(s) } },
+            idle = { listeners.isEmpty() },
             geometry = { geometry.get() },
             video = decoder,
             audio = speaker,
             onMirrorKeyframeRequest = { mirror?.requestKeyframe() },
         )
         connection.start()
+        network.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -140,6 +155,7 @@ class PadBridgeService : Service() {
     override fun onDestroy() {
         mirror?.stop("PadBridge closed")
         connection.stop()
+        network.stop()
         finder.stop()
         decoder.close()
         speaker.close()
@@ -195,7 +211,7 @@ class PadBridgeService : Service() {
         pairing?.cancel()
         lateinit var attempt: Pairing
         attempt = Pairing(
-            address, Build.MODEL, Build.VERSION.SDK_INT, replaces = store.load()?.keyId,
+            address, Build.MODEL, Build.VERSION.SDK_INT, replaces = store.load()?.keyId, newSocket = network::socket,
             onPaired = { creds ->
                 store.save(creds.keyId, creds.key, creds.fingerprint).also { saved ->
                     if (saved) {
@@ -228,6 +244,7 @@ class PadBridgeService : Service() {
     private fun onMirrorEnded(session: MirrorSession) {
         if (mirror !== session) return
         mirror = null
+        updateWifiLock()
         backToConnected()
         listeners.forEach { it.onState(state) }
     }
@@ -251,14 +268,23 @@ class PadBridgeService : Service() {
         mirror?.let { val (w, h) = screenSize(); it.resize(w, h) }
     }
 
+    /** Fast Wi-Fi costs battery: only while connected over it with the app or a mirror on screen. */
+    private fun updateWifiLock() {
+        val wireless = (state as? ConnectionState.Connected)?.wireless == true
+        network.keepFast(wireless && (listeners.isNotEmpty() || mirror != null))
+    }
+
     fun addListener(listener: Listener) {
         listeners += listener
+        updateWifiLock()
+        connection.retryNow()
         listener.onState(state)
         stats?.let(listener::onStats)
     }
 
     fun removeListener(listener: Listener) {
         listeners -= listener
+        updateWifiLock()
     }
 
     private fun onState(newState: ConnectionState) {
@@ -269,6 +295,7 @@ class PadBridgeService : Service() {
         } else {
             finder.start()
         }
+        updateWifiLock()
         mirror?.let { session ->
             val connected = newState as? ConnectionState.Connected
             val host = connected?.mirror

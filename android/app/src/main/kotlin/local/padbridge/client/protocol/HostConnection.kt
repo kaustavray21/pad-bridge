@@ -59,6 +59,10 @@ class HostConnection(
     private val routes: (Credentials) -> List<Route> = { listOf(UsbRoute()) },
     private val retryDelayMs: Long = 1_000,
     private val authRetryDelayMs: Long = 15_000,
+    /** Used instead once nobody has been watching (see [idle]) for a while and the PC stays away. */
+    private val idleRetryDelayMs: Long = 15_000,
+    private val idle: () -> Boolean = { false },
+    private val usbProbeMs: Long = 3_000,
     private val handshakeTimeoutMs: Int = 5_000,
     private val lanConnectTimeoutMs: Int = 3_000,
     /** Current geometry message (with its epoch), or null until the surface is laid out. */
@@ -239,13 +243,15 @@ class HostConnection(
             } else {
                 attempt(creds)
             }
-            sleepWhileRunning(delay)
+            failures = if (sessionStarted) 0 else failures + 1
+            sleepWhileRunning(if (failures > IDLE_AFTER_FAILURES && idle()) maxOf(delay, idleRetryDelayMs) else delay)
         }
     }
 
     /** Tries each route until one gives a session; returns how long to wait before retrying. */
     private fun attempt(creds: Credentials): Long {
         listener(ConnectionState.Connecting)
+        sessionStarted = false
         var problem: IOException? = null
         for (route in routes(creds)) {
             if (!running) break
@@ -254,7 +260,7 @@ class HostConnection(
                     val reason = runSession(socket, creds, route.address)
                     listener(ConnectionState.Disconnected(reason))
                 }
-                return retryDelayMs
+                return if (usbReady) 0 else retryDelayMs
             } catch (e: ProtocolException) {
                 if (e.code == "auth_failed") {
                     listener(ConnectionState.AuthFailed(e.detail))
@@ -267,6 +273,7 @@ class HostConnection(
                     listener(ConnectionState.Disconnected(e.message ?: e.javaClass.simpleName))
                     return retryDelayMs
                 }
+                if (route.address == null && e !is java.net.ConnectException) usbBrokenAt = System.nanoTime()
                 // USB is refused whenever no cable is in, so any other problem says more.
                 if (problem == null || problem is java.net.ConnectException) problem = e
             }
@@ -295,14 +302,61 @@ class HostConnection(
         mirrorOut.clear()
         inputSeq.set(0)
         currentIo = io
+        currentSocket = socket.takeIf { address != null }
+        usbReady = false
+        val probe = if (address != null) startUsbProbe(creds) else null
         try {
             return sessionLoop(io, session, socket, address)
         } finally {
             io.stopReader()
+            probe?.interrupt()
             currentIo = null
+            currentSocket = null
             outgoingInput.clear()
             mirrorOut.clear()
         }
+    }
+
+    /** While on Wi-Fi, notice a cable: it is faster and steadier, so the session moves there. */
+    private fun startUsbProbe(creds: Credentials): Thread? {
+        val usb = routes(creds).firstOrNull { it.address == null } ?: return null
+        return Thread({
+            try {
+                while (!usbReady) {
+                    Thread.sleep(usbProbeMs)
+                    val brokenAt = usbBrokenAt
+                    if (brokenAt != null && System.nanoTime() - brokenAt < USB_BROKEN_NS) continue
+                    try {
+                        usb.open(1_000).use { socket ->
+                            socket.soTimeout = 2_000
+                            val first = FrameIo(socket.getInputStream(), socket.getOutputStream()).receiveBlocking()
+                            if (first.optString("type") == "challenge") usbReady = true
+                        }
+                    } catch (e: IOException) {
+                        // No cable.
+                    } catch (e: ProtocolException) {
+                        // Something else listens there.
+                    }
+                }
+            } catch (e: InterruptedException) {
+                // The session ended.
+            }
+        }, "padbridge-usb-probe").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    @Volatile private var usbReady = false
+    /** When USB last connected without giving a session, so that it cannot interrupt Wi-Fi again and again. */
+    @Volatile private var usbBrokenAt: Long? = null
+    private var failures = 0
+    @Volatile private var currentSocket: Socket? = null
+
+    /** Thread-safe: the local network is gone, so do not wait for the heartbeat to notice. */
+    fun networkLost() {
+        val socket = currentSocket ?: return
+        Thread({ socket.closeQuietly() }, "padbridge-network-lost").apply { isDaemon = true }.start()
     }
 
     private fun sessionLoop(io: FrameIo, session: Session, socket: Socket, address: HostAddress?): String {
@@ -321,6 +375,10 @@ class HostConnection(
             reassembler.push(frame)?.let { unit -> video?.onAccessUnit(unit) }
         }
         while (running) {
+            if (usbReady) {
+                io.send(JSONObject().put("type", "bye").put("reason", "restart"))
+                return "moving to USB"
+            }
             geometry()?.let { g ->
                 val epoch = g.optLong("epoch")
                 if (epoch != sentGeometryEpoch) {
@@ -419,6 +477,8 @@ class HostConnection(
         /** How long to wait for a frame before looking for geometry changes and requests to send. */
         const val POLL_MS = 50L
         const val READ_AHEAD_FRAMES = 64
+        const val IDLE_AFTER_FAILURES = 60
+        const val USB_BROKEN_NS = 600_000_000_000L
         const val MAX_PENDING_INPUT = 256
         const val KEYFRAME_REQUEST_INTERVAL_NS = 500_000_000L
     }

@@ -50,8 +50,12 @@ data class HostAddress(val host: String, val port: Int = ProtocolVersion.WIRELES
 }
 
 /** Over the local network: TLS to the one PC whose certificate has [fingerprint] (§1.1). */
-class LanRoute(override val address: HostAddress, private val fingerprint: ByteArray) : Route {
-    override fun open(timeoutMs: Int): Socket = PinnedTls.connect(address, fingerprint, timeoutMs).socket
+class LanRoute(
+    override val address: HostAddress,
+    private val fingerprint: ByteArray,
+    private val newSocket: () -> Socket = ::Socket,
+) : Route {
+    override fun open(timeoutMs: Int): Socket = PinnedTls.connect(address, fingerprint, timeoutMs, newSocket).socket
 }
 
 /**
@@ -63,10 +67,10 @@ object PinnedTls {
 
     /** With no [expected] fingerprint any certificate is accepted: only for pairing (§5.5),
      *  where the code compared by the user covers the returned fingerprint. */
-    fun connect(address: HostAddress, expected: ByteArray?, timeoutMs: Int): Connection {
+    fun connect(address: HostAddress, expected: ByteArray?, timeoutMs: Int, newSocket: () -> Socket = ::Socket): Connection {
         val trust = PinTrustManager(expected)
         val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf<TrustManager>(trust), null) }
-        val plain = Socket()
+        val plain = newSocket()
         try {
             plain.connect(InetSocketAddress(address.host, address.port), timeoutMs)
             plain.tcpNoDelay = true
