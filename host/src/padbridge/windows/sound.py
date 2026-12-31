@@ -10,6 +10,7 @@ from __future__ import annotations
 import array
 import asyncio
 import contextlib
+import itertools
 import json
 import logging
 import os
@@ -170,11 +171,11 @@ class SoundOutputs:
         from pycaw.pycaw import AudioUtilities
 
         if output_id == TABLET:
-            self._choice.change(on=True)
-            _quiet(self._choice)
+            self._choice.change(on=True)  # AudioOutput, in the host, does the rest
             return True
         self._choice.change(on=False)
-        _restore(self._choice)
+        if not self._choice.read()["here"]:
+            _restore(self._choice)
         AudioUtilities.SetDefaultDevice(output_id, [ERole.eConsole, ERole.eMultimedia])
         return True
 
@@ -256,15 +257,16 @@ class AudioOutput:
 
     async def _follow(self) -> None:
         """The volume and the choice can change at any time, also from the window."""
-        while True:
+        for turn in itertools.count():
             state = self._choice.read()
             self._level = (float(state["level"]), bool(state["muted"]))
             if state["on"]:
-                if not self._inner.running or state["quieted"] == {}:
+                if turn % 5 == 0 or not state["quieted"]:  # the default output may be another
                     await _on_com(_quiet, self._choice)
                 self._inner.start()
-            elif self._inner.running:
+            elif self._inner.running or state["quieted"]:
                 await self._inner.stop()
+                await _on_com(_restore, self._choice)
             await asyncio.sleep(0.2)
 
     async def stop(self) -> None:

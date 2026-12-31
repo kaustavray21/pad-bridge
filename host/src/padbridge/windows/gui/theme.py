@@ -1,0 +1,168 @@
+"""Colours and the style sheet, for Windows' light and dark mode. The accent and the status
+colours are those of the Android app."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtGui import QColor, QGuiApplication, QPalette
+from PySide6.QtWidgets import QApplication
+
+ICON = Path(__file__).with_name("icon.svg")
+GLYPH_FONTS = ["Segoe Fluent Icons", "Segoe MDL2 Assets"]
+
+
+@dataclass(frozen=True)
+class Colors:
+    window: str
+    side: str
+    card: str
+    hover: str
+    line: str
+    text: str
+    dim: str
+    accent: str
+    on_accent: str
+    accent_soft: str
+    good: str
+    warn: str
+    bad: str
+    track: str
+
+
+DARK = Colors(
+    window="#1B1C1F", side="#232428", card="#292A2F", hover="#34363C", line="#383A41",
+    text="#F1F2F4", dim="#A9ADB6", accent="#8AB4F8", on_accent="#0B1F3F", accent_soft="#2B3A55",
+    good="#81C995", warn="#FDD663", bad="#F28B82", track="#5D616B",
+)  # fmt: skip
+LIGHT = Colors(
+    window="#F6F7F9", side="#EBEDF1", card="#FFFFFF", hover="#F0F2F6", line="#DFE2E8",
+    text="#1B1D22", dim="#5A606C", accent="#1A5FB4", on_accent="#FFFFFF", accent_soft="#DCE8F8",
+    good="#1E8E3E", warn="#B65C00", bad="#D93025", track="#868C98",
+)  # fmt: skip
+
+
+def style(c: Colors) -> str:
+    return f"""
+    * {{ font-family: "Segoe UI Variable Text", "Segoe UI"; font-size: 14px; color: {c.text}; }}
+    QMainWindow, QDialog, #content, #page {{ background: {c.window}; }}
+    #side {{ background: {c.side}; }}
+    #brand {{ font-size: 17px; font-weight: 600; }}
+    QLabel {{ background: transparent; }}
+    QLabel#title {{ font-family: "Segoe UI Variable Display", "Segoe UI";
+        font-size: 28px; font-weight: 600; }}
+    QLabel#group {{ font-weight: 600; }}
+    QLabel#hero {{ font-family: "Segoe UI Variable Display", "Segoe UI";
+        font-size: 20px; font-weight: 600; }}
+    QLabel#code {{ font-family: "Segoe UI Variable Display", "Segoe UI";
+        font-size: 46px; font-weight: 600; color: {c.accent}; }}
+    QLabel#dim {{ color: {c.dim}; font-size: 13px; }}
+    QLabel#badge {{ background: {c.accent_soft}; border-radius: 22px; color: {c.accent}; }}
+    #card {{ background: {c.card}; border: 1px solid {c.line}; border-radius: 10px; }}
+    #line {{ background: {c.line}; }}
+    #banner {{ background: {c.accent_soft}; border-radius: 10px; }}
+    #toast {{ background: {c.text}; border-radius: 10px; }}
+    #toast QLabel {{ color: {c.window}; }}
+    QScrollArea {{ border: none; background: transparent; }}
+    QPushButton {{ background: {c.card}; border: 1px solid {c.line}; border-radius: 6px;
+        padding: 7px 16px; }}
+    QPushButton:hover {{ background: {c.hover}; }}
+    QPushButton:pressed {{ background: {c.line}; }}
+    QPushButton:disabled {{ color: {c.track}; }}
+    QPushButton:focus {{ border: 2px solid {c.accent}; padding: 6px 15px; }}
+    QPushButton#primary {{ background: {c.accent}; border: 1px solid {c.accent};
+        color: {c.on_accent}; font-weight: 600; }}
+    QPushButton#primary:hover {{ background: {_mix(c.accent, c.text, 0.14)}; }}
+    QPushButton#primary:focus {{ border: 2px solid {c.text}; }}
+    QPushButton#primary:disabled {{ background: {c.line}; border-color: {c.line};
+        color: {c.dim}; }}
+    QPushButton#danger {{ background: {c.bad}; border: 1px solid {c.bad};
+        color: {c.window}; font-weight: 600; }}
+    QPushButton#flat {{ background: transparent; border: 1px solid transparent; padding: 7px; }}
+    QPushButton#flat:hover {{ background: {c.hover}; }}
+    QPushButton#flat:focus {{ border: 2px solid {c.accent}; padding: 6px; }}
+    QPushButton#nav {{ background: transparent; border: 2px solid transparent;
+        border-radius: 7px; padding: 0; }}
+    QPushButton#nav:hover {{ background: {c.hover}; }}
+    QPushButton#nav:checked {{ background: {c.card}; }}
+    QPushButton#nav:focus {{ border: 2px solid {c.accent}; }}
+    QPushButton#choice {{ text-align: left; border-radius: 9px; padding: 0; }}
+    QPushButton#choice:checked {{ background: {c.accent_soft}; border: 2px solid {c.accent}; }}
+    QPushButton#choice:focus {{ border: 2px solid {c.text}; }}
+    QLineEdit {{ background: {c.window}; border: 1px solid {c.line}; border-radius: 6px;
+        padding: 7px 10px; selection-background-color: {c.accent};
+        selection-color: {c.on_accent}; }}
+    QLineEdit:focus {{ border: 2px solid {c.accent}; padding: 6px 9px; }}
+    QPlainTextEdit {{ background: {c.card}; border: 1px solid {c.line}; border-radius: 8px;
+        font-family: "Cascadia Mono", Consolas; font-size: 12px; padding: 8px; }}
+    QSlider::groove:horizontal {{ height: 4px; border-radius: 2px; background: {c.track}; }}
+    QSlider::sub-page:horizontal {{ height: 4px; border-radius: 2px; background: {c.accent}; }}
+    QSlider::handle:horizontal {{ width: 20px; height: 20px; margin: -8px 0; border-radius: 10px;
+        background: {c.accent}; }}
+    QSlider {{ background: transparent; min-height: 24px; }}
+    QSlider::sub-page:horizontal:disabled, QSlider::handle:horizontal:disabled {{
+        background: {c.track}; }}
+    QSlider::handle:horizontal:focus {{ border: 2px solid {c.text}; }}
+    QRadioButton::indicator {{ width: 18px; height: 18px; border: 2px solid {c.track};
+        border-radius: 11px; background: transparent; }}
+    QRadioButton::indicator:hover {{ border-color: {c.accent}; }}
+    QRadioButton::indicator:checked {{ width: 10px; height: 10px; border: 6px solid {c.accent};
+        background: {c.on_accent}; }}
+    QRadioButton::indicator:focus {{ border-color: {c.text}; }}
+    QScrollBar:vertical {{ width: 10px; background: transparent; margin: 2px; }}
+    QScrollBar::handle:vertical {{ background: {c.track}; border-radius: 3px; min-height: 36px; }}
+    QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{
+        height: 0; background: transparent; }}
+    QToolTip {{ background: {c.card}; color: {c.text}; border: 1px solid {c.line}; padding: 5px; }}
+    QMenu {{ background: {c.card}; border: 1px solid {c.line}; padding: 5px; }}
+    QMenu::item {{ padding: 7px 26px 7px 14px; border-radius: 5px; }}
+    QMenu::item:selected {{ background: {c.hover}; }}
+    QMenu::item:disabled {{ color: {c.dim}; }}
+    """
+
+
+def _mix(a: str, b: str, share: float) -> str:
+    one, two = QColor(a), QColor(b)
+    parts = zip(one.getRgb()[:3], two.getRgb()[:3], strict=True)
+    return QColor(*(round(x * (1 - share) + y * share) for x, y in parts)).name()
+
+
+class Theme(QObject):
+    changed = Signal()
+
+    def __init__(self, app: QApplication) -> None:
+        super().__init__(app)
+        self._app = app
+        self.colors = LIGHT
+        QGuiApplication.styleHints().colorSchemeChanged.connect(lambda *_: self.apply())
+        self.apply()
+
+    def apply(self) -> None:
+        dark = QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
+        c = self.colors = DARK if dark else LIGHT
+        palette = QPalette()
+        role = QPalette.ColorRole
+        for target, value in (
+            (role.Window, c.window), (role.Base, c.card), (role.Text, c.text),
+            (role.WindowText, c.text), (role.PlaceholderText, c.dim), (role.Highlight, c.accent),
+        ):  # fmt: skip
+            palette.setColor(target, QColor(value))
+        self._app.setPalette(palette)
+        self._app.setStyleSheet(style(c))
+        self.changed.emit()
+
+
+_theme: Theme | None = None
+
+
+def install(app: QApplication) -> Theme:
+    global _theme
+    _theme = Theme(app)
+    return _theme
+
+
+def current() -> Theme:
+    assert _theme is not None
+    return _theme

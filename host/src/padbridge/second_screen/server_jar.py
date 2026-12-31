@@ -40,7 +40,7 @@ def fetch(path: Path | None = None, url: str = URL) -> Path:
     if verified(path):
         return path
     request = urllib.request.Request(url, headers={"User-Agent": "padbridge"})
-    with urllib.request.urlopen(request, timeout=60) as response:
+    with urllib.request.urlopen(request, timeout=60, context=system.tls_context()) as response:
         data = response.read(MAX_SIZE + 1)
     if len(data) > MAX_SIZE or hashlib.sha256(data).hexdigest() != SHA256:
         raise ValueError("downloaded scrcpy server does not match the pinned checksum")

@@ -7,10 +7,13 @@ import contextlib
 import os
 import shutil
 import signal
+import ssl
 import subprocess
 import sys
 import time
+import warnings
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 WINDOWS = sys.platform == "win32"
@@ -83,6 +86,27 @@ def on_stop_signal(loop: asyncio.AbstractEventLoop, stop: Callable[[], None]) ->
     for s in signals:
         loop.add_signal_handler(s, stop)
     return lambda: [loop.remove_signal_handler(s) for s in signals] and None
+
+
+def tls_context() -> ssl.SSLContext:
+    """For downloads. Windows keeps expired authorities in its store, and OpenSSL may try one of
+    those before the valid one of the same name, so they are left out. Checks stay complete."""
+    if not WINDOWS:
+        return ssl.create_default_context()
+    from cryptography import x509
+
+    now = datetime.now(UTC)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    found = [entry for store in ("ROOT", "CA") for entry in ssl.enum_certificates(store)]
+    for data, encoding, trust in found:
+        wanted = trust is True or ssl.Purpose.SERVER_AUTH.oid in trust
+        if encoding != "x509_asn" or not wanted:
+            continue
+        with contextlib.suppress(ValueError, ssl.SSLError), warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # old authorities with odd serial numbers
+            if x509.load_der_x509_certificate(data).not_valid_after_utc > now:
+                context.load_verify_locations(cadata=data)
+    return context
 
 
 def self_command(*args: str) -> list[str]:

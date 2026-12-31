@@ -69,7 +69,9 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--source", dest="video_source", choices=("virtual", "test"))
     run.add_argument("--no-adb", action="store_true", help="do not manage adb reverse (testing)")
     run.add_argument("--no-display", action="store_true", help="do not create a virtual monitor")
-    sub.add_parser("gui", help="open the PadBridge control window")
+    gui = sub.add_parser("gui", help="open the PadBridge control window")
+    if WINDOWS:
+        gui.add_argument("--hidden", action="store_true", help="only show the tray icon")
     sub.add_parser(
         "fetch-display-server",
         help="download scrcpy's server (pinned, checksum-verified) for the second screen",
@@ -261,7 +263,9 @@ def wireless_command(config: Config, action: str) -> int:
     print(f"wireless is {'on' if switch.on else 'off'}")
     if not switch.on:
         return 0
-    if action == "on":
+    if action == "on" and WINDOWS:
+        print("Allow PadBridge in Windows Firewall once, in PadBridge, Settings")
+    elif action == "on":
         print(
             "If a firewall is active, allow the port once, for example:\n"
             f"  sudo ufw allow from 192.168.0.0/16 to any port {config.wireless_port} proto tcp"
@@ -275,7 +279,10 @@ def wireless_command(config: Config, action: str) -> int:
 
 
 def service_command(action: str) -> int:
-    from padbridge import service
+    if WINDOWS:
+        from padbridge.windows import service
+    else:
+        from padbridge import service
     from padbridge.diagnostics.report import host_running
     from padbridge.pairing import default_state_dir
 
@@ -300,7 +307,8 @@ def service_command(action: str) -> int:
     except RuntimeError as exc:
         print(f"padbridge: {exc}", file=sys.stderr)
         return 1
-    print(f"installed and started {path}\nlogs: journalctl --user -u {service.UNIT_NAME} -f")
+    logs = service.log_path() if WINDOWS else f"journalctl --user -u {service.UNIT_NAME} -f"
+    print(f"installed and started {path}\nlogs: {logs}")
     return 0
 
 
@@ -314,6 +322,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if command == "service":
         return service_command(args.action)
     if command == "gui":
+        if WINDOWS:
+            from padbridge.windows.gui import main as windows_gui
+
+            return windows_gui(hidden=args.hidden)
         from padbridge.gui import main as gui_main
 
         return gui_main()

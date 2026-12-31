@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -103,10 +104,14 @@ def single_instance(lock_path: Path | None = None) -> Iterator[None]:
     lock_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        try:
-            system.lock(fd)
-        except BlockingIOError:
-            raise AlreadyRunning("another PadBridge host is already running") from None
+        for attempts_left in (2, 1, 0):  # host_running takes the lock for a moment
+            try:
+                system.lock(fd)
+                break
+            except BlockingIOError:
+                if not attempts_left:
+                    raise AlreadyRunning("another PadBridge host is already running") from None
+                time.sleep(0.05)
         os.ftruncate(fd, 0)
         os.write(fd, str(os.getpid()).encode())
         yield

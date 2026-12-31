@@ -163,3 +163,11 @@ def detach(device: str) -> None:
     """Take a display out of the desktop. Windows moves its windows to the others."""
     fields = DM_POSITION | DM_WIDTH | DM_HEIGHT
     _change(device, _Mode(size=ctypes.sizeof(_Mode), fields=fields))
+
+
+def bring_to_front(window: int) -> None:
+    """Windows keeps a background program's window behind the others; being topmost for a
+    moment puts it in front without taking the keyboard."""
+    keep = 0x1 | 0x2 | 0x10  # size, position, and focus stay
+    for place in (-1, -2):  # topmost, then not
+        user32.SetWindowPos(wintypes.HWND(window), wintypes.HWND(place), 0, 0, 0, 0, keep)
