@@ -27,14 +27,17 @@ class Link:
         self.control, self.kbps, self.excess = BitrateControl(target, 30), kbps, excess
         self.made = self.sent = 0
 
-    def run(self, backlogs, overflows=0):
+    def run(self, backlogs):
         changes = []
         for backlog in backlogs:
             self.made += round(self.control.kbps * self.excess * 1000 / 8 * SAMPLE_SECONDS)
             self.sent += round(self.kbps * 1000 / 8 * SAMPLE_SECONDS)
-            if (new := self.control.sample(backlog, overflows, self.made, self.sent)) is not None:
+            if (new := self.control.sample(backlog, self.made, self.sent)) is not None:
                 changes.append(new)
         return changes
+
+
+GOOD = [0] * WINDOW * RAISE_AFTER
 
 
 def test_a_queue_that_stays_long_cuts_to_just_below_the_link_speed():
@@ -43,35 +46,41 @@ def test_a_queue_that_stays_long_cuts_to_just_below_the_link_speed():
 
 
 def test_a_cut_is_followed_by_a_pause_while_the_old_frames_drain():
+    link = Link(16000, 4000)
+    assert link.run([5] * (WINDOW + SETTLE)) == [6400]  # one cut has a limit
+    assert link.run([5] * WINDOW) == [3000]
+
+
+def test_a_stall_of_up_to_a_second_changes_nothing():
+    """Regression: half-second stalls on a good link halved the bitrate again and again."""
+    stall = [3, 6, 9, 12, 15, 15, 15, 8, 2, 0]
+    for offset in range(WINDOW):
+        link = Link(16000, 16000)
+        assert link.run([0] * offset + (stall + [0] * WINDOW) * 5) == []
+
+
+def test_recovery_takes_few_changes():
     link = Link(16000, 6000)
-    assert link.run([5] * (WINDOW + SETTLE)) == [8000]  # never more than half at once
-    assert link.run([5] * WINDOW) == [4500]
+    link.run([5] * WINDOW + [0] * SETTLE)
+    assert link.control.kbps == 6400
+    assert link.run(GOOD * 3) == [9600, 14400, 16000]
+    assert link.run(GOOD * 3) == []
 
 
-def test_a_short_stall_changes_nothing():
-    assert Link(16000, 16000).run([0, 0, 0, 9, 12, 8, 4, 0, 0, 0] * 3) == []
+def test_steps_up_that_fail_are_tried_less_and_less_often():
+    link = Link(16000, 6000)
+    link.run([5] * WINDOW + [0] * SETTLE)
+    assert link.run(GOOD) == [9600]
+    link.run([5] * WINDOW + [0] * SETTLE)
+    assert link.run(GOOD) == []
+    assert len(link.run(GOOD)) == 1
 
 
-def test_lost_frames_cut_the_bitrate_without_waiting_for_a_window():
-    link = Link(16000, 1000)
-    assert link.run([15], overflows=3) == []  # drops from before this link do not count
-    assert link.run([0], overflows=4) == [8000]
-    assert link.run([15] * SETTLE, overflows=5) == []
-    assert link.run([15], overflows=6) == [4000]
-
-
-def test_the_bitrate_has_a_floor_and_returns_slowly_to_the_target():
+def test_the_bitrate_has_a_floor_and_a_low_configured_one_is_kept():
     link = Link(16000, 100)
-    link.run([9] * (WINDOW + SETTLE) * 10)
+    link.run([9] * (WINDOW + SETTLE) * 5)
     assert link.control.kbps == MIN_KBPS
-    assert link.run([0] * (SETTLE + WINDOW * RAISE_AFTER)) == [round(MIN_KBPS * 1.1)]
-    assert link.run([0] * WINDOW * RAISE_AFTER * 40)[-1] == 16000
-    assert link.run([0] * WINDOW * RAISE_AFTER) == []
-
-
-def test_a_low_configured_bitrate_is_never_raised():
-    link = Link(800, 500)
-    assert link.run([9] * WINDOW * 5 + [0] * WINDOW * RAISE_AFTER * 2) == []
+    assert Link(800, 500).run([9] * WINDOW * 5 + GOOD * 2) == []
 
 
 async def video_session(tablet, server):
@@ -102,7 +111,7 @@ async def test_only_wireless_video_is_fitted_and_the_target_returns_afterwards(
 ):
 
     server, rates = await fitting_server(monkeypatch)
-    monkeypatch.setattr(VideoFeed, "backlog", 9)
+    monkeypatch.setattr(VideoFeed, "waiting", 9)
     try:
         usb = FakeTablet(server.port)
         await video_session(usb, server)
@@ -117,7 +126,7 @@ async def test_only_wireless_video_is_fitted_and_the_target_returns_afterwards(
         wireless = WirelessTablet(server.lan_port)
         await video_session(wireless, server)
         await until(lambda: MIN_KBPS in rates)
-        assert rates[0] == 8000
+        assert rates[0] == 6400
         wireless.close()
         await until(lambda: rates[-1] == 16000)
     finally:

@@ -48,7 +48,7 @@ def test_slow_client_drops_backlog_and_waits_for_a_fresh_keyframe():
         feed.push(unit(n))
     assert forced == [1] and feed.backlog == 0 and feed.stats.overflows == 1
     feed.push(unit(20))  # deltas after the overflow are not sent
-    assert feed.backlog == 0
+    assert feed.backlog == 0 and feed.waiting == MAX_LIVE_BACKLOG  # still behind
     feed.push(unit(21, key=True))  # the fresh keyframe resumes the stream
     feed.push(unit(22))
     assert drain(feed) == [21, 22]

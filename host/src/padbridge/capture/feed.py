@@ -149,5 +149,10 @@ class VideoFeed:
         return unit
 
     @property
+    def waiting(self) -> int:
+        """Frames the client is behind; a dropped backlog counts until the stream resumes."""
+        return MAX_LIVE_BACKLOG if self.skip_until_key else len(self._queue)
+
+    @property
     def backlog(self) -> int:
         return len(self._queue)

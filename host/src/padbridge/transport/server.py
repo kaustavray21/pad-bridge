@@ -815,9 +815,7 @@ class HostServer:
             while True:
                 await asyncio.sleep(SAMPLE_SECONDS)
                 stats = self.video.stats
-                kbps = control.sample(
-                    self.video.backlog, stats.overflows, stats.bytes_in, stats.bytes_sent
-                )
+                kbps = control.sample(self.video.waiting, stats.bytes_in, stats.bytes_sent)
                 if kbps is not None:
                     self._set_bitrate(kbps)
                     log.info("video bitrate changed", extra={"fields": {"kbps": kbps}})
