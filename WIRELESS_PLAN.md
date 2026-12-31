@@ -1,7 +1,7 @@
 # Plan: wireless PadBridge, on any Android device, with controls that hide themselves
 
 Branch: `feat/wireless` (from `main` at `63a9daa`, protocol 1.6).
-Status: **planned 2026-12-31**, nothing built yet. Baseline on `main`: lint, 384 host tests,
+Status: started 2026-12-31. Done: A1, A2 (checked on the Pad Go). Q moved to just before D, which uses its numbers. Baseline on `main`: lint, 384 host tests,
 11 smoke tests, and the Android unit tests pass.
 
 ## 1. Goal
@@ -181,7 +181,7 @@ Push after each group; one pull request to `main` at the end.
 |---|---|
 | G1 | `docs: describe wireless setup and supported devices` |
 
-Order: Q → A → B → C → D → F → E → G. E comes late because it helps the fewest devices.
+Order: A → B → C → Q → D → F → E → G. E comes late because it helps the fewest devices.
 
 ## 8. Checks on real devices
 

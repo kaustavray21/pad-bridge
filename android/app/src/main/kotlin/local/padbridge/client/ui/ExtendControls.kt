@@ -1,5 +1,15 @@
 package local.padbridge.client.ui
 
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -31,31 +43,63 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /**
- * Over the PC picture: one small handle in the bottom-left corner (the least used part of
- * a desktop). It opens a sheet with sound, volume, and the way back Home. Everything else
- * on screen goes to the PC.
+ * Over the PC picture: one small button in the bottom-left corner (the least used part of
+ * a desktop). It opens a sheet with sound, volume, and the way back Home. While the picture
+ * is up the button slides away after [HIDE_AFTER_MS], leaving a thin line at the edge that a
+ * tap or a drag pulls back out. Everything else on screen goes to the PC.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExtendControls(ui: AppUi, actions: UiActions) {
     var open by rememberSaveable { mutableStateOf(false) }
+    var pulledOut by remember { mutableStateOf(true) }
+    // Nothing to uncover without a picture, and a screen reader needs a control that stays put.
+    val canHide = ui.pcVisible && !touchExplorationEnabled()
+    LaunchedEffect(canHide, open, pulledOut) {
+        if (!canHide) pulledOut = true
+        if (canHide && !open && pulledOut) {
+            delay(HIDE_AFTER_MS)
+            pulledOut = false
+        }
+    }
+    val shown = pulledOut || !canHide
     Box(Modifier.fillMaxSize()) {
-        FilledTonalIconButton(
-            onClick = { open = true },
-            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).size(44.dp).alpha(0.7f),
-            colors = IconButtonDefaults.filledTonalIconButtonColors(),
-        ) { Icon(Icons.Rounded.Tune, "PadBridge controls") }
+        AnimatedVisibility(
+            visible = !shown,
+            modifier = Modifier.align(Alignment.BottomStart),
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) { EdgeLine { pulledOut = true } }
+        AnimatedVisibility(
+            visible = shown,
+            modifier = Modifier.align(Alignment.BottomStart),
+            enter = slideInHorizontally { -it } + fadeIn(),
+            exit = slideOutHorizontally { -it } + fadeOut(),
+        ) {
+            FilledTonalIconButton(
+                onClick = { open = true },
+                modifier = Modifier.padding(12.dp).size(44.dp).alpha(0.7f),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(),
+            ) { Icon(Icons.Rounded.Tune, "PadBridge controls") }
+        }
     }
     if (!open) return
     ModalBottomSheet(onDismissRequest = { open = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -99,6 +143,42 @@ fun ExtendControls(ui: AppUi, actions: UiActions) {
         }
     }
 }
+
+/** The hidden button's line: thin to look at, wider to touch, and kept out of the Back swipe. */
+@Composable
+private fun EdgeLine(onPull: () -> Unit) {
+    Box(
+        Modifier
+            .padding(bottom = 4.dp)
+            .size(width = 24.dp, height = 72.dp)
+            .systemGestureExclusion()
+            .pointerInput(Unit) { detectHorizontalDragGestures { _, dx -> if (dx > 0) onPull() } }
+            .clickable(interactionSource = null, indication = null, onClickLabel = "Show PadBridge controls", onClick = onPull),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            Modifier
+                .padding(start = 2.dp)
+                .size(width = 4.dp, height = 48.dp)
+                .background(Color.White.copy(alpha = 0.55f), CircleShape)
+                .border(0.5.dp, Color.Black.copy(alpha = 0.4f), CircleShape),
+        )
+    }
+}
+
+@Composable
+private fun touchExplorationEnabled(): Boolean {
+    val manager = LocalContext.current.getSystemService(AccessibilityManager::class.java)
+    var enabled by remember { mutableStateOf(manager.isTouchExplorationEnabled) }
+    DisposableEffect(manager) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { enabled = it }
+        manager.addTouchExplorationStateChangeListener(listener)
+        onDispose { manager.removeTouchExplorationStateChangeListener(listener) }
+    }
+    return enabled
+}
+
+private const val HIDE_AFTER_MS = 4_000L
 
 /** The whole app UI for the current page. */
 @Composable
