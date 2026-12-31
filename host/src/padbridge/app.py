@@ -26,6 +26,7 @@ from padbridge.display.layout import LayoutMemory
 from padbridge.display.outputs import physical_outputs
 from padbridge.encode.probe import choose_encoder, probe_encoders
 from padbridge.input.touch import TouchInjector
+from padbridge.known_devices import KnownDevice, KnownDevices
 from padbridge.mirror.relay import MirrorChoice, MirrorRelay
 from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.second_screen import server_jar
@@ -119,7 +120,10 @@ def default_status_path() -> Path:
 
 
 def build_snapshot(
-    server: HostServer, supervisor: ReverseSupervisor | None, lan: LanListener, paired: int
+    server: HostServer,
+    supervisor: ReverseSupervisor | None,
+    lan: LanListener,
+    devices: list[KnownDevice],
 ) -> dict[str, Any]:
     active = server.active
     return {
@@ -127,7 +131,8 @@ def build_snapshot(
         "protocol": f"{PROTOCOL_MAJOR}.{PROTOCOL_MINOR}",
         "pid": os.getpid(),
         "updated_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "paired_tablets": paired,
+        "paired_tablets": len(devices),
+        "devices": [d.to_dict() for d in devices],
         "transport": {
             "state": supervisor.state if supervisor else "disabled",
             "detail": supervisor.detail if supervisor else "adb management disabled (--no-adb)",
@@ -206,14 +211,24 @@ async def run_host(
             return None
         return stream_params()
 
-    had_session = False
+    known = KnownDevices()
+    present: tuple[str, str] | None = None  # key and name of the connected device
+
+    def note_seen(key_id: str, name: str) -> None:
+        known.seen(key_id, name, paired=keystore.key_ids())
 
     def on_change() -> None:
-        nonlocal had_session
+        nonlocal present
         dirty.set()
-        if (server.active is not None) != had_session:
-            had_session = not had_session
-            wake.set()
+        active = server.active
+        session = active.session if active is not None else None
+        now = (session.key_id, active.client.get("model", "")) if active and session else None
+        if now != present:
+            for key_id, name in {d for d in (present, now) if d is not None}:
+                note_seen(key_id, name)  # both when it comes and when it goes
+            if (now is None) != (present is None):
+                wake.set()
+            present = now
 
     relay = MirrorRelay() if use_display else None
     supervisor_ref: list[ReverseSupervisor | None] = [None]
@@ -225,7 +240,7 @@ async def run_host(
     def fingerprint() -> bytes | None:
         return lan.identity.fingerprint if lan.identity is not None else None
 
-    desk = PairingDesk(keystore, fingerprint, host_name())
+    desk = PairingDesk(keystore, fingerprint, host_name(), on_paired=note_seen)
     server = HostServer(
         keystore.get,
         bind_host=config.bind_host,
@@ -304,7 +319,8 @@ async def run_host(
         async def publish() -> None:
             while not stop.is_set():
                 dirty.clear()
-                status_file.write(build_snapshot(server, supervisor, lan, len(keystore.key_ids())))
+                devices = known.list(keystore.key_ids())
+                status_file.write(build_snapshot(server, supervisor, lan, devices))
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(dirty.wait(), ADB_POLL_SECONDS)
 

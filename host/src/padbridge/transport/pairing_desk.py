@@ -58,11 +58,16 @@ class PairingWindow:
 
 class PairingDesk:
     def __init__(
-        self, keystore: KeyStore, fingerprint: Callable[[], bytes | None], host_name: str
+        self,
+        keystore: KeyStore,
+        fingerprint: Callable[[], bytes | None],
+        host_name: str,
+        on_paired: Callable[[str, str], None] = lambda key_id, name: None,
     ) -> None:
         self._keystore = keystore
         self._fingerprint = fingerprint
         self._host_name = host_name
+        self._on_paired = on_paired
         self._window: PairingWindow | None = None
 
     def open(self, seconds: float = WINDOW_SECONDS) -> PairingWindow:
@@ -91,6 +96,7 @@ class PairingDesk:
             raise ProtocolError(code, detail) from None
         else:
             log.info("paired", extra={"fields": {"key_id": paired.key_id, "model": model}})
+            self._on_paired(paired.key_id, model)
             window.emit("paired", key_id=paired.key_id, device=model)
             window.close()
         finally:

@@ -123,3 +123,14 @@ def test_report_waiting_and_not_running():
     assert "waiting      no ADB device" in waiting and "waiting for the tablet app" in waiting
     stopped = format_report(None, running=False, offline={"paired_tablets": 0, "adb": "x"})
     assert "not running" in stopped and "padbridge run" in stopped
+
+
+def test_report_lists_paired_devices():
+    key_id = SNAPSHOT["session"]["key_id"]
+    devices = [
+        {"key_id": key_id, "name": "Tablet", "last_seen": "2026-12-31T10:00:00+00:00"},
+        {"key_id": "pad-2", "name": "", "last_seen": None},
+    ]
+    text = format_report(SNAPSHOT | {"devices": devices}, running=True, offline={})
+    assert "Tablet · last seen now" in text
+    assert "? · last seen never" in text

@@ -77,6 +77,11 @@ def format_report(
         paired = snapshot.get("paired_tablets", 0)
         hint = "waiting for the tablet app" if paired else "no paired tablets; run `padbridge pair`"
         lines.append(_row("session", "none", hint))
+    for index, device in enumerate(snapshot.get("devices") or []):
+        here = bool(s) and s["key_id"] == device["key_id"]
+        seen = "now" if here else (device.get("last_seen") or "never")[:16].replace("T", " ")
+        label = "" if index else "paired"
+        lines.append(_row(label, device["key_id"], f"{device['name'] or '?'} · last seen {seen}"))
     for key in COMPONENTS:
         comp = snapshot["components"].get(key, {})
         lines.append(_row(key, comp.get("state", "?"), comp.get("detail", "")))

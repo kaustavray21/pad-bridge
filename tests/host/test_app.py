@@ -1,6 +1,7 @@
 """The host loop: the virtual monitor follows a wireless session when adb sees nothing."""
 
 import asyncio
+import base64
 import os
 import signal
 
@@ -97,3 +98,14 @@ async def test_monitor_follows_the_wireless_session(host):
 async def test_turning_wireless_off_reaches_a_running_host(host):
     WirelessSwitch().set(False)
     await until(lambda: host.read()["wireless"]["state"] == "off")
+
+
+async def test_the_host_remembers_who_was_here(host):
+    assert host.read()["devices"] == [{"key_id": "pad-01", "name": "", "last_seen": None}]
+    tablet = WirelessTablet(27951)
+    await tablet.connect()
+    await until(lambda: host.read()["devices"][0]["last_seen"] is not None)
+    assert host.read()["devices"][0]["name"] == "test"
+    tablet.close()
+    text = host.path.read_text() + (host.path.parent / "devices.json").read_text()
+    assert base64.b64encode(KEY).decode() not in text
