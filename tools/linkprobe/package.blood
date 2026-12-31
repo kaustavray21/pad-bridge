@@ -1,0 +1,5 @@
+Package {
+    name: "linkprobe"
+    entry: "linkprobe.main"
+    caps: [.Net, .Stdio, .Env, .Clock]
+}

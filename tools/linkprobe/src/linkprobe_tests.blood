@@ -1,0 +1,31 @@
+namespace linkprobe
+
+test "a GOP averages the offered bitrate" {
+    let (delta, key) = frame_sizes(16000)
+    let sent = delta * 59 + key
+    assert key == delta * 5
+    assert sent <= 4000000 && sent > 3999900
+    assert frame_sizes(0) == (65536, 65536)
+}
+
+test "percentiles use the nearest rank" {
+    let v: Vec<u64> = [10, 20, 30, 40]
+    assert percentile(v, 50) == 20
+    assert percentile(v, 95) == 40
+    assert percentile(v, 100) == 40
+    assert percentile([], 50) == 0
+}
+
+test "milliseconds keep one decimal" {
+    assert ms(0) == "0.0"
+    assert ms(33349999) == "33.3"
+}
+
+test "plans survive the wire and bad ones are refused" {
+    let p = Plan { down: true, kbps: 16000, seconds: 8 }
+    assert decode_plan(encode_plan(p)) == .Some(p)
+    assert decode_plan(encode_plan(Plan { down: false, kbps: 1000001, seconds: 8 })).is_none()
+    assert decode_plan(encode_plan(Plan { down: false, kbps: 1, seconds: 0 })).is_none()
+    assert decode_plan(b"GET / HTTP/1.1\r\n").is_none()
+    assert decode_plan(b"short").is_none()
+}

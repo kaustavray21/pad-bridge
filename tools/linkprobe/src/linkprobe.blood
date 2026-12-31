@@ -1,0 +1,260 @@
+/// Measures a link with PadBridge's video pattern: 30 frames a second, a keyframe every 60.
+namespace linkprobe
+
+pub const PORT: u16 = 27209
+const MAGIC: u32 = 0x4b4c4250
+const FPS: u64 = 30
+const GOP: u64 = 60
+const KEYFRAME_WEIGHT: u64 = 5
+const FLOOD_FRAME: u64 = 65536
+const MAX_KBPS: u64 = 1000000
+const MAX_SECONDS: u64 = 3600
+const STALL_NS: u64 = 100000000
+const QUIET_NS: u64 = 10000000000
+const SECOND_NS: u64 = 1000000000
+
+@derive(Copy, Eq, Show)
+pub struct Plan { down: bool, kbps: u64, seconds: u64 }
+
+pub struct Samples { delays: Vec<u64>, bytes: u64, elapsed: u64, longest_gap: u64, stalls: u64, skipped: u64 }
+
+/// (delta, keyframe) payload sizes that average `kbps` over one GOP; `kbps` 0 floods the link.
+pub fn frame_sizes(kbps: u64) -> (u64, u64) {
+    if kbps == 0 { return (FLOOD_FRAME, FLOOD_FRAME) }
+    let gop_bytes = kbps * 125 * GOP / FPS
+    let delta = std.num.max(gop_bytes / (GOP - 1 + KEYFRAME_WEIGHT), 1)
+    (delta, delta * KEYFRAME_WEIGHT)
+}
+
+/// Nearest-rank percentile of sorted values.
+pub fn percentile(sorted: [u64], pct: u64) -> u64 {
+    if sorted.len() == 0 { return 0 }
+    let rank = std.num.max((sorted.len() * pct + 99) / 100, 1)
+    sorted[rank - 1]
+}
+
+/// Nanoseconds as milliseconds with one decimal.
+pub fn ms(ns: u64) -> str {
+    let tenths = ns / 100000
+    "${tenths / 10}.${tenths % 10}"
+}
+
+pub fn report(plan: Plan, move s: Samples) -> str {
+    s.delays.sort()
+    let kbit = if s.elapsed == 0 { 0u64 } else { s.bytes * 8 * 1000000 / s.elapsed }
+    let offered = if plan.kbps == 0 { "as fast as possible" } else { "${plan.kbps} kbit/s offered" }
+    let way = if plan.down { "server to client" } else { "client to server" }
+    let d = s.delays.view_of()
+    let out = "$way, $offered\n"
+    out.push("  throughput   $kbit kbit/s over ${ms(s.elapsed)} ms\n")
+    out.push("  frames       ${d.len()} delivered, ${s.skipped} never sent\n")
+    out.push("  delay ms     median ${ms(percentile(d, 50))}, 95% ${ms(percentile(d, 95))}, 99% ${ms(percentile(d, 99))}, max ${ms(percentile(d, 100))}\n")
+    out.push("  gaps         longest ${ms(s.longest_gap)} ms, ${s.stalls} over 100 ms\n")
+    out
+}
+
+pub fn encode_plan(p: Plan) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.new()
+    b.push_u32_le(MAGIC)
+    b.push_u32_le(if p.down { 1u32 } else { 0u32 })
+    b.push_u32_le(p.kbps.to_u32())
+    b.push_u32_le(p.seconds.to_u32())
+    b
+}
+
+pub fn decode_plan(b: [u8]) -> Option<Plan> {
+    let r = std.bytes.Reader.new(b)
+    let .Some(magic) = r.u32_le() else { return .None }
+    let .Some(down) = r.u32_le() else { return .None }
+    let .Some(kbps) = r.u32_le() else { return .None }
+    let .Some(seconds) = r.u32_le() else { return .None }
+    let plan = Plan { down: down == 1, kbps: kbps.to_u64(), seconds: seconds.to_u64() }
+    if magic != MAGIC || down > 1 || !valid(plan) { return .None }
+    .Some(plan)
+}
+
+pub fn valid(p: Plan) -> bool {
+    p.kbps <= MAX_KBPS && p.seconds >= 1 && p.seconds <= MAX_SECONDS
+}
+
+priv fn build_frame(payload: u64) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.zeroed(payload + 4)
+    b.put_u32_le(0, payload.to_u32())
+    b
+}
+
+priv fn interest(writing: bool) -> std.sys.Interest {
+    let r = std.sys.Interest.of(.Readable)
+    if writing { r.with(.Writable) } else { r }
+}
+
+/// Appends 1 to `max` bytes, or fails after 10 s of silence. Answers 0 when the peer closed.
+priv fn recv_some(fd: std.os.Fd, mut poll: std.sys.Poller, mut events: Vec<std.sys.PollEvent>, mut into: std.bytes.Bytes, max: u64) -> u64 needs { std.sys.Net, std.sys.Poll } fails { std.sys.IoError } {
+    let give_up = std.perf.now_ns() + QUIET_NS
+    while true {
+        let now = std.perf.now_ns()
+        if now >= give_up { fail std.sys.IoError { kind: .TimedOut, path: "peer" } }
+        if std.sys.Poll.wait(mut poll, mut events, .Some(give_up - now))? > 0 {
+            return std.sys.Net.recv_upto(fd, mut into, max)?
+        }
+    }
+    0
+}
+
+/// Sends the frames and times each from the moment it was due until its acknowledgement.
+pub fn send_frames(fd: std.os.Fd, plan: Plan) -> Samples needs { std.sys.Net, std.sys.Poll } fails { std.sys.IoError } {
+    let (delta, key) = frame_sizes(plan.kbps)
+    let small = build_frame(delta)
+    let large = build_frame(key)
+    let flood = plan.kbps == 0
+    let total = plan.seconds * FPS
+    let poll = std.sys.Poll.open()?
+    defer std.sys.Poll.close(mut poll)?
+    std.sys.Net.set_nonblocking(fd, true)?
+    std.sys.Poll.register_fd(mut poll, fd.borrow(), std.sys.Token { raw: 0 }, interest(false))?
+    let events: Vec<std.sys.PollEvent> = []
+    let acks = std.bytes.Bytes.with_capacity(4096)
+    let due: Vec<u64> = []
+    let s = Samples { delays: [], bytes: 0, elapsed: 0, longest_gap: 0, stalls: 0, skipped: 0 }
+    let start = std.perf.now_ns()
+    let stop = start + plan.seconds * SECOND_NS
+    let last_ack = start
+    let last_progress = start
+    let sent_at: u64 = 0
+    let sending = false
+    let armed = false
+    while true {
+        let now = std.perf.now_ns()
+        let next = due.len()
+        let next_due = if flood { now } else { start + next * SECOND_NS / FPS }
+        let more = now < stop && (flood || next < total)
+        if !sending && more && now >= next_due {
+            due.push(next_due)
+            sent_at = 0
+            sending = true
+        }
+        if !sending && !more && s.delays.len() == due.len() { break }
+        if sending {
+            let is_key = (due.len() - 1) % GOP == 0
+            let size = if is_key { large.len() } else { small.len() }
+            let n = try {
+                if is_key { std.sys.Net.send_from(fd, large, sent_at)? } else { std.sys.Net.send_from(fd, small, sent_at)? }
+            } catch {
+                std.sys.IoError { kind: .WouldBlock, .. } => 0u64,
+                _ => ?,
+            }
+            sent_at = sent_at + n
+            if n > 0 { last_progress = now }
+            if sent_at == size { sending = false }
+        }
+        if sending != armed {
+            std.sys.Poll.modify_fd(mut poll, fd.borrow(), std.sys.Token { raw: 0 }, interest(sending))?
+            armed = sending
+        }
+        let after = std.perf.now_ns()
+        let wait: u64 = if sending {
+            QUIET_NS
+        } else if !more {
+            QUIET_NS
+        } else if flood {
+            0
+        } else {
+            let at = start + due.len() * SECOND_NS / FPS
+            let until = if due.len() < total { at } else { stop }
+            if until > after { until - after } else { 0 }
+        }
+        let ready = std.sys.Poll.wait(mut poll, mut events, .Some(wait))?
+        let readable = false
+        if ready > 0 { readable = events[0].readable }
+        if readable {
+            acks.clear()
+            let got = std.sys.Net.recv_upto(fd, mut acks, 4096)?
+            if got == 0 { fail std.sys.IoError { kind: .BrokenPipe, path: "peer" } }
+            let at = std.perf.now_ns()
+            let gap = at - last_ack
+            s.longest_gap = std.num.max(s.longest_gap, gap)
+            if gap > STALL_NS { s.stalls = s.stalls + 1 }
+            last_ack = at
+            last_progress = at
+            for _i in 0..got {
+                let index = s.delays.len()
+                s.delays.push(at - due[index])
+                s.bytes = s.bytes + if index % GOP == 0 { key } else { delta }
+            }
+        }
+        let waiting = sending || s.delays.len() < due.len()
+        if waiting && std.perf.now_ns() - last_progress >= QUIET_NS {
+            fail std.sys.IoError { kind: .TimedOut, path: "peer" }
+        }
+        if !waiting { last_progress = std.perf.now_ns() }
+    }
+    s.elapsed = last_ack - start
+    if !flood { s.skipped = total - due.len() }
+    std.sys.Net.set_nonblocking(fd, false)?
+    s
+}
+
+/// Acknowledges each whole frame with one byte until the empty frame, then returns what follows it.
+pub fn receive_frames(fd: std.os.Fd) -> str needs { std.sys.Net, std.sys.Poll } fails { std.sys.IoError, std.Malformed } {
+    let poll = std.sys.Poll.open()?
+    defer std.sys.Poll.close(mut poll)?
+    std.sys.Poll.register_fd(mut poll, fd.borrow(), std.sys.Token { raw: 0 }, interest(false))?
+    let events: Vec<std.sys.PollEvent> = []
+    let buf = std.bytes.Bytes.with_capacity(65536)
+    while true {
+        buf.clear()
+        while buf.len() < 4 {
+            if recv_some(fd, mut poll, mut events, mut buf, 4 - buf.len())? == 0 {
+                fail std.sys.IoError { kind: .UnexpectedEof, path: "peer" }
+            }
+        }
+        let r = std.bytes.Reader.new(buf)
+        let left = (r.u32_le().unwrap_or(0)).to_u64()
+        if left == 0 { break }
+        while left > 0 {
+            buf.clear()
+            let n = recv_some(fd, mut poll, mut events, mut buf, std.num.min(left, 65536))?
+            if n == 0 { fail std.sys.IoError { kind: .UnexpectedEof, path: "peer" } }
+            left = left - n
+        }
+        std.sys.Net.send(fd, b"\x01")?
+    }
+    buf.clear()
+    while buf.len() < 65536 {
+        if recv_some(fd, mut poll, mut events, mut buf, 4096)? == 0 { break }
+    }
+    buf.to_str()?
+}
+
+/// Sends the frames, then the end marker and, when `share` is set, the report.
+priv fn send_side(fd: std.os.Fd, plan: Plan, share: bool) -> str needs { std.sys.Net, std.sys.Poll } fails { std.sys.IoError } {
+    let text = report(plan, send_frames(fd, plan)?)
+    std.sys.Net.send(fd, b"\x00\x00\x00\x00")?
+    if share { std.sys.Net.send(fd, text)? }
+    std.sys.Net.shutdown_write(fd)?
+    text
+}
+
+pub fn run_client(addr: std.sys.SocketAddr, plan: Plan) -> str needs { std.sys.Net, std.sys.Poll } fails { std.sys.IoError, std.Malformed } {
+    let fd = std.sys.Net.connect(addr, .Some(std.os.Timespec { sec: 5, nsec: 0 }))?
+    defer std.sys.Net.close_quiet(move fd)
+    std.sys.Net.send(fd, encode_plan(plan))?
+    if plan.down { receive_frames(fd)? } else { send_side(fd, plan, false)? }
+}
+
+pub fn serve_one(listener: std.os.Fd) needs { std.sys.Net, std.sys.Poll } fails { std.sys.IoError, std.Malformed } {
+    let fd = std.sys.Net.accept(listener)?
+    defer std.sys.Net.close_quiet(move fd)
+    let request = std.bytes.Bytes.new()
+    {
+        let poll = std.sys.Poll.open()?
+        defer std.sys.Poll.close(mut poll)?
+        std.sys.Poll.register_fd(mut poll, fd.borrow(), std.sys.Token { raw: 0 }, interest(false))?
+        let events: Vec<std.sys.PollEvent> = []
+        while request.len() < 16 {
+            if recv_some(fd, mut poll, mut events, mut request, 16 - request.len())? == 0 { break }
+        }
+    }
+    let .Some(plan) = decode_plan(request) else { fail std.Malformed { at: 0 } }
+    if plan.down { let _ = send_side(fd, plan, true)? } else { let _ = receive_frames(fd)? }
+}

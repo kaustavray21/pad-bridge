@@ -20,7 +20,7 @@ install: venv ## Install the launcher and start PadBridge at login
 	$(PY) -m padbridge desktop install
 	$(PY) -m padbridge service install
 
-.PHONY: help venv fmt fmt-check lint test smoke doctor display-server android-test android-build android-install check clean
+.PHONY: help venv fmt fmt-check lint test smoke doctor display-server android-test android-build android-install linkprobe check clean
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -75,6 +75,14 @@ android-build: ## Build the debug APK
 
 android-install: android-build ## Install the debug APK on the connected tablet
 	adb install -r $(ANDROID_DIR)/app/build/outputs/apk/debug/app-debug.apk
+
+# Development only: PadBridge itself never needs Blood. BLOOD_CC defaults to the newest NDK's clang.
+linkprobe: ## Test and build the Wi-Fi link probe for the PC and Android (needs Blood and the NDK)
+	@cc="$${BLOOD_CC:-$$(ls -d $(ANDROID_HOME)/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/clang | sort -V | tail -1)}"; \
+	export BLOOD_CC="$$cc"; mkdir -p tools/linkprobe/build && cd tools/linkprobe && \
+	blood test && blood lint && \
+	blood build linkprobe.main --release -o build/linkprobe && \
+	blood build linkprobe.main --release --target android-arm64 -o build/linkprobe-android
 
 check: fmt-check lint test smoke android-test ## Run everything required before a commit
 	git diff --check

@@ -1,0 +1,65 @@
+namespace linkprobe
+
+const USAGE: str = "usage: linkprobe serve [--port N]\n       linkprobe run ADDRESS [--port N] [--kbps N] [--seconds N] [--down]\n--kbps 0 sends as fast as possible; --down sends from the server to this side.\n"
+
+struct Usage { why: str }
+
+priv fn number(args: [str], i: u64, max: u64) -> u64 fails { Usage } {
+    if i >= args.len() { fail Usage { why: "a number is missing" } }
+    let n = try { std.num.parse_u64(args[i])? } catch { _ => fail Usage { why: "not a number: ${args[i]}" } }
+    if n > max { fail Usage { why: "too large: $n" } }
+    n
+}
+
+priv fn start(args: [str]) needs { std.sys.Net, std.sys.Poll, std.sys.Stdio } fails { Usage, std.sys.IoError, std.Malformed } {
+    if args.len() == 0 { fail Usage { why: "choose serve or run" } }
+    let serving = args[0] == "serve"
+    if !serving && args[0] != "run" { fail Usage { why: "unknown command: ${args[0]}" } }
+    if !serving && args.len() < 2 { fail Usage { why: "the address is missing" } }
+    let port: u64 = PORT.to_u64()
+    let plan = Plan { down: false, kbps: 16000, seconds: 10 }
+    let i: u64 = if serving { 1 } else { 2 }
+    while i < args.len() {
+        let name = args[i]
+        if name == "--port" {
+            port = number(args, i + 1, 65535)?
+            i = i + 2
+        } else if !serving && name == "--kbps" {
+            plan.kbps = number(args, i + 1, 1000000)?
+            i = i + 2
+        } else if !serving && name == "--seconds" {
+            plan.seconds = number(args, i + 1, 3600)?
+            i = i + 2
+        } else if !serving && name == "--down" {
+            plan.down = true
+            i = i + 1
+        } else {
+            fail Usage { why: "unknown option: $name" }
+        }
+    }
+    if !valid(plan) { fail Usage { why: "--seconds must be at least 1" } }
+    if serving {
+        let listener = std.sys.Net.listen(std.sys.SocketAddr.unspecified(port.to_u16()), std.sys.ListenOptions {})?
+        defer std.sys.Net.close_quiet(move listener)
+        std.sys.Stdio.eprintln("linkprobe: listening on port ${std.sys.Net.local_port(listener)?}")
+        while true {
+            try { serve_one(listener)? } catch {
+                std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("linkprobe: test ended early: $kind"),
+                std.Malformed { .. } => std.sys.Stdio.eprintln("linkprobe: ignored a request that is not from linkprobe"),
+            }
+        }
+    } else {
+        let addr = try { std.sys.SocketAddr.parse_ip(args[1], port.to_u16())? } catch { _ => fail Usage { why: "not an IP address: ${args[1]}" } }
+        std.sys.Stdio.write_out(run_client(addr, plan)?)?
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try { start(std.os.args())?; 0 } catch {
+            Usage { why } => { std.sys.Stdio.eprintln("linkprobe: $why\n$USAGE"); 2 }
+            std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("linkprobe: $path: $kind"); 1 }
+            std.Malformed { .. } => { std.sys.Stdio.eprintln("linkprobe: the server sent an unreadable report"); 1 }
+        }
+    }
+}
