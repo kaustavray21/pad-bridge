@@ -1,9 +1,8 @@
 # Plan: a polished interface, nearby devices, and automatic connection
 
-Status (2026-12-31): **in progress.** Built: A1-A6, B1-B3, C1, C2, and their look is approved.
-Checked on one Wi-Fi network: finding the tablet, pairing from the PC with the code, and
-disconnecting and connecting from the PC. Next: C3 (which also shortens the second-screen size
-labels, too long for a phone).
+Status (2027-01-01): **in progress.** Built: A1-A6, B1-B3, C1-C3. Checked on one Wi-Fi network:
+finding the tablet, pairing from the PC with the code, and disconnecting and connecting from the
+PC. Checked over USB with the new pages: Extend, Mirror, and Second screen. Next: C4.
 
 ## 1. Goal
 
