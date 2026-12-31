@@ -5,8 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 FATAL_CODES = frozenset(
-    {"version_unsupported", "auth_failed", "busy", "malformed_frame", "frame_too_large"}
-)
+    {
+        "version_unsupported", "auth_failed", "busy", "malformed_frame", "frame_too_large",
+        "pairing_closed", "pairing_failed",
+    }
+)  # fmt: skip
 NON_FATAL_CODES = frozenset(
     {"invalid_message", "unknown_type", "capability_missing", "not_ready", "internal"}
 )

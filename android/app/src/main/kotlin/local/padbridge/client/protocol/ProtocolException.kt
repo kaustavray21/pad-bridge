@@ -21,6 +21,7 @@ class ProtocolException(val code: String, val detail: String = "") :
     companion object {
         val FATAL_CODES = setOf(
             "version_unsupported", "auth_failed", "busy", "malformed_frame", "frame_too_large",
+            "pairing_closed", "pairing_failed",
         )
         val NON_FATAL_CODES = setOf(
             "invalid_message", "unknown_type", "capability_missing", "not_ready", "internal",

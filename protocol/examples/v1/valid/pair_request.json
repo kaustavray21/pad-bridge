@@ -1,0 +1,13 @@
+{
+  "type": "pair_request",
+  "protocol": {
+    "major": 1,
+    "minor": 7
+  },
+  "device": {
+    "model": "OPD2305",
+    "android_sdk": 34
+  },
+  "commitment": "WzGFk6UpH7eJ7gDjDC7khYaTpSiC8C13+YtKTInTHKc=",
+  "replaces": "pad-01"
+}

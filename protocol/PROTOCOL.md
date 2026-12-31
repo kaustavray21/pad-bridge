@@ -1,6 +1,6 @@
 # PadBridge protocol v1
 
-Status: **draft 1.6**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
+Status: **draft 1.7**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
 
 Machine-readable message definitions live in [`schemas/v1/messages.schema.json`](schemas/v1/messages.schema.json). Examples live in [`examples/v1/`](examples/v1/) and are validated by `make test`. Byte-level framing and handshake-proof vectors shared by the host and Android tests live in [`test-vectors/v1/`](test-vectors/v1/).
 
@@ -12,10 +12,22 @@ The key words MUST, SHOULD, and MAY are used as in RFC 2119.
 Android client ──TCP──▶ tablet 127.0.0.1:PORT ──adb reverse──▶ host 127.0.0.1:PORT
 ```
 
-- v1 runs over one TCP connection created with `adb reverse tcp:PORT tcp:PORT`. The default port is **27200** (chosen to avoid scrcpy's 27183).
-- The host MUST listen on `127.0.0.1` only. v1 MUST NOT be exposed on any non-loopback interface (Wi-Fi, USB tethering, TV browser). Those transports require TLS and are out of scope for v1.
+- **USB:** one TCP connection created with `adb reverse tcp:PORT tcp:PORT`. The default port is **27200** (chosen to avoid scrcpy's 27183). This listener is plain TCP and MUST be bound to `127.0.0.1` only.
+- **Local network (1.7):** the same protocol inside TLS on a second listener (§1.1). The host MUST NOT accept plain TCP on any non-loopback interface.
 - The host accepts **one** authenticated client at a time. A connection authenticated with a *different* `key_id` receives `error{code:"busy"}` and is closed. A new connection with the *same* `key_id` replaces the old one (which receives `bye{reason:"restart"}`), so a tablet recovers immediately after a cable replug instead of waiting for the old session's heartbeat timeout.
 - All multi-byte integers are **big-endian**.
+
+### 1.1 Local network (protocol 1.7)
+
+```text
+Android client ──TLS 1.2+──▶ host LAN address:27201
+```
+
+- Off until the user turns wireless on. The host listens only on physical network interfaces, never on VPN, container, or other virtual ones, unless one is named in its configuration.
+- The host has one long-lived self-signed certificate. Its identity is the **fingerprint**: SHA-256 of the DER-encoded certificate. The client learns it while pairing (§5.1) and MUST refuse any other certificate. Names, issuers, and expiry dates in the certificate carry no meaning.
+- Nothing inside changes: framing, `challenge`, `hello`, and both proofs are the same as over USB.
+- The host announces itself with DNS-SD as `_padbridge._tcp`. TXT records: `v` is the protocol version and `id` is the first 16 hex digits of the fingerprint. They are hints for finding the host; only the pinned certificate proves who it is.
+- The limit on failed attempts (§5.1) applies per client address, so one device cannot lock out another.
 
 ## 2. Framing
 
@@ -81,6 +93,11 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 | `second_screen_key` | control | client → host | 1.6: back, home, recent apps, forward on the second screen (§7.8) |
 | `tablet_audio` | control | client → host | 1.5: where the tablet's sound plays (§7.9) |
 | `tablet_audio_state` | control | host → client | 1.5: where the tablet's sound plays now (§7.9) |
+| `pair_request` | control | client → host | 1.7: ask to pair; replaces `hello` (§5.5) |
+| `pair_nonce` | control | host → client | 1.7: the host's random value (§5.5) |
+| `pair_reveal` | control | client → host | 1.7: the client's random value (§5.5) |
+| `pair_confirm` | control | client → host | 1.7: whether the user accepted the code (§5.5) |
+| `pair_result` | control | host → client | 1.7: the new key (§5.5) |
 | `touch` | input | client → host | Direct-touch contacts |
 | `pointer` | input | client → host | Mouse-style motion, buttons, scroll |
 | `key` | input | client → host | Key press or release (X keysym) |
@@ -93,7 +110,7 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 - Minor versions are backward compatible. The session uses `min(client.minor, host.minor)`, returned in `welcome`.
 - Receivers MUST ignore unknown JSON fields.
 - An unknown `type` on a known channel gets a non-fatal `error{code:"unknown_type"}` and is otherwise ignored.
-- A minor version may add optional fields, new message types, new capabilities, new error codes, and new channels that are only used after a capability is granted (1.1 adds channel 3, 1.3 adds channel 4). Anything else (removing or renaming fields, changing units or framing) requires a new major version.
+- A minor version may add optional fields, new message types, new capabilities, new error codes, and new channels that are only used after a capability is granted (1.1 adds channel 3, 1.3 adds channel 4, 1.7 adds pairing messages that are only used after TLS). Anything else (removing or renaming fields, changing units or framing) requires a new major version.
 - Features are enabled only through capabilities (§5.3), never by checking version numbers.
 
 ## 5. Session lifecycle
@@ -115,10 +132,10 @@ connect ─▶ challenge ─▶ hello ─▶ welcome ─▶ geometry ─▶ geom
 
 Every tablet is paired once. The host creates a random 256-bit key and a `key_id`, then delivers both to the client by one of these routes:
 
-- **ADB (preferred):** an explicit intent to a receiver in the app that is protected by a permission only the ADB shell holds (for example `android.permission.DUMP`).
-- **QR:** a code shown on the host screen and scanned by the tablet.
+- **ADB:** an explicit intent to a receiver in the app that is protected by a permission only the ADB shell holds (for example `android.permission.DUMP`). It also carries the certificate fingerprint, so a tablet paired over USB can connect wirelessly.
+- **Matching code (1.7):** over TLS, confirmed by the user on both screens (§5.5).
 
-The key is never sent over the protocol. All proofs are `base64(HMAC-SHA256(key, label ‖ host_nonce ‖ client_nonce))`, where the nonces are the raw 32-byte values and the labels are:
+The key is sent over the protocol only in `pair_result`, inside TLS. All proofs are `base64(HMAC-SHA256(key, label ‖ host_nonce ‖ client_nonce))`, where the nonces are the raw 32-byte values and the labels are:
 
 | Proof | `label` |
 |---|---|
@@ -168,6 +185,28 @@ When a connection ends for any reason, the host MUST:
 - discard queued input and video.
 
 A new connection starts again from step 1. A capture or encoder restart MUST NOT close the connection. It is reported through `status` and recovered with a new `stream_config` and keyframe.
+
+### 5.5 Pairing with a matching code (protocol 1.7)
+
+Only over TLS, and only while the user has opened pairing on the host (for 2 minutes). After `challenge`, the client sends `pair_request` instead of `hello`:
+
+```text
+client                                       host
+  pair_request{commitment}          ─▶
+                                    ◀─  pair_nonce{host_nonce}
+  pair_reveal{client_nonce}         ─▶  checks the commitment
+        both show the same 6-digit code; the user compares them
+  pair_confirm{accepted}            ─▶  and the user accepts on the host
+                                    ◀─  pair_result{key_id, key}
+```
+
+- `F` is the certificate fingerprint: the host's own, and on the client that of the certificate it received in this TLS connection.
+- `commitment = SHA256("padbridge/1 pair-commit" ‖ F ‖ client_nonce)`.
+- `code` = the first 8 bytes of `SHA256("padbridge/1 pair-code" ‖ F ‖ host_nonce ‖ client_nonce)` as a big-endian integer, modulo 1 000 000, shown with leading zeros.
+- Nonces are 32 random bytes, new for every attempt. The client commits before it sees `host_nonce`, so a device in the middle has a one-in-a-million chance per attempt.
+- The host sends `pair_result` only after **both** users' confirmations. The client stores the key and `F` together, then closes and connects normally.
+- `replaces` in `pair_request` names a key the client already holds for this host. The host revokes it when the new key is issued.
+- One attempt at a time. The host closes pairing after a success or 3 failed attempts. Outside pairing, over plain TCP, or during another attempt the answer is `error{code:"pairing_closed"}`; a wrong commitment, a refusal, or a timeout is `error{code:"pairing_failed"}`.
 
 ## 6. Geometry and coordinates
 
@@ -352,6 +391,8 @@ the client.
 | `busy` | yes | Another client is connected |
 | `malformed_frame` | yes | Bad magic, unknown channel, or truncated header |
 | `frame_too_large` | yes | `length` above the channel limit |
+| `pairing_closed` | yes | 1.7: pairing is not open, or another device is pairing |
+| `pairing_failed` | yes | 1.7: the pairing attempt was refused, timed out, or was altered |
 | `invalid_message` | no | JSON did not parse or failed the schema; wrong channel for its type |
 | `unknown_type` | no | Unknown `type` on a known channel |
 | `capability_missing` | no | Message requires a capability that was not granted |
@@ -360,7 +401,6 @@ the client.
 
 ## 11. Out of scope for v1
 
-- TLS and non-loopback transports.
 - Clipboard.
 - Stylus pressure and tilt.
 - Multiple simultaneous clients.

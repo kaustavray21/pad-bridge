@@ -1,0 +1,19 @@
+{
+  "description": "Pairing codes (PROTOCOL.md §5.5). The second case has leading zeros.",
+  "cases": [
+    {
+      "fingerprint_hex": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+      "host_nonce_b64": "paWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaU=",
+      "client_nonce_b64": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=",
+      "commitment_b64": "WzGFk6UpH7eJ7gDjDC7khYaTpSiC8C13+YtKTInTHKc=",
+      "code": "503730"
+    },
+    {
+      "fingerprint_hex": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+      "host_nonce_b64": "paWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaU=",
+      "client_nonce_b64": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHE=",
+      "commitment_b64": "1GWR/NxtG+bfS2PJxyvDMC+T4CHYlM70MlQSe+MtyZg=",
+      "code": "006271"
+    }
+  ]
+}

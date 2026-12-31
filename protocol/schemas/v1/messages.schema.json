@@ -34,7 +34,12 @@
       "second_screen_app",
       "tablet_audio",
       "tablet_audio_state",
-      "second_screen_key"
+      "second_screen_key",
+      "pair_request",
+      "pair_nonce",
+      "pair_reveal",
+      "pair_confirm",
+      "pair_result"
     ],
     "input": [
       "touch",
@@ -149,6 +154,21 @@
     },
     {
       "$ref": "#/$defs/input_ack"
+    },
+    {
+      "$ref": "#/$defs/pair_request"
+    },
+    {
+      "$ref": "#/$defs/pair_nonce"
+    },
+    {
+      "$ref": "#/$defs/pair_reveal"
+    },
+    {
+      "$ref": "#/$defs/pair_confirm"
+    },
+    {
+      "$ref": "#/$defs/pair_result"
     }
   ],
   "$defs": {
@@ -720,6 +740,8 @@
             "busy",
             "malformed_frame",
             "frame_too_large",
+            "pairing_closed",
+            "pairing_failed",
             "invalid_message",
             "unknown_type",
             "capability_missing",
@@ -1529,6 +1551,136 @@
         "dropped": {
           "type": "integer",
           "minimum": 0
+        }
+      }
+    },
+    "pair_request": {
+      "type": "object",
+      "description": "Protocol 1.7, TLS only: ask to pair (\u00a75.5)",
+      "required": [
+        "type",
+        "protocol",
+        "device",
+        "commitment"
+      ],
+      "properties": {
+        "type": {
+          "const": "pair_request"
+        },
+        "protocol": {
+          "type": "object",
+          "required": [
+            "major",
+            "minor"
+          ],
+          "properties": {
+            "major": {
+              "const": 1
+            },
+            "minor": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "device": {
+          "type": "object",
+          "required": [
+            "model",
+            "android_sdk"
+          ],
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "android_sdk": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "commitment": {
+          "$ref": "#/$defs/b64_32"
+        },
+        "replaces": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "pair_nonce": {
+      "type": "object",
+      "description": "Protocol 1.7, TLS only: the host's random value",
+      "required": [
+        "type",
+        "host_name",
+        "host_nonce"
+      ],
+      "properties": {
+        "type": {
+          "const": "pair_nonce"
+        },
+        "host_name": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "host_nonce": {
+          "$ref": "#/$defs/b64_32"
+        }
+      }
+    },
+    "pair_reveal": {
+      "type": "object",
+      "description": "Protocol 1.7, TLS only: the value the client committed to",
+      "required": [
+        "type",
+        "client_nonce"
+      ],
+      "properties": {
+        "type": {
+          "const": "pair_reveal"
+        },
+        "client_nonce": {
+          "$ref": "#/$defs/b64_32"
+        }
+      }
+    },
+    "pair_confirm": {
+      "type": "object",
+      "description": "Protocol 1.7, TLS only: the user's answer on the client",
+      "required": [
+        "type",
+        "accepted"
+      ],
+      "properties": {
+        "type": {
+          "const": "pair_confirm"
+        },
+        "accepted": {
+          "type": "boolean"
+        }
+      }
+    },
+    "pair_result": {
+      "type": "object",
+      "description": "Protocol 1.7, TLS only: the new pairing key",
+      "required": [
+        "type",
+        "key_id",
+        "key"
+      ],
+      "properties": {
+        "type": {
+          "const": "pair_result"
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "key": {
+          "$ref": "#/$defs/b64_32"
         }
       }
     }

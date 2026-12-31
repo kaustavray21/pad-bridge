@@ -17,6 +17,7 @@ object Messages {
         "second_screen_start", "second_screen_state", "second_screen_stop", "second_screen_app",
         "second_screen_key",
         "tablet_audio", "tablet_audio_state",
+        "pair_request", "pair_nonce", "pair_reveal", "pair_confirm", "pair_result",
     )
     val INPUT_TYPES = setOf("touch", "pointer", "key", "text", "input_ack")
 
