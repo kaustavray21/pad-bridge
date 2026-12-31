@@ -48,6 +48,7 @@ import local.padbridge.client.ui.MirrorRun
 import local.padbridge.client.ui.PadBridgeApp
 import local.padbridge.client.ui.Screen
 import local.padbridge.client.ui.StatsLine
+import local.padbridge.client.ui.ThemeChoice
 import local.padbridge.client.ui.UiActions
 import local.padbridge.client.video.DecoderStats
 import org.json.JSONObject
@@ -69,6 +70,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     /** The connection a second screen was started on: it dies with that connection. */
     private var secondScreenSession: String? = null
     private val prefs by lazy { getSharedPreferences("mirror", MODE_PRIVATE) }
+    private val settings by lazy { AppSettings(this) }
     /** Mirror the user chose, waiting for Android's screen-capture consent. */
     private var pendingMirror: Pair<DisplayInfo, MirrorQuality>? = null
     private val screenCapture = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -156,6 +158,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         screen = if (prefs.getString("mode", null) == Mode.EXTEND.name) Screen.EXTEND else Screen.HOME
         ui = ui.copy(
             screen = screen,
+            theme = settings.theme,
             mode = prefs.getString("mode", null)?.let { m -> Mode.entries.firstOrNull { it.name == m } } ?: Mode.EXTEND,
             display = prefs.getString("display", null),
             tvSize = prefs.getString("tv_size", null) ?: "compact",
@@ -435,6 +438,16 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     override fun goHome() {
         screen = Screen.HOME
         refresh()
+    }
+
+    override fun openSettings() {
+        screen = Screen.SETTINGS
+        refresh()
+    }
+
+    override fun selectTheme(theme: ThemeChoice) {
+        settings.theme = theme
+        ui = ui.copy(theme = theme)
     }
 
     override fun backToApps() {

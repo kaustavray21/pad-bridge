@@ -18,7 +18,7 @@ import local.padbridge.client.protocol.VolumeState
 enum class Mode { EXTEND, MIRROR, SECOND_SCREEN }
 
 /** Which page the app shows. */
-enum class Screen { HOME, CONNECT, EXTEND, MIRRORING, SECOND_SCREEN }
+enum class Screen { HOME, CONNECT, SETTINGS, EXTEND, MIRRORING, SECOND_SCREEN }
 
 /** An app that can be opened on the second screen. */
 data class LaunchableApp(val packageName: String, val label: String, val icon: ImageBitmap?)
@@ -36,6 +36,7 @@ data class MirrorRun(
 data class AppUi(
     val state: ConnectionState = ConnectionState.Connecting,
     val screen: Screen = Screen.HOME,
+    val theme: ThemeChoice = ThemeChoice.SYSTEM,
     val mode: Mode = Mode.EXTEND,
     val display: String? = null,
     val quality: MirrorQuality = MirrorQuality.BALANCED,
@@ -88,6 +89,8 @@ interface UiActions {
     fun selectTvSize(size: String)
     fun secondScreenKey(key: String)
     fun goHome()
+    fun openSettings()
+    fun selectTheme(theme: ThemeChoice)
     fun openConnect()
     fun closeConnect()
     fun pairWith(address: HostAddress)

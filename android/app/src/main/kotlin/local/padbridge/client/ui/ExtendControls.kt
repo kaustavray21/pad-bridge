@@ -107,7 +107,7 @@ fun ExtendControls(ui: AppUi, actions: UiActions) {
     }
     if (!open) return
     ModalBottomSheet(onDismissRequest = { open = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl).padding(bottom = Space.xxl), verticalArrangement = Arrangement.spacedBy(Space.m)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Extending the PC", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 StatusChip(ui.state)
@@ -187,10 +187,12 @@ private const val HIDE_AFTER_MS = 4_000L
 /** The whole app UI for the current page. */
 @Composable
 fun PadBridgeApp(ui: AppUi, actions: UiActions) {
-    PadBridgeTheme {
+    // Nothing bright belongs next to the picture, so its controls are dark in every theme.
+    PadBridgeTheme(if (ui.screen == Screen.EXTEND) ThemeChoice.DARK else ui.theme) {
         when (ui.screen) {
             Screen.HOME -> HomeScreen(ui, actions)
             Screen.CONNECT -> ConnectScreen(ui, actions)
+            Screen.SETTINGS -> SettingsScreen(ui, actions)
             Screen.EXTEND -> ExtendControls(ui, actions)
             Screen.MIRRORING -> if (ui.mirror != null) MirrorScreen(ui, actions) else HomeScreen(ui, actions)
             Screen.SECOND_SCREEN -> SecondScreenPage(ui, actions)

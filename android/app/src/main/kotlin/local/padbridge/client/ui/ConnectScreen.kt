@@ -6,28 +6,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,28 +39,20 @@ import local.padbridge.client.protocol.PairingState
 @Composable
 fun ConnectScreen(ui: AppUi, actions: UiActions) {
     BackHandler { actions.closeConnect() }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = actions::closeConnect) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                Text("Connect wirelessly", style = MaterialTheme.typography.headlineSmall)
+    Page {
+        PageHeader("Connect wirelessly", back = actions::closeConnect)
+        when (val pairing = ui.pairing) {
+            null -> ChoosePc(ui, actions, problem = null)
+            is PairingState.Failed -> ChoosePc(ui, actions, problem = pairing.reason)
+            PairingState.Connecting -> Busy("Connecting…")
+            is PairingState.Compare -> Compare(pairing, actions)
+            is PairingState.WaitingForPc -> {
+                BigCode(pairing.code)
+                Busy("Now click \"Same code\" on ${pairing.hostName}.")
             }
-            when (val pairing = ui.pairing) {
-                null -> ChoosePc(ui, actions, problem = null)
-                is PairingState.Failed -> ChoosePc(ui, actions, problem = pairing.reason)
-                PairingState.Connecting -> Busy("Connecting…")
-                is PairingState.Compare -> Compare(pairing, actions)
-                is PairingState.WaitingForPc -> {
-                    BigCode(pairing.code)
-                    Busy("Now click \"Same code\" on ${pairing.hostName}.")
-                }
-                is PairingState.Paired -> {
-                    Text("Paired with ${pairing.hostName}. It connects by itself from now on.")
-                    Button(onClick = actions::closeConnect) { Text("Done") }
-                }
+            is PairingState.Paired -> {
+                Text("Paired with ${pairing.hostName}. It connects by itself from now on.")
+                Button(onClick = actions::closeConnect) { Text("Done") }
             }
         }
     }

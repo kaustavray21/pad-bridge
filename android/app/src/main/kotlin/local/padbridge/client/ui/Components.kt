@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,9 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import local.padbridge.client.mirror.MirrorQuality
 import local.padbridge.client.protocol.ConnectionState
@@ -80,7 +77,7 @@ fun ModeCard(mode: Mode, selected: Boolean, enabled: Boolean, badge: String?, on
     Card(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.heightIn(min = 168.dp),
+        modifier = modifier,
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
@@ -88,22 +85,21 @@ fun ModeCard(mode: Mode, selected: Boolean, enabled: Boolean, badge: String?, on
         ),
         border = if (selected) BorderStroke(2.dp, colors.primary) else null,
     ) {
-        Column(Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        val narrow = LocalNarrow.current
+        Column(Modifier.padding(if (narrow) Space.l else 20.dp), verticalArrangement = Arrangement.spacedBy(if (narrow) Space.s else Space.m)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape)
+                    Modifier.size(if (narrow) 40.dp else 48.dp).clip(CircleShape)
                         .background(if (selected) colors.primary else colors.secondaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(mode.icon, null, tint = if (selected) colors.onPrimary else colors.onSecondaryContainer)
                 }
-                Spacer(Modifier.weight(1f))
+                if (narrow) Text(mode.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium) else Spacer(Modifier.weight(1f))
                 if (selected) Icon(Icons.Rounded.Check, null, tint = colors.primary)
                 badge?.let { Pill(it) }
             }
-            Spacer(Modifier.height(16.dp))
-            Text(mode.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(6.dp))
+            if (!narrow) Text(mode.title, style = MaterialTheme.typography.titleLarge)
             Text(mode.blurb, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
     }
@@ -121,13 +117,14 @@ fun Pill(text: String) {
 
 @Composable
 fun StatusChip(state: ConnectionState) {
+    val status = LocalStatusColors.current
     val (dot, text) = when (state) {
-        is ConnectionState.Connected -> Color(0xFF81C995) to ((if (state.wireless) "Connected over Wi-Fi" else "Connected over USB") + (state.rttMs?.let { " · %.0f ms".format(it) } ?: ""))
-        ConnectionState.NotPaired -> Color(0xFFF28B82) to "Not paired: tap Connect wirelessly"
-        is ConnectionState.AuthFailed -> Color(0xFFF28B82) to "Pairing rejected: pair again"
-        ConnectionState.Connecting -> Color(0xFFFDD663) to "Connecting…"
-        ConnectionState.Idle -> Color(0xFF9AA0A6) to "Disconnected"
-        is ConnectionState.Disconnected -> Color(0xFFFDD663) to "Waiting for the PC"
+        is ConnectionState.Connected -> status.good to ((if (state.wireless) "Connected over Wi-Fi" else "Connected over USB") + (state.rttMs?.let { " · %.0f ms".format(it) } ?: ""))
+        ConnectionState.NotPaired -> status.problem to "Not paired: tap Connect wirelessly"
+        is ConnectionState.AuthFailed -> status.problem to "Pairing rejected: pair again"
+        ConnectionState.Connecting -> status.waiting to "Connecting…"
+        ConnectionState.Idle -> status.off to "Disconnected"
+        is ConnectionState.Disconnected -> status.waiting to "Waiting for the PC"
     }
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

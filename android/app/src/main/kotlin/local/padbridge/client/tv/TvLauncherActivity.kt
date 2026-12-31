@@ -66,10 +66,13 @@ import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import local.padbridge.client.AppSettings
 import local.padbridge.client.PadBridgeService
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.ui.LaunchableApp
 import local.padbridge.client.ui.PadBridgeTheme
+import local.padbridge.client.ui.ThemeChoice
+import local.padbridge.client.ui.Space
 import local.padbridge.client.ui.soundIcon
 
 /**
@@ -81,6 +84,7 @@ import local.padbridge.client.ui.soundIcon
 class TvLauncherActivity : ComponentActivity(), PadBridgeService.Listener {
     private var view by mutableStateOf(View.HOME)
     private var recents by mutableStateOf(emptyList<String>())
+    private var theme by mutableStateOf(ThemeChoice.SYSTEM)
     /** The PadBridge connection (same app): sound outputs and volume for the TV's sound menu. */
     private var service: PadBridgeService? = null
     private var connected by mutableStateOf<ConnectionState.Connected?>(null)
@@ -100,6 +104,7 @@ class TvLauncherActivity : ComponentActivity(), PadBridgeService.Listener {
 
     override fun onStart() {
         super.onStart()
+        theme = AppSettings(this).theme
         bindService(Intent(this, PadBridgeService::class.java), serviceConnection, BIND_AUTO_CREATE)
     }
 
@@ -115,7 +120,7 @@ class TvLauncherActivity : ComponentActivity(), PadBridgeService.Listener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handle(intent)
-        setContent { PadBridgeTheme { Launcher() } }
+        setContent { PadBridgeTheme(theme) { Launcher() } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -150,7 +155,7 @@ class TvLauncherActivity : ComponentActivity(), PadBridgeService.Listener {
         val shown = if (query.isBlank()) apps else apps.filter { it.label.contains(query.trim(), ignoreCase = true) }
         Surface(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(colors.surfaceContainerHighest, colors.surface)))) {
-                Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 32.dp)) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = Space.xxl)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Clock()
                         Spacer(Modifier.weight(1f))
