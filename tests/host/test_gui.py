@@ -1,10 +1,14 @@
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
+from padbridge.config import Config, VideoConfig, with_overrides
 from padbridge.gui import desktop_entry
+from padbridge.gui.choices import QUALITIES, RATES, SIZES, position, with_current
 from padbridge.gui.text import (
     device_subtitle,
+    display_status,
     last_seen,
+    restart_needed,
     search_hint,
     spaced_code,
     summary,
@@ -71,3 +75,47 @@ def test_the_empty_search_says_what_to_check():
     assert "USB still works" in search_hint("no Avahi", True)[1]
     assert "Turn on Wireless" in search_hint("", False)[1]
     assert "same network" in search_hint("", True)[1]
+
+
+def test_every_picture_choice_is_a_valid_setting():
+    for size in SIZES:
+        assert size.value[0] % 128 == 0  # the Intel encoder garbles other widths
+        assert f"{size.value[0]} x {size.value[1]}" in size.detail
+        with_overrides(Config(), video_width=size.value[0], video_height=size.value[1])
+    for rate, quality in zip(RATES, QUALITIES, strict=False):
+        with_overrides(Config(), video_fps=rate.value[0], video_bitrate_kbps=quality.value[0])
+
+
+def test_the_defaults_are_the_recommended_choices():
+    v = VideoConfig()
+    for choices, value in (
+        (SIZES, (v.width, v.height)), (RATES, (v.fps,)), (QUALITIES, (v.bitrate_kbps,)),
+    ):  # fmt: skip
+        assert "Recommended" in choices[position(choices, value)].detail
+        assert with_current(choices, value) == choices
+
+
+def test_a_value_set_by_hand_is_shown_and_not_replaced():
+    choices = with_current(RATES, (48,))
+    assert choices[position(choices, (48,))].label == "Custom" and len(choices) == len(RATES) + 1
+
+
+def test_display_status_in_plain_words():
+    ok = {"components": {"display": {"state": "ok", "detail": "virtual monitor Meta-0"}}}
+    here = ok | {"session": {"client": {"name": "Tab"}}}
+    assert display_status(None, False)[0] == "PadBridge is stopped"
+    assert display_status(None, True)[0] == "Starting"
+    assert display_status(ok, True)[0] == "No device connected"
+    assert display_status(here, True)[0] == "Tab is a screen of this PC"
+    shown = here | {"mirror": {"state": "showing"}}
+    assert display_status(shown, True)[0] == "Tab is shown on this PC"
+    broken = here | {"components": {"display": {"state": "failed", "detail": "no GNOME"}}}
+    assert display_status(broken, True) == ("The screen does not work", "no GNOME")
+
+
+def test_a_restart_is_due_only_while_the_host_runs_other_settings():
+    saved = Config(name="desk")
+    assert not restart_needed(None, saved)
+    assert not restart_needed({"settings": saved.window_settings()}, saved)
+    assert restart_needed({"settings": Config().window_settings()}, saved)
+    assert restart_needed({"pid": 1}, Config())  # a host older than the window

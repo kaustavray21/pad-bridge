@@ -21,8 +21,9 @@ IPV4 = 0
 FAILED = (3, 4)  # COLLISION, FAILURE
 
 
-def host_name() -> str:
-    return socket.gethostname().split(".")[0][:63] or "PC"
+def host_name(chosen: str = "") -> str:
+    """The name ``chosen`` in the settings, else the hostname."""
+    return chosen.strip() or socket.gethostname().split(".")[0][:63] or "PC"
 
 
 def host_id(fingerprint: bytes) -> str:
@@ -82,9 +83,9 @@ class AvahiGroup:
 class AvahiAnnouncer(AvahiGroup):
     """The host itself, while it listens on the local network."""
 
-    def __init__(self) -> None:
+    def __init__(self, name: str = "") -> None:
         super().__init__()
-        self._name = host_name()
+        self._wanted = self._name = name or host_name()
         self._collisions = 0
 
     def announce(self, addresses: Sequence[Address], port: int, fingerprint: bytes) -> None:
@@ -100,7 +101,8 @@ class AvahiAnnouncer(AvahiGroup):
             return False
         if state in FAILED:
             self._collisions += 1  # another PC has this name: "desk (2)"
-            self._name = f"{host_name()[:58]} ({self._collisions + 1})"
+            short = self._wanted.encode()[:57].decode(errors="ignore")  # at most 63 bytes
+            self._name = f"{short} ({self._collisions + 1})"
             return False
         return True
 
@@ -108,6 +110,10 @@ class AvahiAnnouncer(AvahiGroup):
 class AvahiAsk(AvahiGroup):
     """Asks one device to pair or connect (§1.2). A service of its own with a new name each
     time, because Android reports new services reliably but not changes to known ones."""
+
+    def __init__(self, name: str = "") -> None:
+        super().__init__()
+        self._host_name = name or host_name()
 
     def ask(
         self,
@@ -119,7 +125,7 @@ class AvahiAsk(AvahiGroup):
     ) -> None:
         txt = [
             f"id={host_id(fingerprint)}".encode(),
-            f"name={host_name()}".encode(),
+            f"name={self._host_name}".encode(),
             f"for={device_id}".encode(),
             f"do={action}".encode(),
         ]

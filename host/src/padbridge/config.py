@@ -7,7 +7,9 @@ Secrets (pairing keys) are never stored here; they live in a separate
 from __future__ import annotations
 
 import ipaddress
+import json
 import os
+import re
 import tomllib
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
@@ -15,6 +17,7 @@ from typing import Any
 
 DEFAULT_PORT = 27200
 DEFAULT_WIRELESS_PORT = 27201
+MAX_NAME_BYTES = 63  # the limit of a DNS-SD service name
 LOG_LEVELS = ("debug", "info", "warning", "error")
 LOG_FORMATS = ("text", "json")
 ENCODERS = ("auto", "vah264enc", "x264enc", "openh264enc")
@@ -46,6 +49,7 @@ class VideoConfig:
 
 @dataclass(frozen=True)
 class Config:
+    name: str = ""  # what devices call this PC; empty: its hostname
     bind_host: str = "127.0.0.1"
     port: int = DEFAULT_PORT
     wireless_port: int = DEFAULT_WIRELESS_PORT
@@ -58,6 +62,8 @@ class Config:
     video: VideoConfig = field(default_factory=VideoConfig)
 
     def validate(self) -> Config:
+        if len(self.name.encode()) > MAX_NAME_BYTES or not self.name.isprintable():
+            raise ConfigError(f"name must be one line of at most {MAX_NAME_BYTES} bytes")
         try:
             loopback = ipaddress.ip_address(self.bind_host).is_loopback
         except ValueError:
@@ -93,6 +99,12 @@ class Config:
         if not 500 <= v.bitrate_kbps <= 100_000:
             raise ConfigError("video.bitrate_kbps must be in 500-100000")
         return self
+
+    def window_settings(self) -> dict[str, Any]:
+        """What the window can change. The host reports its own, which shows if a restart is due."""
+        v = self.video
+        return {"name": self.name, "width": v.width, "height": v.height,
+                "fps": v.fps, "bitrate_kbps": v.bitrate_kbps}  # fmt: skip
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -132,6 +144,49 @@ def load_config(path: Path | None = None, *, required: bool = False) -> Config:
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{path}: {exc}") from exc
     return _build(Config, data, "").validate()
+
+
+def save_settings(changes: dict[str, str | int], path: Path | None = None) -> Config:
+    """Write settings such as ``name`` or ``video.fps`` into the TOML file, keeping its other
+    lines and comments. Raises ConfigError, and changes nothing, if the result is not valid."""
+    path = path or default_config_path()
+    try:
+        text = path.read_text() if path.exists() else ""
+        wanted = tomllib.loads(text)
+        lines = text.splitlines()
+        for name, value in changes.items():
+            section, _, key = name.rpartition(".")
+            (wanted.setdefault(section, {}) if section else wanted)[key] = value
+            _set_line(lines, section, key, json.dumps(value, ensure_ascii=False))
+        text = "\n".join(lines) + "\n"
+        # Editing lines cannot handle every way to write TOML, so check what came out.
+        if tomllib.loads(text) != wanted:
+            raise ConfigError(f"{path} is written in a way PadBridge cannot change; edit it there")
+        config = _build(Config, wanted, "").validate()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(f"{path.name}.{os.getpid()}")
+        temporary.write_text(text)
+        temporary.replace(path)
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        raise ConfigError(f"{path}: {exc}") from exc
+    return config
+
+
+def _set_line(lines: list[str], section: str, key: str, value: str) -> None:
+    headers = [i for i, line in enumerate(lines) if line.lstrip().startswith("[")]
+    start, end = 0, headers[0] if headers else len(lines)
+    if section:
+        header = re.compile(rf"\s*\[\s*{re.escape(section)}\s*\]\s*(#.*)?$")
+        at = next((i for i in headers if header.match(lines[i])), None)
+        if at is None:
+            lines += [""] * bool(lines) + [f"[{section}]"]
+            at = len(lines) - 1
+        start, end = at + 1, next((i for i in headers if i > at), len(lines))
+    for i in range(start, end):
+        if re.match(rf"\s*{re.escape(key)}\s*=", lines[i]):
+            lines[i] = f"{key} = {value}"
+            return
+    lines.insert(start, f"{key} = {value}")
 
 
 def with_overrides(config: Config, **overrides: Any) -> Config:

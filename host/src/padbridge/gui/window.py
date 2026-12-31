@@ -6,12 +6,19 @@ from collections.abc import Callable
 
 from gi.repository import Adw, GLib, Gtk
 
+from padbridge import service
+from padbridge.config import ConfigError, save_settings
 from padbridge.gui.devices import DevicesPage
+from padbridge.gui.display import DisplayPage
 from padbridge.gui.pages import DiagnosticsPage, SettingsPage
-from padbridge.gui.source import HostState, Poller, in_background, read_state
+from padbridge.gui.sound import SoundPage
+from padbridge.gui.source import HostState, Poller, in_background, read_state, run
+from padbridge.gui.text import restart_needed
 
 PAGES = (
     ("Devices", "tablet-symbolic", DevicesPage),
+    ("Display", "video-display-symbolic", DisplayPage),
+    ("Sound", "audio-speakers-symbolic", SoundPage),
     ("Settings", "emblem-system-symbolic", SettingsPage),
     ("Diagnostics", "dialog-information-symbolic", DiagnosticsPage),
 )
@@ -40,6 +47,9 @@ class Window(Adw.ApplicationWindow):
         self._toast = Adw.ToastOverlay(child=self._stack)
         content = Adw.ToolbarView(content=self._toast)
         content.add_top_bar(Adw.HeaderBar())
+        self._banner = Adw.Banner()
+        self._banner.connect("button-clicked", lambda *_: self._restart())
+        content.add_top_bar(self._banner)
         self._content = Adw.NavigationPage(title="Devices", child=content)
         self._split = Adw.NavigationSplitView(
             sidebar=Adw.NavigationPage(title="PadBridge", child=side),
@@ -65,7 +75,33 @@ class Window(Adw.ApplicationWindow):
             self._stack.set_visible_child_name(title)
             self._content.set_title(title)
 
+    def save(self, changes: dict[str, str | int]) -> None:
+        """Save settings, which the host reads when it starts."""
+        try:
+            save_settings(changes)
+        except ConfigError as exc:
+            self.notify_user(f"Not saved: {exc}")
+        self.poll()
+
+    def _restart(self) -> None:
+        self._banner.set_revealed(False)
+        self.background(
+            lambda: run("systemctl", "--user", "restart", service.UNIT_NAME), "PadBridge restarted"
+        )
+
+    def _show_banner(self, state: HostState) -> None:
+        if state.config_error:
+            self._banner.set_title(GLib.markup_escape_text(f"Settings: {state.config_error}"))
+            self._banner.set_button_label(None)
+        else:
+            self._banner.set_title("Restart PadBridge to use the new settings")
+            # Started by hand, it can only be restarted by hand.
+            self._banner.set_button_label("Restart" if state.active else None)
+        needed = restart_needed(state.snapshot, state.config)
+        self._banner.set_revealed(bool(state.config_error) or needed)
+
     def _show(self, state: HostState) -> None:
+        self._show_banner(state)
         for page in self._pages:
             page.show_state(state)
 

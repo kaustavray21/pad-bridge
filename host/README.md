@@ -29,6 +29,7 @@ host/
 The optional config file is `~/.config/padbridge/config.toml` (or pass `--config`):
 
 ```toml
+# name = "Living room" # what devices call this PC; default: its hostname
 port = 27200
 log_level = "info"      # debug | info | warning | error
 log_format = "text"     # text | json
@@ -41,6 +42,8 @@ fps = 30
 bitrate_kbps = 16000
 encoder = "auto"        # auto | vah264enc | x264enc | openh264enc
 ```
+
+The PadBridge window changes `name`, the size, `fps`, and `bitrate_kbps` in this file and keeps everything else in it. The host reads the file when it starts, so the window offers a restart.
 
 `bind_host` must be a loopback address; protocol v1 must never listen on a network interface. Pairing keys are never stored in this file.
 

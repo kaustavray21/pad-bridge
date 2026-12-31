@@ -55,6 +55,9 @@ class FakeVideo:
 class FakeAsk:
     asked: ClassVar[list] = []
 
+    def __init__(self, _name):
+        pass
+
     def ask(self, addresses, port, fingerprint, device_id, action):
         self.asked.append((port, device_id, action))
 
@@ -67,7 +70,7 @@ async def host(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(app, "Adb", NoAdb)
     monkeypatch.setattr(app, "VideoService", FakeVideo)
-    monkeypatch.setattr(app, "AvahiAnnouncer", lambda: None)
+    monkeypatch.setattr(app, "AvahiAnnouncer", lambda _name: None)
     monkeypatch.setattr(app, "AvahiAsk", FakeAsk)
     monkeypatch.setattr(app, "CONNECT_SECONDS", 0.5)
     monkeypatch.setattr(app, "SystemVolume", lambda: None)

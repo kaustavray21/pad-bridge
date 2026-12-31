@@ -13,6 +13,7 @@ from gi.repository import GLib
 
 from padbridge import service
 from padbridge.app import default_status_path
+from padbridge.config import Config, ConfigError, load_config
 from padbridge.diagnostics.status import StatusFile
 from padbridge.known_devices import KnownDevices
 from padbridge.pairing import KeyStore
@@ -29,6 +30,8 @@ class HostState:
     snapshot: dict[str, Any] | None = None
     wireless: bool = False
     known: list[dict[str, Any]] = field(default_factory=list)
+    config: Config = field(default_factory=Config)  # as saved; the host may still run another
+    config_error: str = ""
 
 
 def read_state() -> HostState:
@@ -40,9 +43,15 @@ def read_state() -> HostState:
             known = [d.to_dict() for d in KnownDevices().list(KeyStore().key_ids())]
         except (OSError, ValueError):
             known = []
+    config, config_error = Config(), ""
+    try:
+        config = load_config()
+    except (ConfigError, OSError) as exc:
+        config_error = str(exc)
     return HostState(
-        service.is_active(), service.is_enabled(), snapshot, WirelessSwitch().on, known
-    )
+        service.is_active(), service.is_enabled(), snapshot, WirelessSwitch().on, known,
+        config, config_error,
+    )  # fmt: skip
 
 
 def run(*cmd: str) -> str:
@@ -82,11 +91,15 @@ class Poller:
     ) -> None:
         self._show, self._read = show, read
         self._wake, self._stop = threading.Event(), False
+        self._asked = 0  # counts poll(), to drop what was read before the last one
 
     def start(self) -> None:
         threading.Thread(target=self._loop, daemon=True).start()
 
     def poll(self) -> None:
+        """Read again now. A state read before this call is not shown any more: it would flip
+        a switch back that the user just changed."""
+        self._asked += 1
         self._wake.set()
 
     def stop(self) -> None:
@@ -96,11 +109,11 @@ class Poller:
     def _loop(self) -> None:
         while not self._stop:
             self._wake.clear()
-            state = self._read()
-            GLib.idle_add(self._deliver, state)
+            asked = self._asked
+            GLib.idle_add(self._deliver, self._read(), asked)
             self._wake.wait(POLL_SECONDS)
 
-    def _deliver(self, state: HostState) -> bool:
-        if not self._stop:
+    def _deliver(self, state: HostState, asked: int) -> bool:
+        if not self._stop and asked == self._asked:
             self._show(state)
         return False

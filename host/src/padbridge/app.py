@@ -126,6 +126,7 @@ def build_snapshot(
     supervisor: ReverseSupervisor | None,
     lan: LanListener,
     devices: list[KnownDevice],
+    config: Config,
 ) -> dict[str, Any]:
     active = server.active
     return {
@@ -133,6 +134,7 @@ def build_snapshot(
         "protocol": f"{PROTOCOL_MAJOR}.{PROTOCOL_MINOR}",
         "pid": os.getpid(),
         "updated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "settings": config.window_settings(),
         "paired_tablets": len(devices),
         "devices": [d.to_dict() for d in devices],
         "transport": {
@@ -250,7 +252,8 @@ async def run_host(
     def fingerprint() -> bytes | None:
         return lan.identity.fingerprint if lan.identity is not None else None
 
-    desk = PairingDesk(keystore, fingerprint, host_name(), on_paired=note_seen)
+    name = host_name(config.name)
+    desk = PairingDesk(keystore, fingerprint, name, on_paired=note_seen)
     server = HostServer(
         keystore.get,
         bind_host=config.bind_host,
@@ -281,7 +284,7 @@ async def run_host(
         tablet_sound=TabletSound(tablet_adb, server_jar.verified) if use_adb else None,
         pairing=desk,
         host_id=lambda: own_id,
-        host_name=host_name(),
+        host_name=name,
     )
     try:
         await server.start()
@@ -305,7 +308,7 @@ async def run_host(
     )
     supervisor_ref[0] = supervisor
     lan = LanListener(
-        server, config.wireless_port, config.wireless_interface, announcer=AvahiAnnouncer()
+        server, config.wireless_port, config.wireless_interface, announcer=AvahiAnnouncer(name)
     )
     wireless = WirelessSwitch()
 
@@ -320,7 +323,7 @@ async def run_host(
             await asyncio.sleep(0.25)
         return "" if lan.state == "ready" else lan.detail or "wireless is still starting"
 
-    asker = AvahiAsk()
+    asker = AvahiAsk(name)
 
     async def stop_asking() -> None:
         await asyncio.to_thread(asker.withdraw)
@@ -372,7 +375,7 @@ async def run_host(
             while not stop.is_set():
                 dirty.clear()
                 devices = known.list(keystore.key_ids())
-                status_file.write(build_snapshot(server, supervisor, lan, devices))
+                status_file.write(build_snapshot(server, supervisor, lan, devices, config))
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(dirty.wait(), ADB_POLL_SECONDS)
 

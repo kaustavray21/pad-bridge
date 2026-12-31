@@ -1,5 +1,6 @@
 import subprocess
 
+import pytest
 from padbridge import service
 
 
@@ -32,8 +33,23 @@ def test_install_and_uninstall(tmp_path, monkeypatch):
 
 
 def test_install_reports_systemctl_failure(tmp_path, monkeypatch):
-    import pytest
-
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     with pytest.raises(RuntimeError, match="boom"):
         service.install(FakeSystemctl(fail_on="enable"), python="/p")
+
+
+def test_start_at_login_leaves_the_running_host_alone(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    fake = FakeSystemctl()
+    service.set_at_login(True, fake)  # never installed: writes the unit, but does not start it
+    service.set_at_login(False, fake)
+    assert (tmp_path / "systemd/user/padbridge.service").exists()
+    assert fake.calls == [
+        ["daemon-reload"], ["enable", "padbridge.service"], ["disable", "padbridge.service"],
+    ]  # fmt: skip
+
+
+def test_start_at_login_reports_failure(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    with pytest.raises(RuntimeError, match="boom"):
+        service.set_at_login(True, FakeSystemctl(fail_on="enable"))

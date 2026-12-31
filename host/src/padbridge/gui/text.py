@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from padbridge.config import Config
 from padbridge.diagnostics.status import COMPONENTS
 from padbridge.nearby import AVAILABLE, CONNECTED, NEW, Listed
 
@@ -41,6 +42,36 @@ def wireless_subtitle(snapshot: dict[str, Any] | None, on: bool, port: int) -> s
     if state.get("state") == "failed":
         return f"Not working: {detail}"
     return detail or "On once PadBridge is running"
+
+
+def display_status(snapshot: dict[str, Any] | None, service_active: bool) -> tuple[str, str]:
+    """What devices show now, without technical words (those are in the diagnostics)."""
+    if snapshot is None:
+        if service_active:
+            return "Starting", "The screen is ready in a moment"
+        return "PadBridge is stopped", "Start it in Settings to use a device as a screen"
+    session = snapshot.get("session")
+    client = (session or {}).get("client") or {}
+    name = client.get("name") or client.get("model") or "The device"
+    mirror = snapshot.get("mirror") or {}
+    if mirror.get("state") in ("starting", "showing"):
+        return f"{name} is shown on this PC", "Its own screen, on one of the PC's displays"
+    display = (snapshot.get("components") or {}).get("display") or {}
+    if display.get("state") in ("failed", "degraded"):
+        return "The screen does not work", display.get("detail") or "See Diagnostics"
+    if session is None:
+        return "No device connected", "Connect one in Devices to use it as a screen"
+    if display.get("state") == "ok":
+        return f"{name} is a screen of this PC", "Move windows to it like to any monitor"
+    return "Starting", "The screen is ready in a moment"
+
+
+def restart_needed(snapshot: dict[str, Any] | None, config: Config) -> bool:
+    """Whether the running host still uses other settings than the saved ones."""
+    if snapshot is None:
+        return False
+    # No settings at all: a host older than this window.
+    return snapshot.get("settings") != config.window_settings()
 
 
 def last_seen(when: str | None, now: datetime) -> str:

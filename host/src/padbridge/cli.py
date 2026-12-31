@@ -138,11 +138,11 @@ def host_fingerprint() -> list[tuple[str, str]]:
         return []
 
 
-def host_label() -> list[tuple[str, str]]:
+def host_label(chosen: str = "") -> list[tuple[str, str]]:
     """The PC's name for the app's list, if it is safe to pass through the tablet's shell."""
     from padbridge.transport.discovery import host_name
 
-    name = host_name()
+    name = host_name(chosen)
     return [("host_name", name)] if re.fullmatch(r"[A-Za-z0-9-]+", name) else []
 
 
@@ -197,7 +197,7 @@ def pair(config: Config, package: str, keystore: KeyStore | None = None) -> int:
                 ("key_id", key_id),
                 ("key", base64.b64encode(key).decode()),
                 *host_fingerprint(),
-                *host_label(),
+                *host_label(config.name),
             ],
         )
     except AdbError as exc:

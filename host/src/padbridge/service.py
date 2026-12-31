@@ -60,6 +60,18 @@ def install(runner: Runner = subprocess.run, *, python: str = sys.executable) ->
     return path
 
 
+def set_at_login(on: bool, runner: Runner = subprocess.run) -> None:
+    """Only about the next login: a running host keeps running, a stopped one stays stopped."""
+    path = unit_dir() / UNIT_NAME
+    if on and not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(unit_text())
+        _systemctl(runner, "daemon-reload")
+    proc = _systemctl(runner, "enable" if on else "disable", UNIT_NAME)
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip() or "systemctl failed")
+
+
 def uninstall(runner: Runner = subprocess.run) -> bool:
     path = unit_dir() / UNIT_NAME
     existed = path.exists()

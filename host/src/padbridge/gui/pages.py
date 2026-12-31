@@ -10,9 +10,9 @@ from typing import TYPE_CHECKING
 from gi.repository import Adw, GLib, Gtk
 
 from padbridge import service
-from padbridge.config import DEFAULT_WIRELESS_PORT, ConfigError, load_config
 from padbridge.gui.source import APK, HostState, in_background, run
 from padbridge.gui.text import summary, wireless_subtitle
+from padbridge.transport.discovery import host_name
 from padbridge.transport.lan import WirelessSwitch
 
 if TYPE_CHECKING:
@@ -49,10 +49,7 @@ class SettingsPage(Adw.PreferencesPage):
         super().__init__()
         self._window = window
         self._active = False
-        try:
-            self._port = load_config().wireless_port
-        except ConfigError:
-            self._port = DEFAULT_WIRELESS_PORT
+        self._name: str | None = None  # as last shown, to leave alone what is being typed
         self._showing = False  # the switches follow the state; that is no click
 
         general = Adw.PreferencesGroup(title="General")
@@ -65,6 +62,10 @@ class SettingsPage(Adw.PreferencesPage):
         self._login.connect("notify::active", self._on_login)
         general.add(self._login)
         self.add(general)
+
+        self._rename = Adw.EntryRow(title="Name of this PC on devices", show_apply_button=True)
+        self._rename.connect("apply", self._on_rename)
+        general.add(self._rename)
 
         network = Adw.PreferencesGroup(title="Network")
         self._wireless = Adw.SwitchRow(title="Wireless")
@@ -92,9 +93,18 @@ class SettingsPage(Adw.PreferencesPage):
         self._host.set_subtitle("Running in the background" if state.active else "Stopped")
         self._login.set_active(state.at_login)
         self._wireless.set_active(state.wireless)
-        subtitle = wireless_subtitle(state.snapshot, state.wireless, self._port)
+        subtitle = wireless_subtitle(state.snapshot, state.wireless, state.config.wireless_port)
         self._wireless.set_subtitle(GLib.markup_escape_text(subtitle))
+        name = host_name(state.config.name)
+        if name != self._name:
+            self._name = name
+            self._rename.set_text(name)
+        self._rename.set_sensitive(not state.config_error)
         self._showing = False
+
+    def _on_rename(self, entry: Adw.EntryRow) -> None:
+        self._name = None  # show what comes of it: blank goes back to the hostname
+        self._window.save({"name": entry.get_text().strip()})
 
     def _on_login(self, switch: Adw.SwitchRow, _param: object) -> None:
         if self._showing:
@@ -102,10 +112,7 @@ class SettingsPage(Adw.PreferencesPage):
         on = switch.get_active()
 
         def work() -> str:
-            if on:
-                service.install()
-            else:
-                service.uninstall()
+            service.set_at_login(on)
             return ""
 
         self._window.background(work, "Starts at login" if on else "Does not start at login")

@@ -1,7 +1,14 @@
 from pathlib import Path
 
 import pytest
-from padbridge.config import DEFAULT_PORT, Config, ConfigError, load_config, with_overrides
+from padbridge.config import (
+    DEFAULT_PORT,
+    Config,
+    ConfigError,
+    load_config,
+    save_settings,
+    with_overrides,
+)
 
 
 def write(tmp_path: Path, text: str) -> Path:
@@ -75,6 +82,44 @@ def test_overrides_apply_and_none_is_ignored():
 def test_overrides_are_validated():
     with pytest.raises(ConfigError):
         with_overrides(Config(), video_fps=0)
+
+
+def test_saving_creates_the_file_and_what_was_saved_loads(tmp_path):
+    path = tmp_path / "new" / "config.toml"
+    save_settings({"name": 'Kid\'s "PC" é', "video.width": 1280, "video.height": 912}, path)
+    save_settings({"video.fps": 60}, path)
+    config = load_config(path)
+    assert config.name == 'Kid\'s "PC" é'
+    assert (config.video.width, config.video.height, config.video.fps) == (1280, 912, 60)
+    assert [f.name for f in path.parent.iterdir()] == ["config.toml"]
+
+
+def test_saving_keeps_comments_and_other_settings(tmp_path):
+    path = write(
+        tmp_path, '# mine\nport = 28000\n\n[video]  # picture\nfps = 30\ncursor = "hidden"\n'
+    )
+    save_settings({"video.fps": 60, "name": "desk"}, path)
+    assert path.read_text() == (
+        'name = "desk"\n# mine\nport = 28000\n\n[video]  # picture\nfps = 60\ncursor = "hidden"\n'
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "changes"),
+    [
+        ("port = 28000\n", {"video.fps": 0}),  # not a valid value
+        ("port = 28000\n", {"name": "x" * 64}),
+        ("port = 28000\n", {"name": "a\nb"}),
+        ("video = {fps = 30}\n", {"video.fps": 60}),  # valid TOML, but no line to change
+        ("video.fps = 30\n", {"video.fps": 60}),
+        ("port = \n", {"video.fps": 60}),
+    ],
+)
+def test_saving_what_cannot_work_changes_nothing(tmp_path, text, changes):
+    path = write(tmp_path, text)
+    with pytest.raises(ConfigError):
+        save_settings(changes, path)
+    assert path.read_text() == text
 
 
 def test_default_port_matches_protocol_spec():
