@@ -72,6 +72,7 @@ def start() -> None:
     if log.exists() and log.stat().st_size > LOG_LIMIT:
         system.replace(log, log.with_suffix(".old.log"))
     environment = os.environ | {"PYTHONUTF8": "1"}
+    system.drop_gstreamer_paths(environment)
     with log.open("ab") as output:
         host = subprocess.Popen(
             system.self_command("--log-format", "json", "run"),

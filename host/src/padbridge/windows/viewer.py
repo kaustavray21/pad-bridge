@@ -88,10 +88,10 @@ class Picture(QWidget):
 
     def __init__(self, interactive: bool) -> None:
         super().__init__()
+        self.interactive = interactive  # event() already runs during the next lines
         self.setWindowTitle(TITLE)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
-        self.interactive = interactive
         self.video = (0, 0)
         self._image: QImage | None = None
         self._latest: tuple[bytes, int, int] | None = None
@@ -226,6 +226,14 @@ class NavBar(QWidget):
 
 
 def run(monitor_id: str, prefer: str = "auto", interactive: bool = False) -> int:
+    try:
+        return _run(monitor_id, prefer, interactive)
+    except Exception as exc:  # the host reads what went wrong from stdout
+        emit(f"error {type(exc).__name__}: {exc}".splitlines()[0])
+        raise
+
+
+def _run(monitor_id: str, prefer: str, interactive: bool) -> int:
     from padbridge.display.consumer import _gst
 
     Gst = _gst()

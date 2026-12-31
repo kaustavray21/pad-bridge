@@ -60,10 +60,10 @@ def _wait(pipeline: Any, Gst: Any, seconds: float) -> bool:
 
 def capture() -> int:
     """Ends when the default output changes; the host then starts it again."""
+    sys.coinit_flags = 0  # multithreaded: read when comtypes is imported, for GStreamer's thread
     import comtypes
     from pycaw.pycaw import AudioUtilities, IAudioMeterInformation
 
-    comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
     Gst = _gst()
     device = AudioUtilities.GetSpeakers()
     if device is None:

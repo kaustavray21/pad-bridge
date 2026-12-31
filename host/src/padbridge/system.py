@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, MutableMapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -114,6 +114,14 @@ def self_command(*args: str) -> list[str]:
     if getattr(sys, "frozen", False):
         return [str(Path(sys.executable).with_name("padbridge-host.exe")), *args]
     return [sys.executable, "-m", "padbridge", *args]
+
+
+def drop_gstreamer_paths(environment: MutableMapping[str, str]) -> None:
+    """The GStreamer packages for Windows add their paths in every Python process. A child that
+    also inherits them has each path twice, and then looks through all plugins for seconds."""
+    if WINDOWS:
+        for name in [n for n in environment if n.startswith("GST_") and n.endswith("_1_0")]:
+            del environment[name]
 
 
 def find_adb() -> str:

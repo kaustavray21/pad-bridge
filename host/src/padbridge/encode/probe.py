@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from collections.abc import Callable
 
-from padbridge.system import WINDOWS
+from padbridge.system import WINDOWS, drop_gstreamer_paths
 
 # Preference order for `encoder = "auto"`: hardware first, then software.
 LINUX_ENCODERS = ("vah264enc", "x264enc", "openh264enc")
@@ -25,6 +26,7 @@ def _gst_available() -> Callable[[str], bool] | None:
     except (ImportError, ValueError):
         return None
     Gst.init(None)
+    drop_gstreamer_paths(os.environ)
     return lambda name: Gst.ElementFactory.find(name) is not None
 
 
