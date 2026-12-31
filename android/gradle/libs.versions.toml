@@ -13,7 +13,7 @@ orgjson = { module = "org.json:json", version.ref = "orgjson" }
 # The app's UI: Jetpack Compose with Material 3 (MODES_SECOND_SCREEN_PLAN.md §6).
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
-compose-icons = { module = "androidx.compose.material:material-icons-extended" }
+compose-icons = { module = "androidx.compose.material:material-icons-core" }
 compose-ui = { module = "androidx.compose.ui:ui" }
 compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }

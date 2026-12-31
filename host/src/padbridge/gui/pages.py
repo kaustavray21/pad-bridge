@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from gi.repository import Adw, GLib, Gtk
 
 from padbridge import service
-from padbridge.gui.source import APK, HostState, in_background, run
+from padbridge.gui.source import APK, HostState, in_background, install_app, run
 from padbridge.gui.text import summary, wireless_subtitle
 from padbridge.transport.discovery import host_name
 from padbridge.transport.lan import WirelessSwitch
@@ -77,9 +77,7 @@ class SettingsPage(Adw.PreferencesPage):
         built = APK.exists()
         install = button(
             "Install",
-            lambda: window.background(
-                lambda: run("adb", "install", "-r", str(APK)), "Android app installed"
-            ),
+            lambda: window.background(install_app, "Android app installed"),
         )
         install.set_sensitive(built)
         note = "Install or update it over USB" if built else "Build it first"

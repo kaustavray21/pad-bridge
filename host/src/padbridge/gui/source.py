@@ -19,7 +19,10 @@ from padbridge.known_devices import KnownDevices
 from padbridge.pairing import KeyStore
 from padbridge.transport.lan import WirelessSwitch
 
-APK = Path(__file__).resolve().parents[4] / "android/app/build/outputs/apk/debug/app-debug.apk"
+APK = (
+    Path(__file__).resolve().parents[4]
+    / "android/app/build/outputs/apk/optimised/app-optimised.apk"
+)
 POLL_SECONDS = 2.0
 
 
@@ -64,6 +67,16 @@ def run(*cmd: str) -> str:
         return ""
     lines = (proc.stdout + proc.stderr).strip().splitlines()
     return lines[-1] if lines else f"{cmd[0]} failed"
+
+
+def install_app() -> str:
+    """Blocking: "" once the app is on the device, else what went wrong."""
+    if error := run("adb", "install", "-r", str(APK)):
+        return error
+    # Android would compile the app some night later; until then its pages open slowly.
+    # The app works without this, so a failure here is not an error.
+    run("adb", "shell", "cmd", "package", "compile", "-m", "speed", "-f", Config().android_package)
+    return ""
 
 
 def in_background(work: Callable[[], Any], done: Callable[[Any], object]) -> None:

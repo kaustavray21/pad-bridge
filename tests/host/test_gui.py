@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from padbridge.config import Config, VideoConfig, with_overrides
-from padbridge.gui import desktop_entry
+from padbridge.gui import desktop_entry, source
 from padbridge.gui.choices import QUALITIES, RATES, SIZES, position, with_current
 from padbridge.gui.text import (
     device_subtitle,
@@ -119,3 +119,19 @@ def test_a_restart_is_due_only_while_the_host_runs_other_settings():
     assert not restart_needed({"settings": saved.window_settings()}, saved)
     assert restart_needed({"settings": Config().window_settings()}, saved)
     assert restart_needed({"pid": 1}, Config())  # a host older than the window
+
+
+def test_installing_the_app_also_compiles_it(monkeypatch):
+    ran = []
+    monkeypatch.setattr(source, "run", lambda *cmd: ran.append(cmd) or "")
+    assert source.install_app() == ""
+    assert ran[0] == ("adb", "install", "-r", str(source.APK))
+    assert "compile" in ran[1]
+    assert ran[1][-1] == Config().android_package
+
+
+def test_a_failed_install_is_reported_and_a_failed_compile_is_not(monkeypatch):
+    monkeypatch.setattr(source, "run", lambda *cmd: "no device" if "install" in cmd else "")
+    assert source.install_app() == "no device"
+    monkeypatch.setattr(source, "run", lambda *cmd: "" if "install" in cmd else "no compiler")
+    assert source.install_app() == ""
