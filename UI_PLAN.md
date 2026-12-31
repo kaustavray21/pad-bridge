@@ -2,7 +2,7 @@
 
 Status (2026-12-31): **in progress.** Built: A1-A6, B1, B2 (one commit).
 Still to check on the tablet: moving today's pairing, being found, pairing from the PC, and the
-PC's code dialog. Next: approval of the B2 look, then B3. Branch: `feat/ui`, from `feat/wireless`,
+PC's code dialog. The B2 look is approved. Next: B3, then C1 and C2. Branch: `feat/ui`, from `feat/wireless`,
 because it builds on wireless discovery and pairing.
 
 ## 1. Goal
@@ -73,6 +73,11 @@ Home                                               Devices
 
 - **One look:** shared spacing, type sizes, corners, and colours, light and dark. The video
   page stays black.
+- **Theme setting:** System, Light, or Dark. The default is System, and the choice is
+  remembered. The video page is black in all three.
+- **Side panel** for moving around: Home, Devices, Settings (theme, device name), and
+  Disconnect, which is there only while connected. Always visible on tablets, a drawer that
+  slides in on phones, and hidden over the video page.
 - **Connection button** at the top shows the PC and its state, and opens Devices. It replaces
   "Connect wirelessly" and "Disconnect".
 - **Movement:** 200-300 ms transitions between pages, list items that fade and slide in,
@@ -122,8 +127,8 @@ One commit per row, with its tests, after `make check`.
 | B2 | `feat(gui): devices page with search` | All four states of §3 and every action work |
 | B3 | `feat(gui): display, sound, settings, and diagnostics pages` | Usable by keyboard, at 360 px wide, in light and dark |
 | **C. Android app** | | |
-| C1 | `feat(android): shared design` | Home, controls, and TV launcher use it |
-| C2 | `feat(android): devices page and connection button` | All states of §3 and §5 |
+| C1 | `feat(android): shared design and theme setting` | Home, controls, and TV launcher use it; System, Light, and Dark work and are remembered; the video page stays black |
+| C2 | `feat(android): devices page, connection button, and side panel` | All states of §3 and §5; the panel is fixed on tablets, a drawer on phones, and absent over the video |
 | C3 | `feat(android): new home and controls` | Works at 360 dp, landscape, and with large text |
 | C4 | `feat(android): page transitions` | No dropped frames in normal use on the Pad Go |
 | C5 | `build(android): optimised build` | Same features as debug; keeps the current pairing or says it will not |
@@ -150,5 +155,6 @@ show you screenshots after B2 and C2, before the rest follows that style.
 | D-1 | List only PadBridge devices? | Yes (§3) |
 | D-2 | Automatic connection when the app is closed? | No: it connects when the app opens. Always-on would cost battery and show a permanent notification |
 | D-3 | Colours | The tablet's wallpaper colours and GNOME's accent. The alternative is one fixed PadBridge colour on both |
-| D-4 | Light mode on the tablet? | Yes, following the system. Today it is always dark |
+| D-4 | Light mode on the tablet? | Yes: a setting with System (default), Light, and Dark. Today it is always dark |
 | D-5 | Second screen without a cable (E1) | After this plan |
+| D-6 | How to move between pages on the tablet | A side panel (§5): fixed from 840 dp wide, a drawer below that |
