@@ -254,6 +254,7 @@ Later chunks contain bitstream bytes only. The receiver MUST discard a partial a
 ### 7.2 Flow and recovery
 
 - The host keeps at most **15** live access units in its video queue (a new subscriber first receives the cached GOP, which may be longer). When full, it drops the whole backlog, forces a keyframe, and sends nothing until that keyframe arrives.
+- Over TLS (§1.1) the host lowers the encoder's bitrate while frames keep waiting in that queue, and raises it slowly back to the configured value. The stream epoch does not change; clients need not do anything.
 - Each `stream_config` starts a new `stream_epoch`. The client discards frames from other epochs, and frames of the current epoch until a keyframe arrives.
 - The client sends `keyframe_request` after a decoder error or a discarded frame. The host accepts one request per 250 ms and forces at most one encoder keyframe per second; a request inside that second is honoured at the first new frame after it.
 

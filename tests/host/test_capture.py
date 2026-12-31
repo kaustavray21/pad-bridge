@@ -187,3 +187,18 @@ def test_display_warns_while_a_conflicting_extension_is_active():
     assert warning[0] in display.detail and not svc.failed
     warning[0] = ""  # the user disabled the extension
     assert svc.check()["display"] == Component("ok", "virtual monitor Meta-0 1280x720@30")
+
+
+def test_a_lowered_bitrate_reaches_the_encoder_and_any_later_one():
+    svc, pipes, _clock = service(source="test")
+    svc.start()
+    pipes[0].set_bitrate = lambda kbps: setattr(pipes[0], "kbps", kbps)
+    svc.set_bitrate(4000)
+    assert pipes[0].kbps == 4000
+    assert "4000 kbps to suit the Wi-Fi" in svc.check()["encoder"].detail
+    FakePipeline.set_bitrate = lambda self, kbps: setattr(self, "kbps", kbps)
+    try:
+        svc.restart()
+    finally:
+        del FakePipeline.set_bitrate
+    assert pipes[1].kbps == 4000

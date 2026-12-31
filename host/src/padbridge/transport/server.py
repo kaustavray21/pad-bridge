@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import logging
 import re
+import socket
 import ssl
 import time
 from collections import deque
@@ -14,6 +15,7 @@ from typing import Any
 
 from padbridge.audio import AudioBacklog
 from padbridge.audio_outputs import SoundOutput, SoundOutputs, outputs_message
+from padbridge.capture.bitrate import SAMPLE_SECONDS, BitrateControl
 from padbridge.capture.feed import VideoFeed
 from padbridge.diagnostics.status import Component, status_message
 from padbridge.display.outputs import Output, displays_message
@@ -35,6 +37,8 @@ KEYFRAME_MIN_INTERVAL = 0.25
 MAX_URL = 2048
 PACKAGE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$")
 MAX_LAN_STRANGERS = 16  # network connections that have not authenticated yet
+LAN_UNSENT_BYTES = 32 * 1024  # kept in the kernel beyond what is in flight
+FIT_AFTER_SECONDS = 2.0  # the first pictures replay a cached GOP, which looks like a queue
 MAX_THROTTLES = 256
 VOLUME_POLL_SECONDS = 0.5  # picks up changes made on the PC itself
 
@@ -86,6 +90,13 @@ class Connection:
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, *, lan: bool = False
     ) -> None:
         self.lan = lan  # over TLS from the local network, not adb
+        if lan:
+            # On a slow link, frames must wait in the video feed, which can drop them and
+            # is watched by BitrateControl, not in the socket.
+            writer.transport.set_write_buffer_limits(high=1)  # 0 would count an empty one as full
+            writer.get_extra_info("socket").setsockopt(
+                socket.IPPROTO_TCP, socket.TCP_NOTSENT_LOWAT, LAN_UNSENT_BYTES
+            )
         self.reader = reader
         self.writer = writer
         self.decoder = FrameDecoder()
@@ -185,6 +196,8 @@ class HostServer:
         on_change: Callable[[], None] | None = None,
         video: VideoFeed | None = None,
         stream_info: Callable[[], dict[str, Any] | None] | None = None,
+        bitrate_kbps: int = 0,
+        set_bitrate: Callable[[int], None] | None = None,
         touch: Callable[[], TouchInjector | None] | None = None,
         volume: SystemVolume | None = None,
         mirror: MirrorRelay | None = None,
@@ -214,6 +227,8 @@ class HostServer:
         self._on_change = on_change or (lambda: None)
         self.video = video
         self._stream_info = stream_info or (lambda: None)
+        self._bitrate_kbps = bitrate_kbps
+        self._set_bitrate = set_bitrate
         self._touch = touch or (lambda: None)
         self.volume = volume
         self.mirror = mirror
@@ -779,12 +794,36 @@ class HostServer:
 
     async def _pump_video(self, conn: Connection) -> None:
         assert self.video is not None
+        fit = asyncio.create_task(self._fit_bitrate()) if conn.lan and self._set_bitrate else None
         try:
             while not conn.closed.is_set():
                 au = await self.video.next()
                 await conn.send_frames(chunk_access_unit(au))
         except (ConnectionError, RuntimeError) as exc:
             log.debug("video pump stopped", extra={"fields": {"detail": str(exc)}})
+        finally:
+            if fit is not None:
+                fit.cancel()
+
+    async def _fit_bitrate(self) -> None:
+        """Follow a wireless link's speed for as long as its video runs (§7.2)."""
+        assert self.video is not None and self._set_bitrate is not None
+        info = self._stream_info()
+        control = BitrateControl(self._bitrate_kbps, info["fps"] if info else 30)
+        try:
+            await asyncio.sleep(FIT_AFTER_SECONDS)
+            while True:
+                await asyncio.sleep(SAMPLE_SECONDS)
+                stats = self.video.stats
+                kbps = control.sample(
+                    self.video.backlog, stats.overflows, stats.bytes_in, stats.bytes_sent
+                )
+                if kbps is not None:
+                    self._set_bitrate(kbps)
+                    log.info("video bitrate changed", extra={"fields": {"kbps": kbps}})
+        finally:
+            if control.kbps != control.target:
+                self._set_bitrate(control.target)
 
     async def _stop_video(self, conn: Connection) -> None:
         task, conn.video_task = conn.video_task, None

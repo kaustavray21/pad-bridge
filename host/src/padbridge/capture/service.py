@@ -85,6 +85,7 @@ class VideoService:
             raise ValueError(f"unknown video source {source!r}")
         self.source, self.encoder = source, encoder
         self.width, self.height, self.fps, self.bitrate_kbps = width, height, fps, bitrate_kbps
+        self.live_kbps = bitrate_kbps  # lower than bitrate_kbps on a slow wireless link
         self._on_unit = on_unit
         self._display_factory = display_factory
         self._pipeline_factory = pipeline_factory
@@ -166,6 +167,12 @@ class VideoService:
     def size(self) -> str:
         return f"{self.width}x{self.height}@{self.fps}"
 
+    def set_bitrate(self, kbps: int) -> None:
+        """Fit the running encoder to the link; also used by encoders started later."""
+        self.live_kbps = kbps
+        if (pipeline := self.pipeline) is not None:
+            pipeline.set_bitrate(kbps)
+
     def _make_pipeline(self, node_id: int | None) -> Any:
         assert self.encoder is not None
         args = (self.encoder, self.width, self.height, self.fps, self.bitrate_kbps)
@@ -175,6 +182,8 @@ class VideoService:
         else:
             description = pipeline_description(self.source, *args, node_id)
         self.pipeline = self._pipeline_factory(description, self._on_unit)
+        if self.live_kbps != self.bitrate_kbps:
+            self.pipeline.set_bitrate(self.live_kbps)
         return self.pipeline
 
     def start(self) -> dict[str, Component]:
@@ -227,6 +236,8 @@ class VideoService:
     def _encoder_component(self) -> Component:
         stats = self.pipeline.snapshot()
         settings = f"{self.size}, {self.bitrate_kbps} kbps target"
+        if self.live_kbps != self.bitrate_kbps:
+            settings += f", {self.live_kbps} kbps to suit the Wi-Fi"
         if stats.frames == 0:
             if self._clock() - self._started_at > STALL_SECONDS:
                 return Component("degraded", f"no frames yet; {settings}", name=self.encoder)

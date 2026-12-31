@@ -235,6 +235,8 @@ async def run_host(
         on_change=on_change,
         video=feed,
         stream_info=stream_info,
+        bitrate_kbps=config.video.bitrate_kbps,
+        set_bitrate=lambda kbps: video.set_bitrate(kbps) if video is not None else None,
         touch=lambda: touch,
         volume=SystemVolume(),
         mirror=relay,

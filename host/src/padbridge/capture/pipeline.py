@@ -48,19 +48,19 @@ def encoder_chain(encoder: str, bitrate_kbps: int, fps: int, width: int = 1280) 
         )
         return (
             f"{convert} "
-            f"! vah264enc rate-control=cbr bitrate={bitrate_kbps} key-int-max={gop} "
+            f"! vah264enc name=enc rate-control=cbr bitrate={bitrate_kbps} key-int-max={gop} "
             "b-frames=0 ref-frames=1 num-slices=1 target-usage=7"
         )
     if encoder == "x264enc":
         return (
             "videoconvert ! video/x-raw,format=I420 "
-            f"! x264enc tune=zerolatency speed-preset=ultrafast bitrate={bitrate_kbps} "
+            f"! x264enc name=enc tune=zerolatency speed-preset=ultrafast bitrate={bitrate_kbps} "
             f"key-int-max={gop} bframes=0"
         )
     if encoder == "openh264enc":
         return (
             "videoconvert ! video/x-raw,format=I420 "
-            f"! openh264enc bitrate={bitrate_kbps * 1000} gop-size={gop} usage-type=screen"
+            f"! openh264enc name=enc bitrate={bitrate_kbps * 1000} gop-size={gop} usage-type=screen"
         )
     raise ValueError(f"unsupported encoder {encoder!r}")
 
@@ -154,6 +154,7 @@ class CapturePipeline:
         self._pipeline: Any = None
         self._lock = threading.Lock()
         self._window: deque[tuple[float, int]] = deque()
+        self._bitrate_kbps: int | None = None  # None: as in the description
         self.stats = CaptureStats()
 
     def _gst_module(self) -> Any:
@@ -177,6 +178,8 @@ class CapturePipeline:
         except Exception as exc:
             raise ConsumerError(f"cannot build capture pipeline: {exc}") from exc
         self._pipeline.get_by_name("sink").connect("new-sample", self._on_sample)
+        if self._bitrate_kbps is not None:
+            self.set_bitrate(self._bitrate_kbps)
         if self._pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
             error = self._bus_error(self._pipeline)
             self._stop_encode()
@@ -237,6 +240,16 @@ class CapturePipeline:
         Gst = self._gst_module()
         event = GstVideo.video_event_new_upstream_force_key_unit(Gst.CLOCK_TIME_NONE, True, 0)
         pipeline.get_by_name("sink").send_event(event)
+
+    def set_bitrate(self, kbps: int) -> None:
+        """Change the running encoder's bitrate; a restarted encoder keeps it."""
+        self._bitrate_kbps = kbps
+        pipeline = self._pipeline
+        if pipeline is None:
+            return
+        encoder = pipeline.get_by_name("enc")
+        in_bits = encoder.get_factory().get_name() == "openh264enc"
+        encoder.set_property("bitrate", kbps * 1000 if in_bits else kbps)
 
     def poll_error(self) -> str | None:
         return self._bus_error(self._pipeline)

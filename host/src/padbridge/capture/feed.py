@@ -31,7 +31,9 @@ MAX_GOP_BYTES = 16 * 1024 * 1024
 @dataclass
 class FeedStats:
     units_in: int = 0
+    bytes_in: int = 0
     units_sent: int = 0
+    bytes_sent: int = 0
     replays: int = 0
     overflows: int = 0
 
@@ -67,6 +69,7 @@ class VideoFeed:
 
     def push(self, unit: EncodedUnit) -> None:
         self.stats.units_in += 1
+        self.stats.bytes_in += len(unit.data)
         au = AccessUnit(self.epoch, unit.pts_us, unit.data, keyframe=unit.keyframe)
         if au.keyframe:
             self.gop, self._gop_bytes = [au], len(au.data)
@@ -140,8 +143,10 @@ class VideoFeed:
         while not self._queue:
             self._ready.clear()
             await self._ready.wait()
+        unit = self._queue.popleft()
         self.stats.units_sent += 1
-        return self._queue.popleft()
+        self.stats.bytes_sent += len(unit.data)
+        return unit
 
     @property
     def backlog(self) -> int:
