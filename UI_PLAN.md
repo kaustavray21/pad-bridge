@@ -1,8 +1,11 @@
 # Plan: a polished interface, nearby devices, and automatic connection
 
-Status (2027-01-01): **in progress.** Built: A1-A6, B1-B3, C1-C3. Checked on one Wi-Fi network:
+Status (2027-01-01): **in progress.** Built: A1-A6, B1-B3, C1-C4. Checked on one Wi-Fi network:
 finding the tablet, pairing from the PC with the code, and disconnecting and connecting from the
-PC. Checked over USB with the new pages: Extend, Mirror, and Second screen. Next: C4.
+PC. Checked over USB with the new pages: Extend, Mirror, and Second screen. Next: C5.
+Late frames on the Pad Go, 12 page or mode changes: 16-21 before the transitions, 22-26 with them.
+Opening a page costs most of that. Without debug mode it was 15-16, and precompiled the slowest
+frames fell from about 130 to under 50 ms, so measure C5 again.
 
 ## 1. Goal
 
