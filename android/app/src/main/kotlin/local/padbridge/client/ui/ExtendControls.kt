@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -26,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -36,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 /**
@@ -74,6 +77,13 @@ fun ExtendControls(ui: AppUi, actions: UiActions) {
             }
             SectionTitle("PC sound plays on")
             SoundChooser(ui.soundOutputs) { actions.chooseSound(it) }
+            Row(
+                Modifier.fillMaxWidth().toggleable(ui.keepStats, role = Role.Switch, onValueChange = actions::setKeepStats),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Show connection details", Modifier.weight(1f))
+                Switch(checked = ui.keepStats, onCheckedChange = null)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FilledTonalButton(onClick = { open = false; actions.goHome() }) {
                     Icon(Icons.Rounded.Home, null)

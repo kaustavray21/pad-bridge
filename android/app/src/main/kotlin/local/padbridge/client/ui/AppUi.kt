@@ -42,6 +42,8 @@ data class AppUi(
     val mirror: MirrorRun? = null,
     /** The PC picture is on screen (Extend mode, first frame decoded). */
     val pcVisible: Boolean = false,
+    /** Keep the stats line on screen instead of hiding it after connecting. */
+    val keepStats: Boolean = false,
     /** Apps for "Open an app on the TV" (loaded when the second screen is chosen). */
     val apps: List<LaunchableApp> = emptyList(),
 ) {
@@ -68,6 +70,7 @@ interface UiActions {
     fun chooseSound(id: String)
     fun setVolume(level: Double)
     fun toggleMute()
+    fun setKeepStats(keep: Boolean)
     fun openOnPc(url: String)
     fun chooseTabletSound(id: String)
     fun openOnTv(packageName: String)

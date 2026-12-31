@@ -45,6 +45,7 @@ import local.padbridge.client.ui.Mode
 import local.padbridge.client.ui.MirrorRun
 import local.padbridge.client.ui.PadBridgeApp
 import local.padbridge.client.ui.Screen
+import local.padbridge.client.ui.StatsLine
 import local.padbridge.client.ui.UiActions
 import local.padbridge.client.video.DecoderStats
 import org.json.JSONObject
@@ -108,6 +109,9 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     private val touchMapper = TouchMapper()
     private var state: ConnectionState = ConnectionState.Connecting
     private var stats: DecoderStats? = null
+    private val statsLine = StatsLine()
+    private val rerender = Runnable { render() }
+    private var overlayShown = true
     private var shownStream: local.padbridge.client.protocol.StreamConfig? = null
     private var videoW = DEFAULT_W
     private var videoH = DEFAULT_H
@@ -153,6 +157,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
             display = prefs.getString("display", null),
             tvSize = prefs.getString("tv_size", null) ?: "compact",
             tvRecents = local.padbridge.client.tv.TvApps.recents(this),
+            keepStats = prefs.getBoolean("keep_stats", false),
             quality = prefs.getString("quality", null)?.let { q -> MirrorQuality.entries.firstOrNull { it.name == q } }
                 ?: MirrorQuality.BALANCED,
         )
@@ -315,6 +320,12 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         pcVolume?.let { setPcVolume(muted = !it.muted, showHud = false) }
     }
 
+    override fun setKeepStats(keep: Boolean) {
+        prefs.edit().putBoolean("keep_stats", keep).apply()
+        ui = ui.copy(keepStats = keep)
+        render()
+    }
+
     override fun openOnPc(url: String) {
         service?.connection?.openOnPc(url)
         android.widget.Toast.makeText(this, "Opening on the PC…", android.widget.Toast.LENGTH_SHORT).show()
@@ -459,6 +470,22 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         }
         overlay.setBackgroundColor(if (playing) 0x66000000 else Color.TRANSPARENT)
         overlay.text = if (playing) overlayText(state as ConnectionState.Connected, s!!) else statusText(BuildConfig.VERSION_NAME, state)
+        root.removeCallbacks(rerender)
+        val remaining = if (playing) {
+            statsLine.remainingMs((state as ConnectionState.Connected).session.sessionId, android.os.SystemClock.uptimeMillis())
+        } else {
+            0
+        }
+        if (remaining > 0) root.postDelayed(rerender, remaining)
+        showOverlay(!playing || remaining > 0 || ui.keepStats)
+    }
+
+    /** Shows the diagnostic text at once, or fades it out. */
+    private fun showOverlay(show: Boolean) {
+        if (show == overlayShown) return
+        overlayShown = show
+        overlay.animate().cancel()
+        if (show) overlay.alpha = 1f else overlay.animate().alpha(0f).setDuration(FADE_MS).start()
     }
 
     /** True when the volume keys and panel control the PC (PROTOCOL.md §7.4). */
@@ -539,6 +566,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
         /** How long a local volume change outranks the host's possibly older report. */
         private const val LOCAL_VOLUME_HOLD_MS = 1_000L
+        private const val FADE_MS = 400L
         private const val DEFAULT_W = 1792
         private const val DEFAULT_H = 1280
 
