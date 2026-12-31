@@ -82,7 +82,10 @@ def build_parser() -> argparse.ArgumentParser:
     desktop.add_argument("desktop_action", choices=("install",))
     service = sub.add_parser("service", help="run the host automatically at login (systemd user)")
     service.add_argument("action", choices=("install", "uninstall", "status"))
-    pair = sub.add_parser("pair", parents=[common], help="pair the connected tablet over ADB")
+    pair = sub.add_parser("pair", parents=[common], help="pair a device over USB or wirelessly")
+    pair.add_argument(
+        "--wireless", action="store_true", help="pair over the local network by comparing a code"
+    )
     pair.add_argument("--serial", dest="adb_serial", help="ADB serial of the tablet")
     pair.add_argument("--package", default=DEFAULT_PACKAGE, help="Android application ID")
     return parser
@@ -92,7 +95,7 @@ def resolve_config(args: argparse.Namespace) -> Config:
     path = getattr(args, "config", None)
     config = load_config(path, required=path is not None)
     skip = {"command", "config", "no_adb", "no_display", "package", "json", "action",
-            "desktop_action", "switch"}  # fmt: skip
+            "desktop_action", "switch", "wireless"}  # fmt: skip
     overrides = {k: v for k, v in vars(args).items() if k not in skip}
     return with_overrides(config, **overrides)
 
@@ -123,6 +126,55 @@ def run(config: Config, *, use_adb: bool = True, use_display: bool = True) -> in
         return 1
 
 
+def host_fingerprint() -> list[tuple[str, str]]:
+    """The certificate to pin, so a device paired over USB can also connect wirelessly."""
+    from padbridge.transport.identity import load_or_create
+
+    try:
+        return [("host_fp", load_or_create().fingerprint.hex())]
+    except (OSError, ValueError) as exc:
+        log.warning("paired for USB only", extra={"fields": {"detail": str(exc)}})
+        return []
+
+
+def pair_wireless() -> int:
+    """Open pairing on the running host and compare codes (PROTOCOL.md §5.5)."""
+    from padbridge.control import PairingClient
+    from padbridge.transport.lan import WirelessSwitch
+
+    switch = WirelessSwitch()
+    if not switch.on:
+        switch.set(True)
+        print("Wireless is now on.")
+    try:
+        client = PairingClient()
+    except OSError as exc:
+        print(f"padbridge: {exc}; start it first", file=sys.stderr)
+        return 1
+    try:
+        for event in client.events():
+            kind, detail = event.get("event"), event.get("detail", "")
+            if kind == "open":
+                print("In PadBridge on the device, tap Connect wirelessly and choose this PC.")
+            elif kind == "code":
+                code = f"{event['code'][:3]} {event['code'][3:]}"
+                question = f"Does {event['device'] or 'the device'} show {code}? [y/N] "
+                client.answer(input(question).strip().lower() in ("y", "yes"))
+            elif kind == "failed":
+                print(f"That attempt failed: {detail}. You can try again on the device.")
+            elif kind == "paired":
+                print(f"paired {event['key_id']} ({event['device']})")
+                return 0
+            elif kind == "closed":
+                print(f"padbridge: pairing closed: {detail}", file=sys.stderr)
+        return 1
+    except (KeyboardInterrupt, EOFError):
+        print()
+        return 1
+    finally:
+        client.close()
+
+
 def pair(config: Config, package: str, keystore: KeyStore | None = None) -> int:
     """Create a key and deliver it to the app over ADB (PROTOCOL.md §5.1)."""
     keystore = keystore or KeyStore()
@@ -132,7 +184,7 @@ def pair(config: Config, package: str, keystore: KeyStore | None = None) -> int:
         key_id, key = keystore.create()
         result = adb.broadcast(
             f"{package}/{PAIRING_RECEIVER}",
-            [("key_id", key_id), ("key", base64.b64encode(key).decode())],
+            [("key_id", key_id), ("key", base64.b64encode(key).decode()), *host_fingerprint()],
         )
     except AdbError as exc:
         print(f"padbridge: pairing failed: {exc}", file=sys.stderr)
@@ -278,6 +330,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if command == "status":
         return status(config, args.json)
     configure_logging(config.log_level, config.log_format)
+    if command == "pair" and args.wireless:
+        return pair_wireless()
     if command == "pair":
         return pair(config, args.package)
     return run(config, use_adb=not args.no_adb, use_display=not args.no_display)

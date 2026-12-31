@@ -19,6 +19,7 @@ from padbridge.audio_outputs import SoundOutputs
 from padbridge.capture.feed import VideoFeed
 from padbridge.capture.service import VideoService
 from padbridge.config import Config
+from padbridge.control import ControlServer
 from padbridge.diagnostics.status import Component, StatusFile, initial_components
 from padbridge.display.conflicts import desktop_warning
 from padbridge.display.layout import LayoutMemory
@@ -30,8 +31,9 @@ from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.second_screen import server_jar
 from padbridge.second_screen.session import SecondScreen, TabletSound
 from padbridge.transport.adb import Adb, AdbError
-from padbridge.transport.discovery import AvahiAnnouncer
+from padbridge.transport.discovery import AvahiAnnouncer, host_name
 from padbridge.transport.lan import LanListener, WirelessSwitch
+from padbridge.transport.pairing_desk import PairingDesk
 from padbridge.transport.server import HostServer
 from padbridge.volume import SystemVolume
 
@@ -220,6 +222,10 @@ async def run_host(
         supervisor = supervisor_ref[0]
         return supervisor.adb if supervisor is not None and supervisor.state == "ready" else None
 
+    def fingerprint() -> bytes | None:
+        return lan.identity.fingerprint if lan.identity is not None else None
+
+    desk = PairingDesk(keystore, fingerprint, host_name())
     server = HostServer(
         keystore.get,
         bind_host=config.bind_host,
@@ -246,6 +252,7 @@ async def run_host(
             else None
         ),
         tablet_sound=TabletSound(tablet_adb, server_jar.verified) if use_adb else None,
+        pairing=desk,
     )
     try:
         await server.start()
@@ -272,17 +279,30 @@ async def run_host(
         server, config.wireless_port, config.wireless_interface, announcer=AvahiAnnouncer()
     )
     wireless = WirelessSwitch()
+
+    async def wireless_ready() -> str:
+        """For pairing: "" once devices can connect, else why not."""
+        if not wireless.on:
+            return "wireless is off"
+        for _ in range(20):  # it may have been switched on a moment ago
+            if lan.state in ("ready", "failed"):
+                break
+            wake.set()
+            await asyncio.sleep(0.25)
+        return "" if lan.state == "ready" else lan.detail or "wireless is still starting"
+
+    control = ControlServer(desk, wireless_ready)
     publisher: asyncio.Task[None] | None = None
     audio = AudioOutput(server.push_audio)
     try:
         # Everything after the server starts runs inside try so `finally` always
         # removes the virtual monitor, the status file, and the adb reverse rule.
-        paired = len(keystore.key_ids())
+        await control.start()
 
         async def publish() -> None:
             while not stop.is_set():
                 dirty.clear()
-                status_file.write(build_snapshot(server, supervisor, lan, paired))
+                status_file.write(build_snapshot(server, supervisor, lan, len(keystore.key_ids())))
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(dirty.wait(), ADB_POLL_SECONDS)
 
@@ -457,6 +477,7 @@ async def run_host(
                 await publisher
         status_file.remove()
         await asyncio.to_thread(video.close)
+        await control.close()
         await lan.stop()
         await server.close()
         if supervisor:

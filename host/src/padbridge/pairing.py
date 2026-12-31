@@ -55,6 +55,11 @@ class KeyStore:
         keys[key_id] = base64.b64encode(key).decode()
         self._write(keys, devices)
 
+    def revoke(self, key_id: str) -> None:
+        keys, devices = self._read()
+        if keys.pop(key_id, None) is not None:
+            self._write(keys, {d: k for d, k in devices.items() if k != key_id})
+
     def remove(self, key_id: str) -> bool:
         keys, devices = self._read()
         if key_id not in keys:

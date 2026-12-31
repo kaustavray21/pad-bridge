@@ -25,6 +25,7 @@ from padbridge.protocol.handshake import HOST_CAPABILITIES, HostHandshake, Sessi
 from padbridge.protocol.messages import decode_message, encode_message
 from padbridge.protocol.video import chunk_access_unit
 from padbridge.second_screen.session import QUALITIES, SIZES, SecondScreen, TabletSound
+from padbridge.transport.pairing_desk import PairingDesk
 from padbridge.volume import SystemVolume, VolumeState, clamp_level
 
 log = logging.getLogger("padbridge.transport")
@@ -192,6 +193,7 @@ class HostServer:
         open_url: Callable[[str], Awaitable[None]] | None = None,
         second_screen: SecondScreen | None = None,
         tablet_sound: TabletSound | None = None,
+        pairing: PairingDesk | None = None,
     ) -> None:
         self._key_lookup = key_lookup
         self._bind_host = bind_host
@@ -223,6 +225,7 @@ class HostServer:
         self._open_url = open_url
         self.second_screen = second_screen
         self.tablet_sound = tablet_sound
+        self._pairing = pairing
         if tablet_sound is not None:
             tablet_sound.on_change = self._send_tablet_sound
 
@@ -334,6 +337,12 @@ class HostServer:
             hello = await asyncio.wait_for(conn.receive(), self._handshake_timeout)
         except TimeoutError:
             raise ConnectionError("handshake timeout") from None
+        if hello["type"] == "pair_request":
+            if not conn.lan or self._pairing is None:  # plain TCP must never carry a key
+                raise ProtocolError("pairing_closed", "pairing needs a TLS connection")
+            await self._pairing.attempt(hello, conn.receive, conn.send)
+            await conn.close("paired")
+            return
         try:
             welcome = hs.receive_hello(hello)
         except ProtocolError as exc:
