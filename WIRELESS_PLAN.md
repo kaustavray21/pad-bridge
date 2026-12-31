@@ -1,7 +1,13 @@
 # Plan: wireless PadBridge, on any Android device, with controls that hide themselves
 
 Branch: `feat/wireless` (from `main` at `63a9daa`, protocol 1.6).
-Status: started 2026-12-31. Done: A1, A2 (checked on the Pad Go). Q moved to just before D, which uses its numbers. Baseline on `main`: lint, 384 host tests,
+Status (2026-12-31): groups A and B and steps C1-C4 are built and were tried on the Pad Go,
+which paired by code and extended the PC with the cable unplugged. C5 is built and
+unit-tested, but not yet installed on a device.
+**Open problem:** with the C4 build, the app did not reconnect after the host restarted
+(the tablet still answered pings). Cause unknown; needs the tablet's log over USB.
+Not started: Q (moved to just before D, which uses its numbers), D, F, E, G.
+Baseline on `main`: lint, 384 host tests,
 11 smoke tests, and the Android unit tests pass.
 
 ## 1. Goal
