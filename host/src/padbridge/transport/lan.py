@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+from padbridge import system
 from padbridge.pairing import default_state_dir
 from padbridge.transport.identity import Identity, load_or_create
 from padbridge.transport.server import HostServer
@@ -45,6 +46,10 @@ def parse_addresses(
 
 
 def lan_addresses(only: str | None = None) -> list[Address]:
+    if system.WINDOWS:
+        from padbridge.windows import network
+
+        return network.lan_addresses(only)
     proc = subprocess.run(
         ["ip", "-j", "-4", "addr", "show", "up"],
         capture_output=True, text=True, timeout=5, check=True,
@@ -71,7 +76,7 @@ class WirelessSwitch:
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         temporary = self.path.with_name(f"{self.path.name}.{os.getpid()}")
         temporary.write_text(json.dumps({"on": on}))
-        temporary.replace(self.path)
+        system.replace(temporary, self.path)
 
 
 class Announcer(Protocol):

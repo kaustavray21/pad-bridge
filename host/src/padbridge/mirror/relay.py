@@ -16,13 +16,13 @@ import asyncio
 import contextlib
 import json
 import logging
-import sys
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from padbridge import system
 from padbridge.mirror.viewer import EXIT_DISPLAY_GONE, encode_unit
 from padbridge.protocol.errors import ProtocolError
 from padbridge.protocol.framing import Channel, Frame
@@ -39,16 +39,7 @@ Send = Callable[[dict[str, Any]], Awaitable[None]]
 
 
 def viewer_command(display: str, decoder: str, interactive: bool = False) -> list[str]:
-    command = [
-        sys.executable,
-        "-m",
-        "padbridge",
-        "viewer",
-        "--monitor",
-        display,
-        "--decoder",
-        decoder,
-    ]
+    command = system.self_command("viewer", "--monitor", display, "--decoder", decoder)
     return command + (["--input"] if interactive else [])
 
 
@@ -250,7 +241,7 @@ class MirrorRelay:
                 proc = await asyncio.create_subprocess_exec(
                     *self._command(self.display, self._decoder, self._on_input is not None),
                     stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.DEVNULL, creationflags=system.NO_WINDOW,
                 )  # fmt: skip
             except OSError as exc:
                 await self._report("failed", f"viewer unavailable: {exc}")

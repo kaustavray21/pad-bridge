@@ -25,6 +25,7 @@ from padbridge.config import (
 )
 from padbridge.logging_setup import configure_logging
 from padbridge.pairing import KeyStore
+from padbridge.system import WINDOWS
 from padbridge.transport.adb import Adb, AdbError
 
 log = logging.getLogger("padbridge.cli")
@@ -77,6 +78,9 @@ def build_parser() -> argparse.ArgumentParser:
     viewer.add_argument("--monitor", required=True, help="connector, e.g. HDMI-1")
     viewer.add_argument("--decoder", choices=("auto", "cpu"), default="auto")
     viewer.add_argument("--input", action="store_true", help="forward mouse and keyboard")
+    if WINDOWS:
+        sub.add_parser("loopback", help="write the PC's sound to stdout (used by the host)")
+        sub.add_parser("play", help="play sound from stdin (used by the host)")
     wireless = sub.add_parser("wireless", help="turn connections over the local network on or off")
     wireless.add_argument("switch", choices=("on", "off", "status"))
     desktop = sub.add_parser("desktop", help="add PadBridge to the application grid")
@@ -322,8 +326,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"padbridge: {exc}", file=sys.stderr)
             return 1
         return 0
+    if command in ("loopback", "play"):
+        from padbridge.windows import loopback
+
+        return loopback.capture() if command == "loopback" else loopback.play()
     if command == "viewer":
-        from padbridge.mirror.viewer import run as run_viewer
+        if WINDOWS:
+            from padbridge.windows.viewer import run as run_viewer
+        else:
+            from padbridge.mirror.viewer import run as run_viewer
 
         return run_viewer(args.monitor, args.decoder, args.input)
     if command == "desktop":

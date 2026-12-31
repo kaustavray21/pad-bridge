@@ -2,7 +2,6 @@
 
 import asyncio
 import base64
-import os
 import signal
 from typing import ClassVar
 
@@ -70,8 +69,8 @@ async def host(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(app, "Adb", NoAdb)
     monkeypatch.setattr(app, "VideoService", FakeVideo)
-    monkeypatch.setattr(app, "AvahiAnnouncer", lambda _name: None)
-    monkeypatch.setattr(app, "AvahiAsk", FakeAsk)
+    monkeypatch.setattr(app, "Announcer", lambda _name: None)
+    monkeypatch.setattr(app, "Ask", FakeAsk)
     monkeypatch.setattr(app, "CONNECT_SECONDS", 0.5)
     monkeypatch.setattr(app, "SystemVolume", lambda: None)
     monkeypatch.setattr(app, "SoundOutputs", lambda: None)
@@ -97,7 +96,7 @@ async def host(tmp_path, monkeypatch):
 
     await until(lambda: wireless() == "ready", timeout=5)
     yield status
-    os.kill(os.getpid(), signal.SIGTERM)
+    signal.raise_signal(signal.SIGTERM)
     assert await asyncio.wait_for(task, 5) == 0
 
 

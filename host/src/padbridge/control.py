@@ -15,11 +15,13 @@ import asyncio
 import contextlib
 import json
 import os
+import secrets
 import socket
 from collections.abc import Awaitable, Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from padbridge import system
 from padbridge.pairing import default_state_dir
 from padbridge.transport.pairing_desk import WINDOW_SECONDS, PairingDesk
 
@@ -52,15 +54,27 @@ class ControlServer:
         self._path = path or default_socket_path()
         self._server: asyncio.Server | None = None
         self._clients: set[asyncio.StreamWriter] = set()
+        self._secret = ""
 
     async def start(self) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._path.unlink(missing_ok=True)  # single_instance: no other host uses it
+        if system.WINDOWS:
+            await self._start_on_loopback()
+            return
         old = os.umask(0o177)
         try:
             self._server = await asyncio.start_unix_server(self._handle, str(self._path))
         finally:
             os.umask(old)
+
+    async def _start_on_loopback(self) -> None:
+        """Python has no Unix sockets on Windows. The file, in a folder that only this user can
+        read, says where to connect and holds the secret to show there."""
+        self._secret = secrets.token_hex(32)
+        self._server = await asyncio.start_server(self._handle, "127.0.0.1", 0)
+        port = self._server.sockets[0].getsockname()[1]
+        self._path.write_text(json.dumps({"port": port, "secret": self._secret}))
 
     async def close(self) -> None:
         if self._server is not None:
@@ -72,8 +86,12 @@ class ControlServer:
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         self._clients.add(writer)
         try:
+            if self._secret:
+                shown = (await asyncio.wait_for(reader.readline(), 5)).strip()
+                if not secrets.compare_digest(shown, self._secret.encode()):
+                    return
             await self._pair(reader, writer)
-        except (ConnectionError, ValueError):
+        except (ConnectionError, TimeoutError, ValueError):
             pass
         finally:
             self._clients.discard(writer)
@@ -143,10 +161,17 @@ class PairingClient:
     """The other end, for the window and the CLI. Blocking; raises OSError with no host."""
 
     def __init__(self, path: Path | None = None) -> None:
-        self._socket = socket.socket(socket.AF_UNIX)
+        path = path or default_socket_path()
+        family = socket.AF_INET if system.WINDOWS else socket.AF_UNIX
+        self._socket = socket.socket(family)
         try:
-            self._socket.connect(str(path or default_socket_path()))
-        except OSError:
+            if system.WINDOWS:
+                where = json.loads(path.read_text())
+                self._socket.connect(("127.0.0.1", where["port"]))
+                self._socket.sendall(where["secret"].encode() + b"\n")
+            else:
+                self._socket.connect(str(path))
+        except (OSError, ValueError, KeyError):
             self._socket.close()
             raise OSError("the PadBridge host is not running") from None
 

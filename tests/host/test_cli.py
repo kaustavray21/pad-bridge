@@ -1,6 +1,8 @@
 import json
+import os
 import subprocess
 import sys
+import time
 
 from padbridge import __version__
 from padbridge.cli import main
@@ -30,7 +32,7 @@ def test_bad_config_exits_2(tmp_path, capsys):
     assert "loopback" in capsys.readouterr().err
 
 
-def test_run_serves_until_sigterm_then_exits_cleanly(tmp_path):
+def test_run_serves_until_stopped_then_exits_cleanly(tmp_path):
     import signal
     import socket
 
@@ -38,6 +40,7 @@ def test_run_serves_until_sigterm_then_exits_cleanly(tmp_path):
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     env = {"XDG_CONFIG_HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path), "PATH": ""}
+    env |= {k: os.environ[k] for k in ("SYSTEMROOT", "LOCALAPPDATA") if k in os.environ}
     proc = subprocess.Popen(
         [sys.executable, "-m", "padbridge", "--log-format", "json", "run",
          "--no-adb", "--no-display", "--port", str(port), "--fps", "60"],
@@ -49,7 +52,15 @@ def test_run_serves_until_sigterm_then_exits_cleanly(tmp_path):
             lines.append(json.loads(line))
             if lines[-1]["msg"] == "listening":
                 break
-        proc.send_signal(signal.SIGTERM)
+        if sys.platform == "win32":  # where a signal would end it at once
+            from padbridge.control import run_command
+
+            deadline = time.monotonic() + 5
+            path = tmp_path / "padbridge" / "control.sock"
+            while run_command("stop", "", path) and time.monotonic() < deadline:
+                time.sleep(0.05)
+        else:
+            proc.send_signal(signal.SIGTERM)
         assert proc.wait(timeout=10) == 0
     finally:
         proc.kill()

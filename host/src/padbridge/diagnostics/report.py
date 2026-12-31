@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import fcntl
 import os
 from pathlib import Path
 from typing import Any
 
-from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__
+from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__, system
 from padbridge.diagnostics.status import COMPONENTS
 
 
@@ -15,9 +14,9 @@ def host_running(lock_path: Path) -> bool:
     """True if a host holds the single-instance lock."""
     if not lock_path.exists():
         return False
-    fd = os.open(lock_path, os.O_RDONLY)
+    fd = os.open(lock_path, os.O_RDWR)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        system.lock(fd)
     except BlockingIOError:
         return True
     finally:

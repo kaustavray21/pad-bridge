@@ -4,40 +4,45 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import fcntl
 import logging
 import os
-import signal
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__
-from padbridge.audio import AudioOutput
-from padbridge.audio_outputs import SoundOutputs
+from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__, system
+from padbridge.backends import (
+    Announcer,
+    Ask,
+    AudioOutput,
+    LayoutMemory,
+    SoundOutputs,
+    SystemVolume,
+    TouchInjector,
+    desktop_warning,
+    physical_outputs,
+    play_command,
+    prepare_process,
+    touch_detail,
+)
 from padbridge.capture.feed import VideoFeed
 from padbridge.capture.service import VideoService
 from padbridge.config import Config
 from padbridge.control import ControlServer
 from padbridge.diagnostics.status import Component, StatusFile, initial_components
-from padbridge.display.conflicts import desktop_warning
-from padbridge.display.layout import LayoutMemory
-from padbridge.display.outputs import physical_outputs
 from padbridge.encode.probe import choose_encoder, probe_encoders
-from padbridge.input.touch import TouchInjector
 from padbridge.known_devices import KnownDevice, KnownDevices
 from padbridge.mirror.relay import MirrorChoice, MirrorRelay
 from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.second_screen import server_jar
 from padbridge.second_screen.session import SecondScreen, TabletSound
 from padbridge.transport.adb import Adb, AdbError
-from padbridge.transport.discovery import AvahiAnnouncer, AvahiAsk, host_id, host_name
+from padbridge.transport.discovery import host_id, host_name
 from padbridge.transport.identity import load_or_create
 from padbridge.transport.lan import LanListener, WirelessSwitch
 from padbridge.transport.pairing_desk import PairingDesk
 from padbridge.transport.server import HostServer
-from padbridge.volume import SystemVolume
 
 log = logging.getLogger("padbridge.app")
 
@@ -99,7 +104,7 @@ def single_instance(lock_path: Path | None = None) -> Iterator[None]:
     fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            system.lock(fd)
         except BlockingIOError:
             raise AlreadyRunning("another PadBridge host is already running") from None
         os.ftruncate(fd, 0)
@@ -152,6 +157,10 @@ def build_snapshot(
 
 async def open_in_browser(url: str) -> None:
     """Open an https link in the user's default browser, without a shell."""
+    if system.WINDOWS:
+        with contextlib.suppress(OSError):
+            await asyncio.to_thread(os.startfile, url)
+        return
     try:
         proc = await asyncio.create_subprocess_exec(
             "xdg-open", url, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
@@ -171,6 +180,7 @@ async def run_host(
     use_display: bool = True,
     status_file: StatusFile | None = None,
 ) -> int:
+    prepare_process()
     keystore = keystore or KeyStore()
     status_file = status_file or StatusFile(default_status_path())
     if not keystore.key_ids():
@@ -184,8 +194,7 @@ async def run_host(
         stop.set()
         wake.set()
 
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, request_stop)
+    forget_signals = system.on_stop_signal(loop, request_stop)
     probed = await asyncio.to_thread(probe_encoders)
     components = initial_components(config.video.encoder, probed)
     log.info(
@@ -281,7 +290,9 @@ async def run_host(
             if relay
             else None
         ),
-        tablet_sound=TabletSound(tablet_adb, server_jar.verified) if use_adb else None,
+        tablet_sound=TabletSound(tablet_adb, server_jar.verified, player=play_command)
+        if use_adb
+        else None,
         pairing=desk,
         host_id=lambda: own_id,
         host_name=name,
@@ -289,8 +300,7 @@ async def run_host(
     try:
         await server.start()
     except OSError:
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            loop.remove_signal_handler(sig)
+        forget_signals()
         raise
     v = config.video
     video = VideoService(
@@ -308,7 +318,7 @@ async def run_host(
     )
     supervisor_ref[0] = supervisor
     lan = LanListener(
-        server, config.wireless_port, config.wireless_interface, announcer=AvahiAnnouncer(name)
+        server, config.wireless_port, config.wireless_interface, announcer=Announcer(name)
     )
     wireless = WirelessSwitch()
 
@@ -323,7 +333,7 @@ async def run_host(
             await asyncio.sleep(0.25)
         return "" if lan.state == "ready" else lan.detail or "wireless is still starting"
 
-    asker = AvahiAsk(name)
+    asker = Ask(name)
 
     async def stop_asking() -> None:
         await asyncio.to_thread(asker.withdraw)
@@ -353,6 +363,10 @@ async def run_host(
         dirty.set()
         return ""
 
+    async def stop_host(_device: str) -> str:
+        loop.call_later(0.1, request_stop)  # after the answer
+        return ""
+
     control = ControlServer(
         desk,
         wireless_ready,
@@ -360,6 +374,7 @@ async def run_host(
             "connect": connect_device,
             "disconnect": disconnect_device,
             "forget": forget_device,
+            "stop": stop_host,
         },
         ask=lambda device_id: lan.ask(asker, device_id, "pair"),
         asked=stop_asking,
@@ -407,9 +422,7 @@ async def run_host(
                     await asyncio.to_thread(touch.prime)
                 except Exception as exc:  # only costs the first tap
                     log.warning("touch priming failed", extra={"fields": {"detail": str(exc)}})
-                await server.set_component(
-                    "input", Component("ok", "direct touch via Mutter RemoteDesktop")
-                )
+                await server.set_component("input", Component("ok", touch_detail))
             else:
                 await server.set_component(
                     "input", Component("unavailable", "no virtual monitor to send input to")
@@ -556,6 +569,5 @@ async def run_host(
         await server.close()
         if supervisor:
             await asyncio.to_thread(supervisor.remove)
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            loop.remove_signal_handler(sig)
+        forget_signals()
     return 0

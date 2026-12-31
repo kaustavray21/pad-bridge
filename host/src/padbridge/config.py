@@ -15,12 +15,15 @@ from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
 
+from padbridge import system
+from padbridge.encode.probe import LINUX_ENCODERS, WINDOWS_ENCODERS
+
 DEFAULT_PORT = 27200
 DEFAULT_WIRELESS_PORT = 27201
 MAX_NAME_BYTES = 63  # the limit of a DNS-SD service name
 LOG_LEVELS = ("debug", "info", "warning", "error")
 LOG_FORMATS = ("text", "json")
-ENCODERS = ("auto", "vah264enc", "x264enc", "openh264enc")
+ENCODERS = ("auto", *dict.fromkeys(LINUX_ENCODERS + WINDOWS_ENCODERS))
 SOURCES = ("virtual", "test")
 
 
@@ -29,8 +32,7 @@ class ConfigError(ValueError):
 
 
 def default_config_path() -> Path:
-    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-    return Path(base) / "padbridge" / "config.toml"
+    return system.config_dir() / "config.toml"
 
 
 @dataclass(frozen=True)
@@ -140,7 +142,7 @@ def load_config(path: Path | None = None, *, required: bool = False) -> Config:
             raise ConfigError(f"config file not found: {path}")
         return Config().validate()
     try:
-        data = tomllib.loads(path.read_text())
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{path}: {exc}") from exc
     return _build(Config, data, "").validate()
@@ -151,7 +153,7 @@ def save_settings(changes: dict[str, str | int], path: Path | None = None) -> Co
     lines and comments. Raises ConfigError, and changes nothing, if the result is not valid."""
     path = path or default_config_path()
     try:
-        text = path.read_text() if path.exists() else ""
+        text = path.read_text(encoding="utf-8") if path.exists() else ""
         wanted = tomllib.loads(text)
         lines = text.splitlines()
         for name, value in changes.items():
@@ -165,8 +167,8 @@ def save_settings(changes: dict[str, str | int], path: Path | None = None) -> Co
         config = _build(Config, wanted, "").validate()
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_name(f"{path.name}.{os.getpid()}")
-        temporary.write_text(text)
-        temporary.replace(path)
+        temporary.write_text(text, encoding="utf-8")
+        system.replace(temporary, path)
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
         raise ConfigError(f"{path}: {exc}") from exc
     return config

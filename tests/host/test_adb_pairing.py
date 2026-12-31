@@ -1,7 +1,8 @@
-import stat
 import subprocess
+import sys
 
 import pytest
+from conftest import is_private
 from padbridge.app import ReverseSupervisor
 from padbridge.cli import pair
 from padbridge.config import Config
@@ -56,7 +57,7 @@ def test_select_device_errors(listing, message):
 
 def test_select_device_uses_serial_flag_afterwards():
     fake = FakeAdb()
-    adb = Adb(runner=fake)
+    adb = Adb("adb", runner=fake)
     assert adb.select_device() == "SER1"
     adb.reverse(27200, 40000)
     assert fake.calls[-1] == ["adb", "-s", "SER1", "reverse", "tcp:27200", "tcp:40000"]
@@ -97,11 +98,11 @@ def test_keystore_round_trip_and_permissions(tmp_path):
     assert key_id.startswith("pad-") and len(key) == 32
     store.save(key_id, key)
     assert store.get(key_id) == key and store.get("other") is None
-    assert stat.S_IMODE(store.path.stat().st_mode) == 0o600
-    assert stat.S_IMODE(store.path.parent.stat().st_mode) == 0o700
+    assert is_private(store.path) and is_private(store.path.parent, 0o700)
     assert store.remove(key_id) and store.key_ids() == []
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no file modes")
 def test_keystore_refuses_group_readable_file(tmp_path):
     store = KeyStore(tmp_path / "keys.json")
     store.save(*store.create())

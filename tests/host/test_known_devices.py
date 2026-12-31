@@ -1,7 +1,7 @@
 import json
-import stat
 
 import pytest
+from conftest import is_private
 from padbridge import known_devices
 from padbridge.known_devices import KnownDevice, KnownDevices
 
@@ -35,7 +35,7 @@ def test_name_and_last_seen_survive_and_the_latest_comes_first(devices, monkeypa
     assert (first.key_id, first.name) == ("pad-a", "Tablet one")
     assert first.last_seen > second.last_seen and len(second.name) == 64
     assert third == KnownDevice("pad-c")
-    assert stat.S_IMODE(devices.path.stat().st_mode) == 0o600
+    assert is_private(devices.path)
 
 
 def test_devices_no_longer_paired_are_dropped(devices):

@@ -11,15 +11,18 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from padbridge.backends import (
+    VirtualDisplay,
+    capture_detail,
+    make_pipeline,
+    virtual_descriptions,
+)
 from padbridge.capture.pipeline import (
     EncodedUnit,
-    make_pipeline,
     pipeline_description,
-    virtual_descriptions,
 )
 from padbridge.diagnostics.status import Component
 from padbridge.display.consumer import ConsumerError
-from padbridge.display.manager import VirtualDisplay
 
 log = logging.getLogger("padbridge.capture")
 
@@ -161,7 +164,7 @@ class VideoService:
         fault.settle(now)
         if fault.error:
             return Component("failed", fault.error)
-        return Component("ok", f"PipeWire virtual monitor {self.size}")
+        return Component("ok", f"{capture_detail} {self.size}")
 
     @property
     def size(self) -> str:
@@ -218,7 +221,7 @@ class VideoService:
         self._display_base = display
         return {
             "display": self._display_component(display),
-            "capture": Component("ok", f"PipeWire virtual monitor {self.size}"),
+            "capture": Component("ok", f"{capture_detail} {self.size}"),
             "encoder": self._encoder_component(),
         }
 

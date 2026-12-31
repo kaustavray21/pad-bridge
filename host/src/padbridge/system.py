@@ -1,0 +1,102 @@
+"""The small differences between Linux and Windows: folders, files, locks, and processes."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+WINDOWS = sys.platform == "win32"
+# A console program started by a windowless one would flash a console window.
+NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+SHARING_RETRIES = 40
+
+
+def _base(xdg: str, windows: str, linux: str) -> Path:
+    if chosen := os.environ.get(xdg):
+        return Path(chosen) / "padbridge"
+    if WINDOWS:
+        return Path(os.environ.get(windows) or Path.home() / "AppData" / "Local") / "PadBridge"
+    return Path.home() / linux / "padbridge"
+
+
+def state_dir() -> Path:
+    return _base("XDG_STATE_HOME", "LOCALAPPDATA", ".local/state")
+
+
+def config_dir() -> Path:
+    return _base("XDG_CONFIG_HOME", "APPDATA", ".config")
+
+
+def data_dir() -> Path:
+    return _base("XDG_DATA_HOME", "LOCALAPPDATA", ".local/share")
+
+
+def check_private(path: Path) -> None:
+    """Raises PermissionError if others can read a secret file. Windows has no mode bits: there
+    the folder, made with mode 0o700, gets an access list for this user only."""
+    if not WINDOWS and path.stat().st_mode & 0o077:
+        raise PermissionError(f"{path} must not be readable by other users (chmod 600)")
+
+
+def replace(source: Path, target: Path) -> None:
+    """os.replace, which Windows refuses for the moment that another process reads the target."""
+    for _ in range(SHARING_RETRIES if WINDOWS else 0):
+        with contextlib.suppress(PermissionError):
+            os.replace(source, target)
+            return
+        time.sleep(0.005)
+    os.replace(source, target)
+
+
+def lock(fd: int) -> None:
+    """Take an exclusive lock, held until the file is closed. Raises BlockingIOError if taken."""
+    if WINDOWS:
+        import msvcrt
+
+        os.lseek(fd, 1 << 20, os.SEEK_SET)  # beyond the text, which must stay readable
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        except OSError as exc:
+            raise BlockingIOError(str(exc)) from None
+        finally:
+            os.lseek(fd, 0, os.SEEK_SET)
+    else:
+        import fcntl
+
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def on_stop_signal(loop: asyncio.AbstractEventLoop, stop: Callable[[], None]) -> Callable[[], None]:
+    """Calls ``stop`` on the loop for Ctrl-C or a termination. Returns how to undo that."""
+    signals = [signal.SIGINT, signal.SIGTERM]
+    if WINDOWS:  # its loop has no add_signal_handler
+        before = {s: signal.signal(s, lambda *_: loop.call_soon_threadsafe(stop)) for s in signals}
+        return lambda: [signal.signal(s, old) for s, old in before.items()] and None
+    for s in signals:
+        loop.add_signal_handler(s, stop)
+    return lambda: [loop.remove_signal_handler(s) for s in signals] and None
+
+
+def self_command(*args: str) -> list[str]:
+    """Runs PadBridge again as another process, also from the packaged Windows app."""
+    if getattr(sys, "frozen", False):
+        return [str(Path(sys.executable).with_name("padbridge-host.exe")), *args]
+    return [sys.executable, "-m", "padbridge", *args]
+
+
+def find_adb() -> str:
+    """adb on the PATH, else where Windows usually has it: with PadBridge or the Android SDK."""
+    if WINDOWS and not shutil.which("adb"):
+        sdk = Path(os.environ.get("LOCALAPPDATA", "")) / "Android/Sdk"
+        for folder in (Path(sys.executable).parent, data_dir(), sdk):
+            if (adb := folder / "platform-tools" / "adb.exe").exists():
+                return str(adb)
+    return "adb"

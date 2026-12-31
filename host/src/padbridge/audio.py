@@ -20,6 +20,8 @@ import shutil
 from collections import deque
 from collections.abc import Callable
 
+from padbridge import system
+
 log = logging.getLogger("padbridge.audio")
 
 RATE = 48_000
@@ -149,8 +151,9 @@ class AudioOutput:
         while True:
             try:
                 proc = await asyncio.create_subprocess_exec(
-                    *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
-                )
+                    *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                    creationflags=system.NO_WINDOW,
+                )  # fmt: skip
             except OSError as exc:
                 log.warning("tablet speakers unavailable", extra={"fields": {"detail": str(exc)}})
                 return

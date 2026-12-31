@@ -1,18 +1,20 @@
 import contextlib
 import hashlib
 import ssl
+import sys
 
 import pytest
 
 pytest.importorskip("cryptography")
 
+from conftest import is_private
 from padbridge.transport.identity import load_or_create
 
 
 def test_identity_is_private_and_stable(tmp_path):
     path = tmp_path / "state" / "tls-identity.pem"
     first = load_or_create(path)
-    assert path.stat().st_mode & 0o777 == 0o600
+    assert is_private(path)
     assert load_or_create(path) == first
     assert len(first.fingerprint) == 32
     assert [p.name for p in path.parent.iterdir()] == ["tls-identity.pem"]
@@ -38,13 +40,18 @@ def test_fingerprint_is_the_hash_of_the_served_certificate(tmp_path):
     assert hashlib.sha256(der).digest() == identity.fingerprint
 
 
-def test_a_readable_or_broken_file_is_refused_not_replaced(tmp_path):
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no file modes")
+def test_a_readable_file_is_refused(tmp_path):
     path = tmp_path / "id.pem"
     load_or_create(path)
     path.chmod(0o644)
     with pytest.raises(PermissionError):
         load_or_create(path)
-    path.chmod(0o600)
+
+
+def test_a_broken_file_is_refused_not_replaced(tmp_path):
+    path = tmp_path / "id.pem"
+    load_or_create(path)
     path.write_text("broken")
     with pytest.raises(ValueError):
         load_or_create(path)

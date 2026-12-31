@@ -6,8 +6,14 @@ import shutil
 import subprocess
 from collections.abc import Callable
 
-# Preference order for `encoder = "auto"`: VA-API hardware first, then software.
-ENCODER_PREFERENCE = ("vah264enc", "x264enc", "openh264enc")
+from padbridge.system import WINDOWS
+
+# Preference order for `encoder = "auto"`: hardware first, then software.
+LINUX_ENCODERS = ("vah264enc", "x264enc", "openh264enc")
+WINDOWS_ENCODERS = (
+    "amfh264enc", "nvautogpuh264enc", "qsvh264enc", "mfh264enc", "x264enc", "openh264enc",
+)  # fmt: skip
+ENCODER_PREFERENCE = WINDOWS_ENCODERS if WINDOWS else LINUX_ENCODERS
 
 
 def _gst_available() -> Callable[[str], bool] | None:

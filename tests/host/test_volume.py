@@ -1,5 +1,7 @@
 """PC volume control from the tablet (PROTOCOL.md §7.4)."""
 
+import sys
+
 import pytest
 from padbridge.volume import SystemVolume, VolumeState, clamp_level, parse_description, parse_volume
 
@@ -55,6 +57,7 @@ esac
     return str(script), calls
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="runs a shell script")
 async def test_system_volume_reads_and_applies(tmp_path):
     binary, calls = fake_wpctl(tmp_path)
     volume = SystemVolume(binary)

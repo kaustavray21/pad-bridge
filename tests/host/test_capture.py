@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 from padbridge.capture.pipeline import (
     CapturePipeline,
@@ -106,6 +108,7 @@ def service(source="virtual", encoder="vah264enc", now=None, **kw):
     return svc, pipes, clock
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="PipeWire")
 def test_virtual_source_reports_all_three_components():
     svc, pipes, _ = service()
     comps = svc.start()

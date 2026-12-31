@@ -44,6 +44,7 @@ MAX_URL = 2048
 PACKAGE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$")
 MAX_LAN_STRANGERS = 16  # network connections that have not authenticated yet
 LAN_UNSENT_BYTES = 32 * 1024  # kept in the kernel beyond what is in flight
+LAN_SEND_BUFFER = 256 * 1024  # 100 Mbit/s at 20 ms
 FIT_AFTER_SECONDS = 2.0  # the first pictures replay a cached GOP, which looks like a queue
 MAX_THROTTLES = 256
 VOLUME_POLL_SECONDS = 0.5  # picks up changes made on the PC itself
@@ -100,9 +101,11 @@ class Connection:
             # On a slow link, frames must wait in the video feed, which can drop them and
             # is watched by BitrateControl, not in the socket.
             writer.transport.set_write_buffer_limits(high=1)  # 0 would count an empty one as full
-            writer.get_extra_info("socket").setsockopt(
-                socket.IPPROTO_TCP, socket.TCP_NOTSENT_LOWAT, LAN_UNSENT_BYTES
-            )
+            if hasattr(socket, "TCP_NOTSENT_LOWAT"):
+                option = (socket.IPPROTO_TCP, socket.TCP_NOTSENT_LOWAT, LAN_UNSENT_BYTES)
+            else:  # Windows can only limit everything unacknowledged
+                option = (socket.SOL_SOCKET, socket.SO_SNDBUF, LAN_SEND_BUFFER)
+            writer.get_extra_info("socket").setsockopt(*option)
         self.reader = reader
         self.writer = writer
         self.decoder = FrameDecoder()

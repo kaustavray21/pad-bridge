@@ -224,7 +224,7 @@ def test_single_instance_lock(tmp_path):
         pass
 
 
-async def test_status_sent_after_welcome_and_on_change():
+async def test_status_sent_after_welcome_and_on_change(linux_encoders):
     from padbridge.diagnostics.status import Component, initial_components
 
     changes = []

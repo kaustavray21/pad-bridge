@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from padbridge import system
 from padbridge.encode.probe import choose_encoder
 
 STATES = ("starting", "ok", "degraded", "restarting", "failed", "unavailable")
@@ -74,12 +75,12 @@ class StatusFile:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as fh:
             json.dump(snapshot, fh, indent=2)
-        os.replace(tmp, self.path)
+        system.replace(tmp, self.path)
 
     def read(self) -> dict[str, Any] | None:
         try:
             return json.loads(self.path.read_text())
-        except (FileNotFoundError, json.JSONDecodeError):
+        except (FileNotFoundError, PermissionError, json.JSONDecodeError):
             return None
 
     def remove(self) -> None:

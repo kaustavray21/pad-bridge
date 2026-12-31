@@ -9,9 +9,10 @@ and never committed to this repository.
 from __future__ import annotations
 
 import hashlib
-import os
 import urllib.request
 from pathlib import Path
+
+from padbridge import system
 
 VERSION = "5.0.1"
 URL = f"https://github.com/Genymobile/scrcpy/releases/download/v{VERSION}/scrcpy-server-v{VERSION}"
@@ -20,8 +21,7 @@ MAX_SIZE = 4 * 1024 * 1024
 
 
 def default_path() -> Path:
-    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-    return data / "padbridge" / f"scrcpy-server-v{VERSION}"
+    return system.data_dir() / f"scrcpy-server-v{VERSION}"
 
 
 def verified(path: Path | None = None) -> Path | None:

@@ -1,0 +1,46 @@
+"""The Windows side of padbridge.backends."""
+
+from __future__ import annotations
+
+from padbridge.windows.capture import make_pipeline, virtual_descriptions
+from padbridge.windows.display import VirtualDisplay, physical_outputs
+from padbridge.windows.network import Announcer, Ask, NearbyBrowser
+from padbridge.windows.screens import be_dpi_aware
+from padbridge.windows.sound import AudioOutput, SoundOutputs, SystemVolume, play_command
+from padbridge.windows.touch import TouchInjector
+
+touch_detail = "direct touch"
+capture_detail = "virtual monitor"
+
+
+def LayoutMemory(_path: object) -> None:  # named like the Linux class
+    """Windows remembers arrangements itself; display.Place keeps the position."""
+
+
+def desktop_warning() -> str:
+    return ""
+
+
+def prepare_process() -> None:
+    be_dpi_aware()
+
+
+__all__ = [
+    "Announcer",
+    "Ask",
+    "AudioOutput",
+    "LayoutMemory",
+    "NearbyBrowser",
+    "SoundOutputs",
+    "SystemVolume",
+    "TouchInjector",
+    "VirtualDisplay",
+    "capture_detail",
+    "desktop_warning",
+    "make_pipeline",
+    "physical_outputs",
+    "play_command",
+    "prepare_process",
+    "touch_detail",
+    "virtual_descriptions",
+]

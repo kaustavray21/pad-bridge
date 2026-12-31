@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from padbridge import system
 from padbridge.pairing import default_state_dir
 
 
@@ -39,8 +40,7 @@ def load_or_create(path: Path | None = None) -> Identity:
     path = path or default_identity_path()
     if not path.exists():
         _create(path)
-    if path.stat().st_mode & 0o077:
-        raise PermissionError(f"{path} must not be readable by other users (chmod 600)")
+    system.check_private(path)
     pem = path.read_text()
     start = pem.find("-----BEGIN CERTIFICATE-----")
     if start < 0:

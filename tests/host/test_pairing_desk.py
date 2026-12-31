@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 
 import pytest
+from conftest import is_private
 from padbridge import control
 from padbridge.pairing import KeyStore
 from padbridge.protocol.errors import ProtocolError
@@ -181,7 +182,7 @@ async def test_control_socket_drives_pairing(setup, tmp_path):
 
     server = control.ControlServer(setup.desk, ready, tmp_path / "c.sock")
     await server.start()
-    assert (tmp_path / "c.sock").stat().st_mode & 0o077 == 0
+    assert is_private(tmp_path / "c.sock")
 
     def run(answer):
         client = control.PairingClient(tmp_path / "c.sock")
