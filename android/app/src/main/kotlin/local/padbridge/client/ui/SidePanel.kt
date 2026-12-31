@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
@@ -39,6 +37,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import local.padbridge.client.R
+import local.padbridge.client.ui.icons.Devices
+import local.padbridge.client.ui.icons.LinkOff
 
 /** Opens the side panel; null where it is always visible. */
 val LocalOpenPanel = compositionLocalOf<(() -> Unit)?> { null }

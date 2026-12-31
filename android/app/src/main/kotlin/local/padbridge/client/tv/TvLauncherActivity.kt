@@ -28,22 +28,19 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Card
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Slider
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,8 +68,11 @@ import local.padbridge.client.PadBridgeService
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.ui.LaunchableApp
 import local.padbridge.client.ui.PadBridgeTheme
-import local.padbridge.client.ui.ThemeChoice
 import local.padbridge.client.ui.Space
+import local.padbridge.client.ui.ThemeChoice
+import local.padbridge.client.ui.icons.Apps
+import local.padbridge.client.ui.icons.History
+import local.padbridge.client.ui.icons.VolumeUp
 import local.padbridge.client.ui.soundIcon
 
 /**

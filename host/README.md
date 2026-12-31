@@ -50,7 +50,7 @@ The PadBridge window changes `name`, the size, `fps`, and `bitrate_kbps` in this
 ## Pairing and running
 
 ```sh
-make android-install            # install the debug app on the tablet
+make android-install            # build the app and install it on the tablet
 .venv/bin/padbridge pair        # create a key and deliver it to the app over ADB
 .venv/bin/padbridge run         # serve until Ctrl-C; manages `adb reverse tcp:27200`
 ```

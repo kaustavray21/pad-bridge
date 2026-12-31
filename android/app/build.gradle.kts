@@ -30,6 +30,17 @@ android {
             isMinifyEnabled = false
             // Release signing is configured in Phase 7; keys never live in this repository.
         }
+        // The build people use: small, and without the debug build's slowdowns. It has the debug
+        // build's id and signing key, so either one installs over the other and keeps the pairing.
+        create("optimised") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            matchingFallbacks += "release"
+        }
     }
 
     compileOptions {

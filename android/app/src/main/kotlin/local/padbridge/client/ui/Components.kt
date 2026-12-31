@@ -19,19 +19,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.DesktopWindows
-import androidx.compose.material.icons.rounded.Laptop
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Speaker
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.TabletAndroid
-import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,6 +47,17 @@ import local.padbridge.client.mirror.MirrorQuality
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.protocol.DisplayInfo
 import local.padbridge.client.protocol.SoundOutput
+import local.padbridge.client.ui.icons.Apps
+import local.padbridge.client.ui.icons.Bluetooth
+import local.padbridge.client.ui.icons.Cast
+import local.padbridge.client.ui.icons.DesktopWindows
+import local.padbridge.client.ui.icons.Laptop
+import local.padbridge.client.ui.icons.OpenInNew
+import local.padbridge.client.ui.icons.Speaker
+import local.padbridge.client.ui.icons.Stop
+import local.padbridge.client.ui.icons.TabletAndroid
+import local.padbridge.client.ui.icons.Tv
+import local.padbridge.client.ui.icons.Widgets
 
 val Mode.icon: ImageVector
     get() = when (this) {

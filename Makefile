@@ -20,7 +20,7 @@ install: venv ## Install the launcher and start PadBridge at login
 	$(PY) -m padbridge desktop install
 	$(PY) -m padbridge service install
 
-.PHONY: help venv fmt fmt-check lint test smoke doctor display-server android-test android-build android-install linkprobe check clean
+.PHONY: help venv fmt fmt-check lint test smoke doctor display-server android-test android-build android-install android-debug linkprobe check clean
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -69,12 +69,18 @@ android-test: ## Run Android JVM unit tests, or skip if the client is not scaffo
 		echo "android-test: skipped ($(ANDROID_DIR)/gradlew not present)"; \
 	fi
 
-android-build: ## Build the debug APK
+android-build: ## Build the Android app
+	$(GRADLE) assembleOptimised
+	@ls $(ANDROID_DIR)/app/build/outputs/apk/optimised/*.apk
+
+# Compiling is optional: Android would do it some night later, and pages open slowly until then.
+android-install: android-build ## Install the Android app on the connected device
+	adb install -r $(ANDROID_DIR)/app/build/outputs/apk/optimised/app-optimised.apk
+	-adb shell cmd package compile -m speed -f local.padbridge.client.debug
+
+android-debug: ## Build the debug APK: quicker to build, slower to use
 	$(GRADLE) assembleDebug
 	@ls $(ANDROID_DIR)/app/build/outputs/apk/debug/*.apk
-
-android-install: android-build ## Install the debug APK on the connected tablet
-	adb install -r $(ANDROID_DIR)/app/build/outputs/apk/debug/app-debug.apk
 
 # Development only: PadBridge itself never needs Blood. BLOOD_CC defaults to the newest NDK's clang.
 linkprobe: ## Test and build the Wi-Fi link probe for the PC and Android (needs Blood and the NDK)
