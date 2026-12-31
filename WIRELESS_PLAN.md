@@ -1,12 +1,15 @@
 # Plan: wireless PadBridge, on any Android device, with controls that hide themselves
 
 Branch: `feat/wireless` (from `main` at `63a9daa`, protocol 1.6).
-Status (2026-12-31): groups A and B and steps C1-C4 are built and were tried on the Pad Go,
-which paired by code and extended the PC with the cable unplugged. C5 is built and
-unit-tested, but not yet installed on a device.
-**Open problem:** with the C4 build, the app did not reconnect after the host restarted
-(the tablet still answered pings). Cause unknown; needs the tablet's log over USB.
-Not started: Q (moved to just before D, which uses its numbers), D, F, E, G.
+Status (2026-12-31): **groups A, B, and C are done.** On the Pad Go: paired by code, extended
+the PC with the cable unplugged, reconnected 1 s after a host restart and 3 s after Wi-Fi
+came back, and moved to USB when it became available. The 2.4 GHz link carried 47.6 Mbit/s
+with no wait over 100 ms (8 s test; the video target is 16).
+**To watch:** once, with the C4 build and the cable out, the app did not reconnect after a
+host restart. The cause was not found; the C5 build did not repeat it, but was only tried
+with the cable in and its USB route removed.
+Not yet tried: mirroring over Wi-Fi, and long sessions.
+Next: Q (moved to just before D, which uses its numbers), D, F, E, G.
 Baseline on `main`: lint, 384 host tests,
 11 smoke tests, and the Android unit tests pass.
 
