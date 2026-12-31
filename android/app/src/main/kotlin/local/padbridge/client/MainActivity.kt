@@ -615,6 +615,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
             val host = when (state) {
                 ConnectionState.NotPaired -> "not paired — open the controls, choose Change mode, then Connect wirelessly"
                 ConnectionState.Connecting -> "connecting…"
+                ConnectionState.Idle -> "disconnected"
                 is ConnectionState.Connected -> "connected · session ${state.session.sessionId.take(8)}" +
                     (state.rttMs?.let { " · rtt %.1f ms".format(Locale.ROOT, it) } ?: "")
                 is ConnectionState.Disconnected -> "waiting (${state.reason})"

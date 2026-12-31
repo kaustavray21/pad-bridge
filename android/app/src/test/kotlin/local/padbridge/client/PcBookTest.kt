@@ -10,7 +10,7 @@ import org.junit.Test
 class PcBookTest {
     private fun creds(keyId: String, pc: Int?) = Credentials(keyId, ByteArray(32) { 1 }, pc?.let { n -> ByteArray(32) { n.toByte() } })
     private val desk = Pc(creds("pad-1", 1), "desk", HostAddress("192.168.1.4"), 10)
-    private val laptop = Pc(creds("pad-2", 2), "laptop")
+    private val laptop = Pc(creds("pad-2", 2), "laptop", auto = false)
 
     @Test
     fun aSecondPcKeepsTheFirst() {
@@ -22,6 +22,7 @@ class PcBookTest {
         val again = PcBook.add(listOf(desk, laptop), Pc(creds("pad-3", 1)))
         assertEquals(listOf("pad-2", "pad-3"), again.map { it.keyId })
         assertEquals("desk" to HostAddress("192.168.1.4"), again.last().let { it.name to it.address })
+        assertEquals(listOf(false, true), again.map { it.auto }) // the user's choice stays
         assertEquals("pad-1", PcBook.replacedBy(listOf(desk, laptop), desk.hostId!!))
         assertNull(PcBook.replacedBy(listOf(laptop), desk.hostId!!))
     }
@@ -47,6 +48,7 @@ class PcBookTest {
         assertArrayEquals(usbOnly.credentials.key, read[1].credentials.key)
         assertEquals("b".repeat(16), read[1].hostId)
         assertNull(read[1].credentials.fingerprint)
+        assertEquals(listOf(true, false), PcBook.fromJson(PcBook.toJson(listOf(desk, laptop))).map { it.auto })
     }
 
     @Test

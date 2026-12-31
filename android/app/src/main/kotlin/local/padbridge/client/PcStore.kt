@@ -23,6 +23,12 @@ class PcStore(context: Context) {
         save(PcBook.used(load(), keyId, hostId, name, address, System.currentTimeMillis()))
     }
 
+    fun setAuto(keyId: String, on: Boolean) = synchronized(LOCK) {
+        save(load().map { if (it.keyId == keyId) it.copy(auto = on) else it })
+    }
+
+    fun forget(keyId: String) = synchronized(LOCK) { save(load().filter { it.keyId != keyId }) }
+
     private fun save(pcs: List<Pc>): Boolean = prefs.edit().putString(PCS, PcBook.toJson(pcs)).commit()
 
     /** Versions before protocol 1.8 kept a single PC in separate entries. */

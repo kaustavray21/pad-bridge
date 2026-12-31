@@ -14,6 +14,8 @@ data class Pc(
     val address: HostAddress? = null,
     /** When it was last connected, in milliseconds since 1970; 0 if never. */
     val lastUsed: Long = 0,
+    /** Connect to it without being asked. */
+    val auto: Boolean = true,
 ) {
     val keyId: String get() = credentials.keyId
     val hostId: String? get() = credentials.hostId
@@ -24,7 +26,7 @@ object PcBook {
     /** Adds a newly paired PC. An older pairing with the same PC is replaced, others stay. */
     fun add(pcs: List<Pc>, new: Pc): List<Pc> {
         val old = pcs.firstOrNull { samePc(it.credentials, new.credentials) }
-        val kept = new.copy(name = new.name.ifEmpty { old?.name.orEmpty() }, address = new.address ?: old?.address)
+        val kept = new.copy(name = new.name.ifEmpty { old?.name.orEmpty() }, address = new.address ?: old?.address, auto = old?.auto ?: true)
         return pcs.filter { it !== old && it.keyId != new.keyId } + kept
     }
 
@@ -50,6 +52,7 @@ object PcBook {
             JSONObject().put("key_id", pc.keyId).put("key", encode(pc.credentials.key))
                 .putOpt("host_fp", pc.credentials.fingerprint?.let(::encode)).putOpt("host_id", pc.hostId)
                 .put("name", pc.name).putOpt("address", pc.address?.toString()).put("last_used", pc.lastUsed)
+                .put("auto", pc.auto)
         },
     ).toString()
 
@@ -64,7 +67,10 @@ object PcBook {
                     o.getString("key_id"), decode(o.getString("key")), fingerprint,
                     o.optString("host_id").ifEmpty { null } ?: fingerprint?.let(Credentials::hostIdOf),
                 )
-                Pc(creds, o.optString("name"), o.optString("address").ifEmpty { null }?.let(HostAddress::parse), o.optLong("last_used"))
+                Pc(
+                    creds, o.optString("name"), o.optString("address").ifEmpty { null }?.let(HostAddress::parse),
+                    o.optLong("last_used"), o.optBoolean("auto", true),
+                )
             }.getOrNull()
         }
     }

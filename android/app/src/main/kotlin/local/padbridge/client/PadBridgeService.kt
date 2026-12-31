@@ -111,7 +111,7 @@ class PadBridgeService : Service() {
             },
             onLost = { connection.networkLost() },
         )
-        finder = PcFinder(this) { pcs -> listeners.forEach { it.onPcsFound(pcs) } }
+        finder = PcFinder(this, ::onFound)
         decoder = VideoDecoder(
             requestKeyframe = { connection.requestKeyframe() },
             onStats = { s -> main.post { stats = s; listeners.forEach { it.onStats(s) } } },
@@ -209,7 +209,7 @@ class PadBridgeService : Service() {
             address, identity.describe(), replaces = { PcBook.replacedBy(store.load(), Credentials.hostIdOf(it)) }, newSocket = network::socket,
             onPaired = { creds, name ->
                 store.add(Pc(creds, name, address, System.currentTimeMillis())).also { saved ->
-                    if (saved) connection.retryNow()
+                    if (saved) main.post { connectTo(creds.keyId) }
                 }
             },
             onState = { s ->
@@ -277,16 +277,55 @@ class PadBridgeService : Service() {
     fun removeListener(listener: Listener) {
         listeners -= listener
         updateWifiLock()
+        // Nothing to keep alive in the background; reopening the app starts connecting again.
+        if (paused && listeners.isEmpty()) stopSelf()
     }
 
-    /** Every way to reach a paired PC: any of them over USB, then each over Wi-Fi, latest used first. */
+    /** The PC the user chose, until something connects; and whether they disconnected. */
+    @Volatile private var chosen: String? = null
+    @Volatile private var paused = false
+
     private fun attempts(): List<Attempt>? {
-        val pcs = store.load().sortedByDescending { it.lastUsed }.ifEmpty { return null }
-        return listOf(Attempt(UsbRoute(), pcs.map { it.credentials })) + pcs.flatMap { pc ->
-            val fingerprint = pc.credentials.fingerprint ?: return@flatMap emptyList()
-            PcFinder.candidates(pc.hostId, finder.found, pc.address)
-                .map { Attempt(LanRoute(it, fingerprint, network::socket), listOf(pc.credentials)) }
+        val pcs = store.load().ifEmpty { return null }
+        return ConnectPlan.steps(pcs, finder.found, chosen, paused).map { step ->
+            val route = step.address?.let { LanRoute(it, step.pcs.single().credentials.fingerprint!!, network::socket) } ?: UsbRoute()
+            Attempt(route, step.pcs.map { it.credentials })
         }
+    }
+
+    fun pcs(): List<Pc> = store.load()
+
+    /** Connect to this PC now, leaving another one if needed. */
+    fun connectTo(keyId: String) {
+        if ((state as? ConnectionState.Connected)?.session?.keyId == keyId) return
+        chosen = keyId
+        paused = false
+        connection.replan()
+    }
+
+    /** Stay disconnected until the user connects again or reopens the app. */
+    fun disconnect() {
+        mirror?.stop("disconnected on the tablet")
+        chosen = null
+        paused = true
+        connection.replan()
+    }
+
+    fun setAuto(keyId: String, on: Boolean) {
+        store.setAuto(keyId, on)
+        connection.retryNow()
+    }
+
+    fun forget(keyId: String) {
+        store.forget(keyId)
+        if (chosen == keyId) chosen = null
+        if ((state as? ConnectionState.Connected)?.session?.keyId == keyId) connection.replan() else connection.retryNow()
+    }
+
+    /** A paired PC just appeared on the network: do not wait for the next attempt. */
+    private fun onFound(pcs: List<FoundPc>) {
+        if (state !is ConnectionState.Connected && store.load().any { pc -> pcs.any { it.id == pc.hostId } }) connection.retryNow()
+        listeners.forEach { it.onPcsFound(pcs) }
     }
 
     private fun onState(newState: ConnectionState) {
@@ -296,6 +335,7 @@ class PadBridgeService : Service() {
             if (!choosingPc) finder.stop()
             val session = newState.session
             if (before?.session?.sessionId != session.sessionId) {
+                chosen = null // not on every update: a late one from the old PC must not undo a choice
                 store.used(session.keyId, session.hostId, session.hostName, newState.address)
             }
         } else {
@@ -322,6 +362,7 @@ class PadBridgeService : Service() {
 
     private fun statusLine(state: ConnectionState): String = when (state) {
         is ConnectionState.Connected -> getString(R.string.status_connected)
+        ConnectionState.Idle -> getString(R.string.status_disconnected)
         ConnectionState.NotPaired, is ConnectionState.AuthFailed -> getString(R.string.status_not_paired)
         else -> getString(R.string.status_connecting)
     }

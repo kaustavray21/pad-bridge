@@ -126,6 +126,7 @@ fun StatusChip(state: ConnectionState) {
         ConnectionState.NotPaired -> Color(0xFFF28B82) to "Not paired: tap Connect wirelessly"
         is ConnectionState.AuthFailed -> Color(0xFFF28B82) to "Pairing rejected: pair again"
         ConnectionState.Connecting -> Color(0xFFFDD663) to "Connecting…"
+        ConnectionState.Idle -> Color(0xFF9AA0A6) to "Disconnected"
         is ConnectionState.Disconnected -> Color(0xFFFDD663) to "Waiting for the PC"
     }
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {

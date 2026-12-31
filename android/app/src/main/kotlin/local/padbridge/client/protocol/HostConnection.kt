@@ -35,6 +35,8 @@ class UnknownPcException : IOException("the PC on the cable is not paired with t
 sealed interface ConnectionState {
     data object NotPaired : ConnectionState
     data object Connecting : ConnectionState
+    /** Paired, but not to connect now: disconnected by the user, or no PC connects by itself. */
+    data object Idle : ConnectionState
     data class Connected(
         val session: Session,
         val hostStatus: HostStatus? = null,
@@ -71,7 +73,8 @@ sealed interface ConnectionState {
  * [listener].
  */
 class HostConnection(
-    /** What to try now, best first (USB before Wi-Fi); null while no PC is paired. */
+    /** What to try now, best first (USB before Wi-Fi); empty to stay
+     *  disconnected, null while no PC is paired. */
     private val attempts: () -> List<Attempt>?,
     private val handshake: (Credentials) -> ClientHandshake,
     private val listener: (ConnectionState) -> Unit,
@@ -248,18 +251,31 @@ class HostConnection(
         retry = true
     }
 
+    /** Thread-safe: end the session, if any, and ask [attempts] again: the user chose something else. */
+    fun replan() {
+        replan = true
+        retry = true
+    }
+
     @Volatile private var retry = false
+    @Volatile private var replan = false
 
     fun join(timeoutMs: Long) = thread?.join(timeoutMs)
 
     private fun loop() {
         while (running) {
+            replan = false
             val next = attempts()
-            val delay = if (next == null) {
-                listener(ConnectionState.NotPaired)
-                retryDelayMs
-            } else {
-                attempt(next)
+            val delay = when {
+                next == null -> {
+                    listener(ConnectionState.NotPaired)
+                    retryDelayMs
+                }
+                next.isEmpty() -> {
+                    listener(ConnectionState.Idle)
+                    retryDelayMs
+                }
+                else -> attempt(next)
             }
             failures = if (sessionStarted) 0 else failures + 1
             sleepWhileRunning(if (failures > IDLE_AFTER_FAILURES && idle()) maxOf(delay, idleRetryDelayMs) else delay)
@@ -274,7 +290,7 @@ class HostConnection(
         var refused: ConnectionState.AuthFailed? = null
         val done = mutableSetOf<String>() // PCs that answered and said no
         for (next in attempts) {
-            if (!running) break
+            if (!running || replan) break
             val pcs = next.pcs.filter { it.keyId !in done }
             if (pcs.isEmpty()) continue
             val route = next.route
@@ -428,6 +444,10 @@ class HostConnection(
             reassembler.push(frame)?.let { unit -> video?.onAccessUnit(unit) }
         }
         while (running) {
+            if (replan) {
+                io.send(JSONObject().put("type", "bye").put("reason", "user"))
+                return "disconnected"
+            }
             if (usbReady) {
                 io.send(JSONObject().put("type", "bye").put("reason", "restart"))
                 return "moving to USB"

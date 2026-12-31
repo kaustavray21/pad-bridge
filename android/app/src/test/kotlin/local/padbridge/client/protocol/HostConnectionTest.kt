@@ -422,6 +422,25 @@ class HostConnectionTest {
     }
 
     @Test
+    fun choosingAnotherPcLeavesTheCurrentOneAtOnceAndDisconnectStaysDisconnected() {
+        val usb = Attempt(UsbRoute(server.localPort), listOf(desk))
+        val lan = Attempt(LanRoute(lanAddress, TestTls.fingerprint("pc")), listOf(laptop))
+        var plan = listOf(usb, lan)
+        val conn = connectTo { plan }
+        val first = FakeHostSide(server.accept(), key, hostId = desk.hostId)
+        awaitState<ConnectionState.Connected>()
+        plan = listOf(lan, usb)
+        conn.replan()
+        assertEquals("user", first.recvType("bye").getString("reason"))
+        val second = FakeHostSide(lanServer.accept(), otherKey, hostId = laptop.hostId)
+        assertEquals("pad-laptop", awaitState<ConnectionState.Connected>().session.keyId)
+        plan = emptyList()
+        conn.replan()
+        assertEquals("user", second.recvType("bye").getString("reason"))
+        awaitState<ConnectionState.Idle>()
+    }
+
+    @Test
     fun volumeStateReachesTheListenerAndChangesAreCoalesced() {
         val conn = connect(Credentials("pad-01", key))
         val host = FakeHostSide(server.accept(), key)
