@@ -1,6 +1,9 @@
 package local.padbridge.client.ui
 
+import local.padbridge.client.FoundPc
 import local.padbridge.client.mirror.MirrorQuality
+import local.padbridge.client.protocol.HostAddress
+import local.padbridge.client.protocol.PairingState
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.protocol.DisplayInfo
 import androidx.compose.ui.graphics.ImageBitmap
@@ -14,7 +17,7 @@ import local.padbridge.client.protocol.VolumeState
 enum class Mode { EXTEND, MIRROR, SECOND_SCREEN }
 
 /** Which page the app shows. */
-enum class Screen { HOME, EXTEND, MIRRORING, SECOND_SCREEN }
+enum class Screen { HOME, CONNECT, EXTEND, MIRRORING, SECOND_SCREEN }
 
 /** An app that can be opened on the second screen. */
 data class LaunchableApp(val packageName: String, val label: String, val icon: ImageBitmap?)
@@ -44,6 +47,9 @@ data class AppUi(
     val pcVisible: Boolean = false,
     /** Keep the stats line on screen instead of hiding it after connecting. */
     val keepStats: Boolean = false,
+    /** PCs found on this network, for the Connect page. */
+    val foundPcs: List<FoundPc> = emptyList(),
+    val pairing: PairingState? = null,
     /** Apps for "Open an app on the TV" (loaded when the second screen is chosen). */
     val apps: List<LaunchableApp> = emptyList(),
 ) {
@@ -79,6 +85,10 @@ interface UiActions {
     fun selectTvSize(size: String)
     fun secondScreenKey(key: String)
     fun goHome()
+    fun openConnect()
+    fun closeConnect()
+    fun pairWith(address: HostAddress)
+    fun answerCode(same: Boolean)
     fun backToApps()
     fun disconnect()
 }

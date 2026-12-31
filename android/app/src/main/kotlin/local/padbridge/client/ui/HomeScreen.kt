@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -47,6 +48,11 @@ fun HomeScreen(ui: AppUi, actions: UiActions) {
                 Spacer(Modifier.width(20.dp))
                 StatusChip(ui.state)
                 Spacer(Modifier.weight(1f))
+                TextButton(onClick = actions::openConnect) {
+                    Icon(Icons.Rounded.Wifi, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Connect wirelessly")
+                }
                 TextButton(onClick = actions::disconnect) {
                     Icon(Icons.Rounded.LinkOff, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -158,7 +164,7 @@ fun canStart(ui: AppUi): Boolean = ui.connected != null && when (ui.mode) {
 }
 
 private fun startHint(ui: AppUi): String = when {
-    ui.connected == null -> "Connect the tablet to the PC with USB."
+    ui.connected == null -> "Connect to the PC with USB, or tap Connect wirelessly."
     ui.mode == Mode.MIRROR -> "Android will ask to share your screen: tap \"Start now\"."
     ui.mode == Mode.SECOND_SCREEN -> "The display shows a desktop with an app drawer; you can also open apps from here."
     else -> "Tip: the handle at the bottom left brings you back here."

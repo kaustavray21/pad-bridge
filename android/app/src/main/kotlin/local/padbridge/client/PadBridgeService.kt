@@ -26,7 +26,10 @@ import local.padbridge.client.mirror.MirrorSession
 import local.padbridge.client.protocol.MirrorStatus
 import local.padbridge.client.protocol.ClientHandshake
 import local.padbridge.client.protocol.ConnectionState
+import local.padbridge.client.protocol.HostAddress
 import local.padbridge.client.protocol.HostConnection
+import local.padbridge.client.protocol.Pairing
+import local.padbridge.client.protocol.PairingState
 import local.padbridge.client.protocol.LanRoute
 import local.padbridge.client.protocol.UsbRoute
 import local.padbridge.client.video.DecoderStats
@@ -44,6 +47,7 @@ class PadBridgeService : Service() {
         fun onStats(stats: DecoderStats) = Unit
         /** PCs announcing PadBridge on this network, while looking for one. */
         fun onPcsFound(pcs: List<FoundPc>) = Unit
+        fun onPairing(state: PairingState) = Unit
         /** The user chose Disconnect: the activity should close. */
         fun onDisconnect() = Unit
     }
@@ -70,6 +74,11 @@ class PadBridgeService : Service() {
     var stats: DecoderStats? = null
         private set
     private var shownStatus = ""
+    private var pairing: Pairing? = null
+    /** The app shows the list of PCs, so look for them even while connected. */
+    private var choosingPc = false
+    var pairingState: PairingState? = null
+        private set
     /** The running mirror of this tablet's screen to a PC display (PROTOCOL.md §7.5). */
     var mirror: MirrorSession? = null
         private set
@@ -169,6 +178,49 @@ class PadBridgeService : Service() {
         listeners.forEach { it.onState(state) }
     }
 
+    /** Look for PCs to pair with (true), or stop and forget the pairing attempt (false). */
+    fun choosePc(on: Boolean) {
+        choosingPc = on
+        if (on) {
+            finder.start()
+        } else {
+            pairing?.cancel()
+            pairing = null
+            pairingState = null
+            if (state is ConnectionState.Connected) finder.stop()
+        }
+    }
+
+    fun pairWith(address: HostAddress) {
+        pairing?.cancel()
+        lateinit var attempt: Pairing
+        attempt = Pairing(
+            address, Build.MODEL, Build.VERSION.SDK_INT, replaces = store.load()?.keyId,
+            onPaired = { creds ->
+                store.save(creds.keyId, creds.key, creds.fingerprint).also { saved ->
+                    if (saved) {
+                        store.address = address
+                        connection.retryNow()
+                    }
+                }
+            },
+            onState = { s ->
+                main.post {
+                    if (pairing === attempt) {
+                        pairingState = s
+                        listeners.forEach { it.onPairing(s) }
+                    }
+                }
+            },
+        )
+        pairing = attempt
+        attempt.start()
+    }
+
+    fun answerCode(same: Boolean) {
+        pairing?.answer(same)
+    }
+
     fun stopMirror() {
         mirror?.stop("stopped on the tablet")
     }
@@ -212,7 +264,7 @@ class PadBridgeService : Service() {
     private fun onState(newState: ConnectionState) {
         state = newState
         if (newState is ConnectionState.Connected) {
-            finder.stop()
+            if (!choosingPc) finder.stop()
             newState.address?.let { if (it != store.address) store.address = it }
         } else {
             finder.start()

@@ -221,6 +221,13 @@ class HostConnection(
         running = false
     }
 
+    /** Thread-safe: end any wait between attempts, because something changed (new key, network). */
+    fun retryNow() {
+        retry = true
+    }
+
+    @Volatile private var retry = false
+
     fun join(timeoutMs: Long) = thread?.join(timeoutMs)
 
     private fun loop() {
@@ -418,10 +425,11 @@ class HostConnection(
 
     private fun sleepWhileRunning(ms: Long) {
         val end = System.nanoTime() + ms * 1_000_000
-        while (running && System.nanoTime() < end) Thread.sleep(50)
+        while (running && !retry && System.nanoTime() < end) Thread.sleep(50)
+        retry = false
     }
 
-    private class FrameIo(private val input: InputStream, private val output: OutputStream) {
+    internal class FrameIo(private val input: InputStream, private val output: OutputStream) {
         private val decoder = FrameDecoder()
         private val pending = ArrayDeque<Frame>()
         private val buf = ByteArray(65_536)

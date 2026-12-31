@@ -122,11 +122,11 @@ fun Pill(text: String) {
 @Composable
 fun StatusChip(state: ConnectionState) {
     val (dot, text) = when (state) {
-        is ConnectionState.Connected -> Color(0xFF81C995) to ("Connected to the PC" + (state.rttMs?.let { " · %.0f ms".format(it) } ?: ""))
-        ConnectionState.NotPaired -> Color(0xFFF28B82) to "Not paired: run padbridge pair on the PC"
+        is ConnectionState.Connected -> Color(0xFF81C995) to ((if (state.wireless) "Connected over Wi-Fi" else "Connected over USB") + (state.rttMs?.let { " · %.0f ms".format(it) } ?: ""))
+        ConnectionState.NotPaired -> Color(0xFFF28B82) to "Not paired: tap Connect wirelessly"
         is ConnectionState.AuthFailed -> Color(0xFFF28B82) to "Pairing rejected: pair again"
         ConnectionState.Connecting -> Color(0xFFFDD663) to "Connecting…"
-        is ConnectionState.Disconnected -> Color(0xFFFDD663) to "Waiting for the PC (plug in USB)"
+        is ConnectionState.Disconnected -> Color(0xFFFDD663) to "Waiting for the PC"
     }
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

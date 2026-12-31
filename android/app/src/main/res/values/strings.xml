@@ -4,7 +4,7 @@
     <string name="channel_connection">Connection to the PC</string>
     <string name="status_connecting">Waiting for the PC</string>
     <string name="status_connected">Connected to the PC</string>
-    <string name="status_not_paired">Not paired. Run padbridge pair on the PC</string>
+    <string name="status_not_paired">Not paired. Open PadBridge to connect</string>
     <string name="action_disconnect">Disconnect</string>
     <string name="action_stop_mirror">Stop mirroring</string>
     <string name="status_mirroring">Mirroring this tablet to %1$s</string>

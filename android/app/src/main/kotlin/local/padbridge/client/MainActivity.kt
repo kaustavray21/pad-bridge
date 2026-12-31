@@ -32,6 +32,8 @@ import local.padbridge.client.mirror.MirrorQuality
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.protocol.DisplayInfo
 import local.padbridge.client.protocol.Geometry
+import local.padbridge.client.protocol.HostAddress
+import local.padbridge.client.protocol.PairingState
 import local.padbridge.client.protocol.HostStatus
 import local.padbridge.client.protocol.Pointer
 import local.padbridge.client.protocol.ProtocolVersion
@@ -219,6 +221,36 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     }
 
     override fun onDisconnect() = finish()
+
+    override fun onPcsFound(pcs: List<FoundPc>) {
+        ui = ui.copy(foundPcs = pcs)
+    }
+
+    override fun onPairing(state: PairingState) {
+        ui = ui.copy(pairing = state)
+    }
+
+    override fun openConnect() {
+        val s = service ?: return
+        s.choosePc(true)
+        ui = ui.copy(foundPcs = s.finder.found, pairing = s.pairingState)
+        screen = Screen.CONNECT
+        refresh()
+    }
+
+    override fun closeConnect() {
+        service?.choosePc(false)
+        ui = ui.copy(pairing = null)
+        goHome()
+    }
+
+    override fun pairWith(address: HostAddress) {
+        service?.pairWith(address)
+    }
+
+    override fun answerCode(same: Boolean) {
+        service?.answerCode(same)
+    }
 
     /** Rebuild the UI model from the service and the user's choices. */
     private fun refresh() {
@@ -581,7 +613,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
         fun statusText(versionName: String, state: ConnectionState): String {
             val host = when (state) {
-                ConnectionState.NotPaired -> "not paired — run `padbridge pair` on the computer"
+                ConnectionState.NotPaired -> "not paired — open the controls, choose Change mode, then Connect wirelessly"
                 ConnectionState.Connecting -> "connecting…"
                 is ConnectionState.Connected -> "connected · session ${state.session.sessionId.take(8)}" +
                     (state.rttMs?.let { " · rtt %.1f ms".format(Locale.ROOT, it) } ?: "")
