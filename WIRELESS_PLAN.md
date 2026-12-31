@@ -9,10 +9,9 @@ with no wait over 100 ms (8 s test; the video target is 16).
 host restart. The cause was not found; the C5 build did not repeat it, but was only tried
 with the cable in and its USB route removed.
 Not yet tried: mirroring over Wi-Fi, and long sessions.
-**Q1, Q2, and D1 are done**, except 5 GHz, which is skipped: no such network is in range (`investigations/exp-007.md`): 2.4 GHz carries 16 Mbit/s both
-ways with 13-16 ms typical delay, but about one gap over 100 ms every 10 s.
+**Q1, Q2, and D1 are done** (`investigations/exp-007.md`). In real use without the cable, 5 GHz
+is smooth; the home 2.4 GHz network freezes now and then, which the app cannot fix.
 The second screen does not work over Wi-Fi yet; that is E1. A trial over adb Wi-Fi worked.
-D1 was tested on simulated slow links, not yet with the tablet on Wi-Fi.
 Next: D2, D3, then F, E, G.
 Baseline on `main`: lint, 384 host tests,
 11 smoke tests, and the Android unit tests pass.
