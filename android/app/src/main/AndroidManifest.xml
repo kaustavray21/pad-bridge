@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Loopback socket to the adb reverse port. Never used for network hosts in v1. -->
+    <!-- The PC: over the adb reverse port, or over the local network inside TLS. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The connection runs in a foreground service so PC audio and the mirror keep going
          while other apps are on screen. connectedDevice (the PC over USB) needs one of the

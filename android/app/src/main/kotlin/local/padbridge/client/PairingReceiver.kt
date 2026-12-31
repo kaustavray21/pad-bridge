@@ -19,7 +19,9 @@ class PairingReceiver : BroadcastReceiver() {
             }
         }
         val valid = keyId != null && keyId.length in 1..64 && key != null && key.size == 32
-        val saved = valid && PairingStore(context).save(keyId!!, key!!)
+        val fingerprint = intent.getStringExtra("host_fp")?.takeIf { it.matches(Regex("[0-9a-f]{64}")) }
+            ?.let { hex -> ByteArray(32) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() } }
+        val saved = valid && PairingStore(context).save(keyId!!, key!!, fingerprint)
         resultCode = if (saved) Activity.RESULT_OK else Activity.RESULT_CANCELED
         Log.i(TAG, if (saved) "paired $keyId" else "rejected pairing intent")
     }

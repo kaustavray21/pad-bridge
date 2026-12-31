@@ -3,7 +3,6 @@ package local.padbridge.client.protocol
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.LinkedBlockingQueue
@@ -12,7 +11,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONObject
 
-class Credentials(val keyId: String, val key: ByteArray)
+/** [fingerprint] is the PC's certificate to accept over Wi-Fi; null when paired for USB only. */
+class Credentials(val keyId: String, val key: ByteArray, val fingerprint: ByteArray? = null)
 
 sealed interface ConnectionState {
     data object NotPaired : ConnectionState
@@ -36,13 +36,15 @@ sealed interface ConnectionState {
         val secondScreen: SecondScreenStatus? = null,
         /** Where the tablet's own sound plays (protocol 1.5). */
         val tabletAudio: TabletAudioStatus = TabletAudioStatus(),
+        /** Over the local network rather than the USB cable. */
+        val wireless: Boolean = false,
     ) : ConnectionState
     data class Disconnected(val reason: String) : ConnectionState
     data class AuthFailed(val detail: String) : ConnectionState
 }
 
 /**
- * Client connection loop over the adb reverse port (PROTOCOL.md §1, §5): connect, handshake,
+ * Client connection loop (PROTOCOL.md §1, §5): try each route in order, handshake,
  * answer and send heartbeats, and reconnect after any failure. A reader thread only reads the
  * socket; everything received is handled in order on the connection thread, which also calls
  * [listener].
@@ -51,8 +53,8 @@ class HostConnection(
     private val credentials: () -> Credentials?,
     private val handshake: (Credentials) -> ClientHandshake,
     private val listener: (ConnectionState) -> Unit,
-    private val host: String = "127.0.0.1",
-    private val port: Int = ProtocolVersion.DEFAULT_PORT,
+    /** Ways to reach the PC now, best first (USB before Wi-Fi). */
+    private val routes: (Credentials) -> List<Route> = { listOf(UsbRoute()) },
     private val retryDelayMs: Long = 1_000,
     private val authRetryDelayMs: Long = 15_000,
     private val handshakeTimeoutMs: Int = 5_000,
@@ -231,40 +233,51 @@ class HostConnection(
         }
     }
 
+    /** Tries each route until one gives a session; returns how long to wait before retrying. */
     private fun attempt(creds: Credentials): Long {
         listener(ConnectionState.Connecting)
-        return try {
-            Socket().use { socket ->
-                socket.connect(InetSocketAddress(host, port), handshakeTimeoutMs)
-                socket.tcpNoDelay = true
-                val reason = runSession(socket, creds)
-                listener(ConnectionState.Disconnected(reason))
-            }
-            retryDelayMs
-        } catch (e: ProtocolException) {
-            if (e.code == "auth_failed") {
-                listener(ConnectionState.AuthFailed(e.detail))
-                authRetryDelayMs
-            } else {
+        var problem: IOException? = null
+        for (route in routes(creds)) {
+            if (!running) break
+            try {
+                route.open(handshakeTimeoutMs).use { socket ->
+                    val reason = runSession(socket, creds, route.wireless)
+                    listener(ConnectionState.Disconnected(reason))
+                }
+                return retryDelayMs
+            } catch (e: ProtocolException) {
+                if (e.code == "auth_failed") {
+                    listener(ConnectionState.AuthFailed(e.detail))
+                    return authRetryDelayMs
+                }
                 listener(ConnectionState.Disconnected(e.message ?: e.code))
-                retryDelayMs
+                return retryDelayMs
+            } catch (e: IOException) {
+                if (sessionStarted) {
+                    listener(ConnectionState.Disconnected(e.message ?: e.javaClass.simpleName))
+                    return retryDelayMs
+                }
+                // USB is refused whenever no cable is in, so any other problem says more.
+                if (problem == null || problem is java.net.ConnectException) problem = e
             }
-        } catch (e: java.net.ConnectException) {
-            listener(ConnectionState.Disconnected("host not running"))
-            retryDelayMs
-        } catch (e: IOException) {
-            listener(ConnectionState.Disconnected(e.message ?: e.javaClass.simpleName))
-            retryDelayMs
         }
+        val reason = if (problem == null || problem is java.net.ConnectException) "host not running" else problem.message
+        listener(ConnectionState.Disconnected(reason ?: "cannot reach the PC"))
+        return retryDelayMs
     }
 
-    private fun runSession(socket: Socket, creds: Credentials): String {
+    /** The current route got as far as a session, so its end is not a reason to try the next. */
+    private var sessionStarted = false
+
+    private fun runSession(socket: Socket, creds: Credentials, wireless: Boolean): String {
+        sessionStarted = false
         val io = FrameIo(socket.getInputStream(), socket.getOutputStream())
         socket.soTimeout = handshakeTimeoutMs
         val hs = handshake(creds)
         io.send(hs.receiveChallenge(io.receiveBlocking()))
         val session = hs.receiveWelcome(io.receiveBlocking())
-        listener(ConnectionState.Connected(session))
+        sessionStarted = true
+        listener(ConnectionState.Connected(session, wireless = wireless))
         keyframeWanted.set(false)
         takeVolume()
         outgoingInput.clear()
@@ -273,7 +286,7 @@ class HostConnection(
         inputSeq.set(0)
         currentIo = io
         try {
-            return sessionLoop(io, session, socket)
+            return sessionLoop(io, session, socket, wireless)
         } finally {
             io.stopReader()
             currentIo = null
@@ -282,8 +295,8 @@ class HostConnection(
         }
     }
 
-    private fun sessionLoop(io: FrameIo, session: Session, socket: Socket): String {
-        var connected = ConnectionState.Connected(session)
+    private fun sessionLoop(io: FrameIo, session: Session, socket: Socket, wireless: Boolean): String {
+        var connected = ConnectionState.Connected(session, wireless = wireless)
         val hbNanos = session.heartbeatMs * 1_000_000L
         // Silence this long means the transport is dead (§5.2). The reader then closes the
         // socket, which also frees a thread stuck writing to it.

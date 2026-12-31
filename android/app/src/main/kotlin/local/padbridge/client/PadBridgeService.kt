@@ -27,6 +27,8 @@ import local.padbridge.client.protocol.MirrorStatus
 import local.padbridge.client.protocol.ClientHandshake
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.protocol.HostConnection
+import local.padbridge.client.protocol.LanRoute
+import local.padbridge.client.protocol.UsbRoute
 import local.padbridge.client.video.DecoderStats
 import local.padbridge.client.video.VideoDecoder
 import org.json.JSONObject
@@ -87,6 +89,11 @@ class PadBridgeService : Service() {
             credentials = store::load,
             handshake = { creds ->
                 ClientHandshake(creds.keyId, creds.key, CAPABILITIES, BuildConfig.VERSION_NAME, Build.MODEL, Build.VERSION.SDK_INT)
+            },
+            routes = { creds ->
+                val fingerprint = creds.fingerprint
+                val address = store.address
+                listOf(UsbRoute()) + if (fingerprint != null && address != null) listOf(LanRoute(address, fingerprint)) else emptyList()
             },
             listener = { s -> main.post { onState(s) } },
             geometry = { geometry.get() },

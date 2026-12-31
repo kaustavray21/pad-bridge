@@ -25,6 +25,7 @@ class HostConnectionTest {
         connection?.stop()
         connection?.join(3_000)
         server.close()
+        lanServer.close()
     }
 
     private val videoUnits = LinkedBlockingQueue<AccessUnit>()
@@ -33,14 +34,13 @@ class HostConnectionTest {
 
     private val mirrorKeyframes = LinkedBlockingQueue<Unit>()
 
-    private fun connect(creds: Credentials?) = HostConnection(
+    private fun connect(creds: Credentials?, routes: List<Route> = listOf(UsbRoute(server.localPort))) = HostConnection(
         credentials = { creds },
         handshake = { c ->
             ClientHandshake(c.keyId, c.key, listOf("video.h264"), "test", "jvm", 34)
         },
         listener = { states.put(it) },
-        host = "127.0.0.1",
-        port = server.localPort,
+        routes = { routes },
         retryDelayMs = 50,
         authRetryDelayMs = 50,
         geometry = { geometryMessage },
@@ -296,6 +296,43 @@ class HostConnectionTest {
         connect(Credentials("pad-01", key))
         assertEquals("host not running", awaitState<ConnectionState.Disconnected>().reason)
         awaitState<ConnectionState.Connecting>()
+    }
+
+    private val lanServer by lazy { TestTls.server("pc") }
+    private val lanAddress get() = HostAddress("127.0.0.1", lanServer.localPort)
+
+    @Test
+    fun usbIsUsedWhenBothRoutesWork() {
+        val lan = LanRoute(lanAddress, TestTls.fingerprint("pc"))
+        connect(Credentials("pad-01", key), listOf(UsbRoute(server.localPort), lan))
+        FakeHostSide(server.accept(), key)
+        assertEquals(false, awaitState<ConnectionState.Connected>().wireless)
+    }
+
+    @Test
+    fun aSessionRunsOverTlsWhenThereIsNoCable() {
+        val refused = server.localPort.also { server.close() }
+        val conn = connect(Credentials("pad-01", key), listOf(UsbRoute(refused), LanRoute(lanAddress, TestTls.fingerprint("pc"))))
+        val host = FakeHostSide(lanServer.accept(), key)
+        assertEquals(true, awaitState<ConnectionState.Connected>().wireless)
+        host.send(JSONObject().put("type", "ping").put("t_us", 99))
+        assertEquals(99L, host.recvType("pong").getLong("echo_t_us"))
+        conn.stop()
+        assertEquals("user", host.recvType("bye").getString("reason"))
+    }
+
+    @Test
+    fun anotherCertificateIsRefusedBeforeAnythingIsSent() {
+        val refused = server.localPort.also { server.close() }
+        connect(Credentials("pad-01", key), listOf(UsbRoute(refused), LanRoute(lanAddress, TestTls.fingerprint("other"))))
+        val socket = lanServer.accept()
+        val received = try {
+            socket.getInputStream().read()
+        } catch (e: java.io.IOException) {
+            -1
+        }
+        assertEquals(-1, received)
+        assertTrue(awaitState<ConnectionState.Disconnected>().reason.contains("not the PC you paired with"))
     }
 
     @Test
