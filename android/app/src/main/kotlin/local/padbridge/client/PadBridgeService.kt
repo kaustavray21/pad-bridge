@@ -69,6 +69,7 @@ class PadBridgeService : Service() {
     lateinit var identity: DeviceIdentity
         private set
     private lateinit var network: LocalNetwork
+    private lateinit var announcer: AppAnnouncer
     lateinit var finder: PcFinder
         private set
     /** Latest geometry message from the activity (PROTOCOL.md §6); kept while it is away. */
@@ -103,6 +104,7 @@ class PadBridgeService : Service() {
         network = LocalNetwork(
             this,
             onAvailable = {
+                announcer.restart()
                 if (state !is ConnectionState.Connected) {
                     finder.stop() // a search does not follow a change of network
                     finder.start()
@@ -111,6 +113,7 @@ class PadBridgeService : Service() {
             },
             onLost = { connection.networkLost() },
         )
+        announcer = AppAnnouncer(this, identity)
         finder = PcFinder(this, ::onFound)
         decoder = VideoDecoder(
             requestKeyframe = { connection.requestKeyframe() },
@@ -151,6 +154,7 @@ class PadBridgeService : Service() {
         mirror?.stop("PadBridge closed")
         connection.stop()
         network.stop()
+        announcer.stop()
         finder.stop()
         decoder.close()
         speaker.close()

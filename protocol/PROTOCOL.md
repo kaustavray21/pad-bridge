@@ -29,6 +29,12 @@ Android client ──TLS 1.2+──▶ host LAN address:27201
 - The host announces itself with DNS-SD as `_padbridge._tcp`. TXT records: `v` is the protocol version and `id` is the first 16 hex digits of the fingerprint. They are hints for finding the host; only the pinned certificate proves who it is.
 - The limit on failed attempts (§5.1) applies per client address, so one device cannot lock out another.
 
+### 1.2 Finding clients (protocol 1.8)
+
+- While the app runs it announces itself with DNS-SD as `_padbridge-app._tcp`, so that the host can list it. The service name is the device's name. TXT records: `v` is the protocol version and `id` is `hello.device.id` (§5).
+- The port in the announcement means nothing: the app listens on none, and the client always makes the connection.
+- The announcement carries no key, certificate, serial number, or model. Anyone on the network can read or fake it, so the host uses it only to list devices, never to trust one.
+
 ## 2. Framing
 
 Each message is one frame: a 12-byte header followed by `length` payload bytes.
