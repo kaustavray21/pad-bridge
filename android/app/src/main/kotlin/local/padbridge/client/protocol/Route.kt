@@ -13,7 +13,8 @@ import javax.net.ssl.X509TrustManager
 
 /** One way to reach the PC (PROTOCOL.md §1). */
 interface Route {
-    val wireless: Boolean
+    /** The PC's address on the local network; null over USB. */
+    val address: HostAddress?
 
     /** Connects within about [timeoutMs]; throws IOException. */
     fun open(timeoutMs: Int): Socket
@@ -21,7 +22,7 @@ interface Route {
 
 /** Through the USB cable: plain TCP to this device's end of `adb reverse`. */
 class UsbRoute(private val port: Int = ProtocolVersion.DEFAULT_PORT, private val host: String = "127.0.0.1") : Route {
-    override val wireless = false
+    override val address = null
 
     override fun open(timeoutMs: Int): Socket = Socket().also { socket ->
         try {
@@ -49,9 +50,7 @@ data class HostAddress(val host: String, val port: Int = ProtocolVersion.WIRELES
 }
 
 /** Over the local network: TLS to the one PC whose certificate has [fingerprint] (§1.1). */
-class LanRoute(private val address: HostAddress, private val fingerprint: ByteArray) : Route {
-    override val wireless = true
-
+class LanRoute(override val address: HostAddress, private val fingerprint: ByteArray) : Route {
     override fun open(timeoutMs: Int): Socket = PinnedTls.connect(address, fingerprint, timeoutMs).socket
 }
 

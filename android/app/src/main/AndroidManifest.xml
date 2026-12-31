@@ -3,6 +3,11 @@
 
     <!-- The PC: over the adb reverse port, or over the local network inside TLS. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Finding the PC on the local network, and keeping Wi-Fi fast while streaming. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- The connection runs in a foreground service so PC audio and the mirror keep going
          while other apps are on screen. connectedDevice (the PC over USB) needs one of the
          listed prerequisite permissions on Android 14; CHANGE_NETWORK_STATE is a normal one. -->

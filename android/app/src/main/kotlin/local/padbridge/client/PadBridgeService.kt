@@ -42,6 +42,8 @@ class PadBridgeService : Service() {
     interface Listener {
         fun onState(state: ConnectionState) = Unit
         fun onStats(stats: DecoderStats) = Unit
+        /** PCs announcing PadBridge on this network, while looking for one. */
+        fun onPcsFound(pcs: List<FoundPc>) = Unit
         /** The user chose Disconnect: the activity should close. */
         fun onDisconnect() = Unit
     }
@@ -58,6 +60,9 @@ class PadBridgeService : Service() {
     lateinit var decoder: VideoDecoder
         private set
     private val speaker = AudioPlayer()
+    private lateinit var store: PairingStore
+    lateinit var finder: PcFinder
+        private set
     /** Latest geometry message from the activity (PROTOCOL.md §6); kept while it is away. */
     val geometry = AtomicReference<JSONObject?>(null)
     var state: ConnectionState = ConnectionState.Connecting
@@ -80,7 +85,8 @@ class PadBridgeService : Service() {
         super.onCreate()
         createChannel(this)
         startForeground(NOTIFICATION_ID, notification(getString(R.string.status_connecting)), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
-        val store = PairingStore(this)
+        store = PairingStore(this)
+        finder = PcFinder(this) { pcs -> listeners.forEach { it.onPcsFound(pcs) } }
         decoder = VideoDecoder(
             requestKeyframe = { connection.requestKeyframe() },
             onStats = { s -> main.post { stats = s; listeners.forEach { it.onStats(s) } } },
@@ -92,8 +98,11 @@ class PadBridgeService : Service() {
             },
             routes = { creds ->
                 val fingerprint = creds.fingerprint
-                val address = store.address
-                listOf(UsbRoute()) + if (fingerprint != null && address != null) listOf(LanRoute(address, fingerprint)) else emptyList()
+                listOf(UsbRoute()) + if (fingerprint == null) {
+                    emptyList()
+                } else {
+                    PcFinder.candidates(fingerprint, finder.found, store.address).map { LanRoute(it, fingerprint) }
+                }
             },
             listener = { s -> main.post { onState(s) } },
             geometry = { geometry.get() },
@@ -122,6 +131,7 @@ class PadBridgeService : Service() {
     override fun onDestroy() {
         mirror?.stop("PadBridge closed")
         connection.stop()
+        finder.stop()
         decoder.close()
         speaker.close()
         super.onDestroy()
@@ -201,6 +211,12 @@ class PadBridgeService : Service() {
 
     private fun onState(newState: ConnectionState) {
         state = newState
+        if (newState is ConnectionState.Connected) {
+            finder.stop()
+            newState.address?.let { if (it != store.address) store.address = it }
+        } else {
+            finder.start()
+        }
         mirror?.let { session ->
             val connected = newState as? ConnectionState.Connected
             val host = connected?.mirror

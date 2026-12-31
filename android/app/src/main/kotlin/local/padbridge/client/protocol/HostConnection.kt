@@ -36,9 +36,11 @@ sealed interface ConnectionState {
         val secondScreen: SecondScreenStatus? = null,
         /** Where the tablet's own sound plays (protocol 1.5). */
         val tabletAudio: TabletAudioStatus = TabletAudioStatus(),
-        /** Over the local network rather than the USB cable. */
-        val wireless: Boolean = false,
-    ) : ConnectionState
+        /** The PC's address when connected over the local network; null over USB. */
+        val address: HostAddress? = null,
+    ) : ConnectionState {
+        val wireless: Boolean get() = address != null
+    }
     data class Disconnected(val reason: String) : ConnectionState
     data class AuthFailed(val detail: String) : ConnectionState
 }
@@ -58,6 +60,7 @@ class HostConnection(
     private val retryDelayMs: Long = 1_000,
     private val authRetryDelayMs: Long = 15_000,
     private val handshakeTimeoutMs: Int = 5_000,
+    private val lanConnectTimeoutMs: Int = 3_000,
     /** Current geometry message (with its epoch), or null until the surface is laid out. */
     private val geometry: () -> JSONObject? = { null },
     private val video: VideoSink? = null,
@@ -240,8 +243,8 @@ class HostConnection(
         for (route in routes(creds)) {
             if (!running) break
             try {
-                route.open(handshakeTimeoutMs).use { socket ->
-                    val reason = runSession(socket, creds, route.wireless)
+                route.open(if (route.address != null) lanConnectTimeoutMs else handshakeTimeoutMs).use { socket ->
+                    val reason = runSession(socket, creds, route.address)
                     listener(ConnectionState.Disconnected(reason))
                 }
                 return retryDelayMs
@@ -269,7 +272,7 @@ class HostConnection(
     /** The current route got as far as a session, so its end is not a reason to try the next. */
     private var sessionStarted = false
 
-    private fun runSession(socket: Socket, creds: Credentials, wireless: Boolean): String {
+    private fun runSession(socket: Socket, creds: Credentials, address: HostAddress?): String {
         sessionStarted = false
         val io = FrameIo(socket.getInputStream(), socket.getOutputStream())
         socket.soTimeout = handshakeTimeoutMs
@@ -277,7 +280,7 @@ class HostConnection(
         io.send(hs.receiveChallenge(io.receiveBlocking()))
         val session = hs.receiveWelcome(io.receiveBlocking())
         sessionStarted = true
-        listener(ConnectionState.Connected(session, wireless = wireless))
+        listener(ConnectionState.Connected(session, address = address))
         keyframeWanted.set(false)
         takeVolume()
         outgoingInput.clear()
@@ -286,7 +289,7 @@ class HostConnection(
         inputSeq.set(0)
         currentIo = io
         try {
-            return sessionLoop(io, session, socket, wireless)
+            return sessionLoop(io, session, socket, address)
         } finally {
             io.stopReader()
             currentIo = null
@@ -295,8 +298,8 @@ class HostConnection(
         }
     }
 
-    private fun sessionLoop(io: FrameIo, session: Session, socket: Socket, wireless: Boolean): String {
-        var connected = ConnectionState.Connected(session, wireless = wireless)
+    private fun sessionLoop(io: FrameIo, session: Session, socket: Socket, address: HostAddress?): String {
+        var connected = ConnectionState.Connected(session, address = address)
         val hbNanos = session.heartbeatMs * 1_000_000L
         // Silence this long means the transport is dead (§5.2). The reader then closes the
         // socket, which also frees a thread stuck writing to it.
