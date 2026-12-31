@@ -39,6 +39,7 @@ class Setup:
 
 class PairingTablet(WirelessTablet):
     replaces = None
+    device_id = None
 
     async def exchange(self):
         """Up to the code; returns the ClientPairing."""
@@ -47,7 +48,11 @@ class PairingTablet(WirelessTablet):
         der = self.writer.get_extra_info("ssl_object").getpeercert(binary_form=True)
         self.fingerprint = hashlib.sha256(der).digest()
         pairing = ClientPairing(
-            self.fingerprint, model="Phone\n1", android_sdk=30, replaces=self.replaces
+            self.fingerprint,
+            model="Phone\n1",
+            android_sdk=30,
+            replaces=self.replaces,
+            device_id=self.device_id,
         )
         await self.send(pairing.request())
         await self.send(pairing.receive_nonce(await self.recv()))
@@ -209,3 +214,50 @@ async def test_control_socket_drives_pairing(setup, tmp_path):
     await server.close()
     with pytest.raises(OSError, match="not running"):
         control.PairingClient(tmp_path / "c.sock")
+
+
+async def test_pairing_opened_for_one_device_ignores_others(setup, tmp_path):
+    chosen = "c" * 16
+    asked = []
+
+    async def ready():
+        return ""
+
+    async def ask(device_id):
+        asked.append(device_id)
+        return ""
+
+    async def done():
+        asked.append("done")
+
+    server = control.ControlServer(setup.desk, ready, tmp_path / "c.sock", ask=ask, asked=done)
+    await server.start()
+    client = await asyncio.to_thread(control.PairingClient, tmp_path / "c.sock")
+    events = client.events(chosen)
+    assert (await asyncio.to_thread(next, events))["event"] == "open"
+    assert asked == [chosen]
+    assert await refused(setup) == "pairing_closed"  # a device without an ID
+    tablet = PairingTablet(setup.server.lan_port)
+    tablet.device_id = chosen
+    await tablet.exchange()
+    assert (await asyncio.to_thread(next, events))["event"] == "code"
+    client.close()
+    await until(lambda: asked == [chosen, "done"])
+    await server.close()
+
+
+async def test_commands_answer_once(setup, tmp_path):
+    async def forget(device):
+        return "" if device == "pad-1" else "it is not paired"
+
+    async def ready():
+        return ""
+
+    path = tmp_path / "c.sock"
+    server = control.ControlServer(setup.desk, ready, path, commands={"forget": forget})
+    await server.start()
+    assert await asyncio.to_thread(control.run_command, "forget", "pad-1", path) == ""
+    assert await asyncio.to_thread(control.run_command, "forget", "x", path) == "it is not paired"
+    assert await asyncio.to_thread(control.run_command, "dance", "x", path) == "unknown command"
+    await server.close()
+    assert "not running" in await asyncio.to_thread(control.run_command, "forget", "x", path)

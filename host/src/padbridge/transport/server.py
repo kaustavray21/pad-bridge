@@ -296,6 +296,14 @@ class HostServer:
         finally:
             self._lan_connections.discard(conn)
 
+    async def disconnect(self, key_id: str) -> bool:
+        """End this device's session because the user asked: it stays away until told again."""
+        conn = self.active
+        if conn is None or conn.session is None or conn.session.key_id != key_id:
+            return False
+        await conn.close("disconnected on the PC", bye="user")
+        return True
+
     async def close(self) -> None:
         await self.stop_lan()
         if self.active:

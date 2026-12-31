@@ -88,6 +88,8 @@ class HostConnection(
     private val lanConnectTimeoutMs: Int = 3_000,
     /** Current geometry message (with its epoch), or null until the surface is laid out. */
     private val geometry: () -> JSONObject? = { null },
+    /** The user ended the session on the PC, so do not come back unasked (§5). */
+    private val onHostDisconnect: () -> Unit = {},
     private val video: VideoSink? = null,
     private val audio: AudioSink? = null,
     /** The host asks the mirror encoder for a keyframe (§7.5); called on the connection thread. */
@@ -531,7 +533,10 @@ class HostConnection(
                         connected = connected.copy(hostStatus = HostStatus.fromMessage(message))
                         listener(connected)
                     }
-                    "bye" -> return "host bye (${message.optString("reason", "unspecified")})"
+                    "bye" -> {
+                        if (message.optString("reason") == "user") onHostDisconnect()
+                        return "host bye (${message.optString("reason", "unspecified")})"
+                    }
                     "error" -> if (message.optBoolean("fatal")) {
                         return "host error ${message.optString("code")}"
                     }

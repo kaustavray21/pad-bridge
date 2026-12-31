@@ -29,6 +29,8 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -41,6 +43,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -59,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import local.padbridge.client.PcAsk
 
 /**
  * Over the PC picture: one small button in the bottom-left corner (the least used part of
@@ -191,5 +195,16 @@ fun PadBridgeApp(ui: AppUi, actions: UiActions) {
             Screen.MIRRORING -> if (ui.mirror != null) MirrorScreen(ui, actions) else HomeScreen(ui, actions)
             Screen.SECOND_SCREEN -> SecondScreenPage(ui, actions)
         }
+        ui.pairAsk?.let { PairAskDialog(it, actions) }
     }
 }
+
+/** Only a question: nothing pairs before the same code is confirmed on both screens. */
+@Composable
+private fun PairAskDialog(ask: PcAsk, actions: UiActions) = AlertDialog(
+    onDismissRequest = { actions.answerAsk(false) },
+    title = { Text("Pair with ${ask.pcName}?") },
+    text = { Text("This PC (${ask.address}) asks to connect. Continue only if you started this on the PC.") },
+    confirmButton = { Button(onClick = { actions.answerAsk(true) }) { Text("Pair") } },
+    dismissButton = { TextButton(onClick = { actions.answerAsk(false) }) { Text("Not now") } },
+)

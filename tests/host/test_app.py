@@ -4,12 +4,15 @@ import asyncio
 import base64
 import os
 import signal
+from typing import ClassVar
 
 import pytest
 from padbridge import app
 from padbridge.config import Config
+from padbridge.control import run_command
 from padbridge.diagnostics.status import Component, StatusFile
 from padbridge.pairing import KeyStore
+from padbridge.protocol.errors import ProtocolError
 from padbridge.transport.adb import AdbError
 from padbridge.transport.lan import Address, WirelessSwitch
 from test_lan import WirelessTablet
@@ -49,12 +52,24 @@ class FakeVideo:
         self.pipeline = None
 
 
+class FakeAsk:
+    asked: ClassVar[list] = []
+
+    def ask(self, addresses, port, fingerprint, device_id, action):
+        self.asked.append((port, device_id, action))
+
+    def withdraw(self):
+        self.asked.clear()
+
+
 @pytest.fixture
 async def host(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(app, "Adb", NoAdb)
     monkeypatch.setattr(app, "VideoService", FakeVideo)
     monkeypatch.setattr(app, "AvahiAnnouncer", lambda: None)
+    monkeypatch.setattr(app, "AvahiAsk", FakeAsk)
+    monkeypatch.setattr(app, "CONNECT_SECONDS", 0.5)
     monkeypatch.setattr(app, "SystemVolume", lambda: None)
     monkeypatch.setattr(app, "SoundOutputs", lambda: None)
     monkeypatch.setattr(app, "physical_outputs", list)
@@ -117,3 +132,25 @@ async def test_the_host_remembers_who_was_here(host):
     tablet.close()
     text = host.path.read_text() + (host.path.parent / "devices.json").read_text()
     assert base64.b64encode(KEY).decode() not in text
+
+
+async def test_connect_disconnect_and_forget_from_the_pc(host):
+    ident = "0b7d52e19c3fa684"
+    connecting = asyncio.create_task(asyncio.to_thread(run_command, "connect", ident))
+    await until(lambda: FakeAsk.asked == [(27951, ident, "connect")])
+    tablet = WirelessTablet(27951)
+    tablet.device_id = ident
+    await tablet.connect()
+    assert await connecting == ""
+    assert FakeAsk.asked == []
+    assert await asyncio.to_thread(run_command, "disconnect", "pad-01") == ""
+    assert (await tablet.recv_until("bye"))["reason"] == "user"
+    assert "not connected" in await asyncio.to_thread(run_command, "disconnect", "pad-01")
+    assert "did not answer" in await asyncio.to_thread(run_command, "connect", ident)
+    again = WirelessTablet(27951)
+    await again.connect()
+    assert await asyncio.to_thread(run_command, "forget", "pad-01") == ""
+    assert (await again.recv_until("bye"))["reason"] == "user"
+    await until(lambda: host.read()["devices"] == [])
+    with pytest.raises(ProtocolError, match="auth_failed"):
+        await WirelessTablet(27951).connect()

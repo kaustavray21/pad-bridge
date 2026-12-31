@@ -32,7 +32,7 @@ from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.second_screen import server_jar
 from padbridge.second_screen.session import SecondScreen, TabletSound
 from padbridge.transport.adb import Adb, AdbError
-from padbridge.transport.discovery import AvahiAnnouncer, host_id, host_name
+from padbridge.transport.discovery import AvahiAnnouncer, AvahiAsk, host_id, host_name
 from padbridge.transport.identity import load_or_create
 from padbridge.transport.lan import LanListener, WirelessSwitch
 from padbridge.transport.pairing_desk import PairingDesk
@@ -42,6 +42,7 @@ from padbridge.volume import SystemVolume
 log = logging.getLogger("padbridge.app")
 
 ADB_POLL_SECONDS = 2.0
+CONNECT_SECONDS = 12.0  # for a device to follow a request to connect
 RECOVERY_BACKOFF = (2.0, 5.0, 10.0)
 UNPLUG_GRACE = 10.0  # replug recovers in ~6 s; keep the monitor through it
 WAITING_FOR_TABLET = "waiting for a device (over USB, or wirelessly if turned on)"
@@ -319,7 +320,47 @@ async def run_host(
             await asyncio.sleep(0.25)
         return "" if lan.state == "ready" else lan.detail or "wireless is still starting"
 
-    control = ControlServer(desk, wireless_ready)
+    asker = AvahiAsk()
+
+    async def stop_asking() -> None:
+        await asyncio.to_thread(asker.withdraw)
+
+    async def connect_device(device_id: str) -> str:
+        """The device always makes the connection, so all the PC can do is ask."""
+        problem = await wireless_ready() or await lan.ask(asker, device_id, "connect")
+        if problem:
+            return problem
+        try:
+            async with asyncio.timeout(CONNECT_SECONDS):
+                while server.active is None or server.active.client.get("id") != device_id:
+                    await asyncio.sleep(0.1)
+        except TimeoutError:
+            return "the device did not answer; open PadBridge on it"
+        finally:
+            await stop_asking()
+        return ""
+
+    async def disconnect_device(key_id: str) -> str:
+        return "" if await server.disconnect(key_id) else "it is not connected"
+
+    async def forget_device(key_id: str) -> str:
+        if not keystore.remove(key_id):  # first, so that it cannot come back in between
+            return "it is not paired"
+        await server.disconnect(key_id)
+        dirty.set()
+        return ""
+
+    control = ControlServer(
+        desk,
+        wireless_ready,
+        commands={
+            "connect": connect_device,
+            "disconnect": disconnect_device,
+            "forget": forget_device,
+        },
+        ask=lambda device_id: lan.ask(asker, device_id, "pair"),
+        asked=stop_asking,
+    )
     publisher: asyncio.Task[None] | None = None
     audio = AudioOutput(server.push_audio)
     try:
@@ -507,6 +548,7 @@ async def run_host(
         status_file.remove()
         await asyncio.to_thread(video.close)
         await control.close()
+        await stop_asking()
         await lan.stop()
         await server.close()
         if supervisor:

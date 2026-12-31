@@ -32,6 +32,7 @@ class HostConnectionTest {
     private val streamConfigs = LinkedBlockingQueue<StreamConfig>()
     private var geometryMessage: JSONObject? = null
 
+    private val hostDisconnects = LinkedBlockingQueue<Unit>()
     private val mirrorKeyframes = LinkedBlockingQueue<Unit>()
 
     private fun connect(creds: Credentials?, routes: List<Route> = listOf(UsbRoute(server.localPort))) =
@@ -51,6 +52,7 @@ class HostConnectionTest {
             override fun onStreamConfig(config: StreamConfig) { streamConfigs.put(config) }
             override fun onAccessUnit(unit: AccessUnit) { videoUnits.put(unit) }
         },
+        onHostDisconnect = { hostDisconnects.put(Unit) },
         onMirrorKeyframeRequest = { mirrorKeyframes.put(Unit) },
     ).also { connection = it; it.start() }
 
@@ -438,6 +440,16 @@ class HostConnectionTest {
         conn.replan()
         assertEquals("user", second.recvType("bye").getString("reason"))
         awaitState<ConnectionState.Idle>()
+    }
+
+    @Test
+    fun onlyAUserOnThePcEndsTheConnectionForGood() {
+        connect(Credentials("pad-01", key))
+        FakeHostSide(server.accept(), key).send(JSONObject().put("type", "bye").put("reason", "restart"))
+        val again = FakeHostSide(server.accept(), key)
+        assertTrue(hostDisconnects.isEmpty())
+        again.send(JSONObject().put("type", "bye").put("reason", "user"))
+        assertTrue(hostDisconnects.poll(5, TimeUnit.SECONDS) != null)
     }
 
     @Test

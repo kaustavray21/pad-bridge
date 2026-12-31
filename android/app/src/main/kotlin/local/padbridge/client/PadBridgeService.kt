@@ -49,6 +49,8 @@ class PadBridgeService : Service() {
         /** PCs announcing PadBridge on this network, while looking for one. */
         fun onPcsFound(pcs: List<FoundPc>) = Unit
         fun onPairing(state: PairingState) = Unit
+        /** A PC asks to pair with this device; null once it stopped asking. */
+        fun onPairAsk(ask: PcAsk?) = Unit
         /** The user chose Disconnect: the activity should close. */
         fun onDisconnect() = Unit
     }
@@ -70,6 +72,11 @@ class PadBridgeService : Service() {
         private set
     private lateinit var network: LocalNetwork
     private lateinit var announcer: AppAnnouncer
+    /** Looks for requests from PCs, only while the app is on screen. */
+    private lateinit var asks: NsdSearch<PcAsk>
+    private val refusedPcs = mutableSetOf<String>()
+    var pairAsk: PcAsk? = null
+        private set
     lateinit var finder: PcFinder
         private set
     /** Latest geometry message from the activity (PROTOCOL.md §6); kept while it is away. */
@@ -105,6 +112,10 @@ class PadBridgeService : Service() {
             this,
             onAvailable = {
                 announcer.restart()
+                if (listeners.isNotEmpty()) {
+                    asks.stop()
+                    asks.start()
+                }
                 if (state !is ConnectionState.Connected) {
                     finder.stop() // a search does not follow a change of network
                     finder.start()
@@ -115,6 +126,7 @@ class PadBridgeService : Service() {
         )
         announcer = AppAnnouncer(this, identity)
         finder = PcFinder(this, ::onFound)
+        asks = NsdSearch(this, "_padbridge-ask._tcp", { PcAsk.from(identity.id, it.hostAddress(), it::text) }, ::onAsks)
         decoder = VideoDecoder(
             requestKeyframe = { connection.requestKeyframe() },
             onStats = { s -> main.post { stats = s; listeners.forEach { it.onStats(s) } } },
@@ -127,6 +139,7 @@ class PadBridgeService : Service() {
             listener = { s -> main.post { onState(s) } },
             idle = { listeners.isEmpty() },
             geometry = { geometry.get() },
+            onHostDisconnect = { paused = true },
             video = decoder,
             audio = speaker,
             onMirrorKeyframeRequest = { mirror?.requestKeyframe() },
@@ -155,6 +168,7 @@ class PadBridgeService : Service() {
         connection.stop()
         network.stop()
         announcer.stop()
+        asks.stop()
         finder.stop()
         decoder.close()
         speaker.close()
@@ -272,6 +286,7 @@ class PadBridgeService : Service() {
 
     fun addListener(listener: Listener) {
         listeners += listener
+        asks.start()
         updateWifiLock()
         connection.retryNow()
         listener.onState(state)
@@ -281,6 +296,7 @@ class PadBridgeService : Service() {
     fun removeListener(listener: Listener) {
         listeners -= listener
         updateWifiLock()
+        if (listeners.isEmpty()) asks.stop()
         // Nothing to keep alive in the background; reopening the app starts connecting again.
         if (paused && listeners.isEmpty()) stopSelf()
     }
@@ -324,6 +340,23 @@ class PadBridgeService : Service() {
         store.forget(keyId)
         if (chosen == keyId) chosen = null
         if ((state as? ConnectionState.Connected)?.session?.keyId == keyId) connection.replan() else connection.retryNow()
+    }
+
+    private fun onAsks(found: List<PcAsk>) {
+        val connected = state is ConnectionState.Connected
+        found.firstNotNullOfOrNull { PcAsk.pcToConnect(it, store.load(), connected) }?.let { connectTo(it.keyId) }
+        val ask = found.firstOrNull { it.action == PcAsk.PAIR && it.hostId !in refusedPcs }
+        if (ask == pairAsk) return
+        pairAsk = ask
+        listeners.forEach { it.onPairAsk(ask) }
+    }
+
+    /** The user's answer to [pairAsk]. A refused PC is not shown again until the app restarts. */
+    fun answerAsk(pair: Boolean) {
+        val ask = pairAsk ?: return
+        pairAsk = null
+        listeners.forEach { it.onPairAsk(null) }
+        if (pair) pairWith(ask.address) else refusedPcs += ask.hostId
     }
 
     /** A paired PC just appeared on the network: do not wait for the next attempt. */

@@ -2,7 +2,11 @@
 
 JSON lines over a Unix socket that only this user can open. The client sends
 ``{"cmd": "pair"}``, then ``{"accept": true|false}`` for each code. The host sends the
-events of ``PairingWindow``. Closing the connection closes pairing.
+events of ``PairingWindow``. Closing the connection closes pairing. With ``"device": ID`` only
+that device may pair, and it is asked to over the network.
+
+Other commands (``connect``, ``disconnect``, ``forget``) also name a ``device`` and get one
+answer: ``done``, or ``closed`` with the reason.
 """
 
 from __future__ import annotations
@@ -20,6 +24,8 @@ from padbridge.pairing import default_state_dir
 from padbridge.transport.pairing_desk import WINDOW_SECONDS, PairingDesk
 
 Event = dict[str, Any]
+Command = Callable[[str], Awaitable[str]]
+COMMAND_TIMEOUT = 25.0  # longer than the host waits for a device
 
 
 def default_socket_path() -> Path:
@@ -28,9 +34,19 @@ def default_socket_path() -> Path:
 
 class ControlServer:
     def __init__(
-        self, desk: PairingDesk, ready: Callable[[], Awaitable[str]], path: Path | None = None
+        self,
+        desk: PairingDesk,
+        ready: Callable[[], Awaitable[str]],
+        path: Path | None = None,
+        *,
+        commands: dict[str, Command] | None = None,
+        ask: Callable[[str], Awaitable[str]] | None = None,
+        asked: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
-        """``ready`` returns "" once devices can reach the host, or why they cannot."""
+        """``ready`` returns "" once devices can reach the host, or why they cannot. ``ask``
+        asks a device to pair, with the same kind of answer; ``asked`` ends that."""
+        self._commands = commands or {}
+        self._ask, self._asked = ask, asked
         self._desk = desk
         self._ready = ready
         self._path = path or default_socket_path()
@@ -68,14 +84,26 @@ class ControlServer:
             writer.write(json.dumps(event).encode() + b"\n")
             await writer.drain()
 
-        if json.loads(await reader.readline() or b"{}").get("cmd") != "pair":
+        request = json.loads(await reader.readline() or b"{}")
+        command = request.get("cmd") if isinstance(request, dict) else None
+        if command in self._commands:
+            try:
+                problem = await self._commands[command](str(request.get("device", "")))
+            except (OSError, ValueError) as exc:
+                problem = str(exc)
+            await tell({"event": "closed" if problem else "done", "detail": problem})
+            return
+        if command != "pair":
             await tell({"event": "closed", "detail": "unknown command"})
             return
         problem = await self._ready()
         if problem:
             await tell({"event": "closed", "detail": problem})
             return
-        window = self._desk.open()
+        only = request.get("device")
+        if not isinstance(only, str):
+            only = None
+        window = self._desk.open(only=only)
 
         async def answers() -> None:
             try:
@@ -86,6 +114,11 @@ class ControlServer:
 
         listening = asyncio.create_task(answers())
         try:
+            if only is not None and self._ask is not None:
+                problem = await self._ask(only)
+                if problem:
+                    await tell({"event": "closed", "detail": problem})
+                    return
             await tell({"event": "open", "seconds": WINDOW_SECONDS})
             while True:
                 try:
@@ -99,6 +132,8 @@ class ControlServer:
                     return
         finally:
             window.close("cancelled")
+            if only is not None and self._asked is not None:
+                await self._asked()
             listening.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await listening
@@ -115,9 +150,11 @@ class PairingClient:
             self._socket.close()
             raise OSError("the PadBridge host is not running") from None
 
-    def events(self) -> Iterator[Event]:
+    def events(self, device: str | None = None) -> Iterator[Event]:
+        """Open pairing, for one device only if its ID is given."""
         with contextlib.suppress(OSError), self._socket.makefile("r") as lines:
-            self._socket.sendall(b'{"cmd": "pair"}\n')
+            request = {"cmd": "pair"} | ({"device": device} if device else {})
+            self._socket.sendall(json.dumps(request).encode() + b"\n")
             for line in lines:
                 yield json.loads(line)
 
@@ -129,3 +166,22 @@ class PairingClient:
         with contextlib.suppress(OSError):
             self._socket.shutdown(socket.SHUT_RDWR)
         self._socket.close()
+
+
+def run_command(command: str, device: str, path: Path | None = None) -> str:
+    """Blocking: ``connect`` (a device ID), ``disconnect``, or ``forget`` (a key ID). Returns
+    "" when done, else why not."""
+    try:
+        client = PairingClient(path)
+    except OSError as exc:
+        return str(exc)
+    try:
+        client._socket.settimeout(COMMAND_TIMEOUT)
+        client._socket.sendall(json.dumps({"cmd": command, "device": device}).encode() + b"\n")
+        with client._socket.makefile("r") as lines:
+            reply = json.loads(lines.readline() or "{}")
+    except (OSError, ValueError) as exc:
+        return str(exc)
+    finally:
+        client.close()
+    return "" if reply.get("event") == "done" else reply.get("detail") or "no answer"

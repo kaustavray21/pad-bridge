@@ -6,6 +6,7 @@ Only a convenience for finding the PC: a client trusts the pinned certificate, n
 from __future__ import annotations
 
 import contextlib
+import secrets
 import socket
 from collections.abc import Sequence
 from typing import Any
@@ -14,6 +15,7 @@ from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR
 from padbridge.transport.lan import Address
 
 SERVICE_TYPE = "_padbridge._tcp"
+ASK_TYPE = "_padbridge-ask._tcp"
 BUS = "org.freedesktop.Avahi"
 IPV4 = 0
 FAILED = (3, 4)  # COLLISION, FAILURE
@@ -35,14 +37,13 @@ def txt_records(fingerprint: bytes) -> list[bytes]:
     ]
 
 
-class AvahiAnnouncer:
-    """Blocking D-Bus calls; the listener runs them in a thread. Raises OSError on failure."""
+class AvahiGroup:
+    """One set of announcements. Blocking D-Bus calls, so use it from a thread. Raises
+    OSError on failure."""
 
     def __init__(self) -> None:
         self._bus: Any = None
         self._group: str | None = None
-        self._name = host_name()
-        self._collisions = 0
 
     def _call(self, path: str, interface: str, method: str, args: Any = None) -> tuple[Any, ...]:
         from gi.repository import Gio, GLib
@@ -58,17 +59,36 @@ class AvahiAnnouncer:
             raise OSError(exc.message) from None
         return reply.unpack()
 
-    def announce(self, addresses: Sequence[Address], port: int, fingerprint: bytes) -> None:
+    def _publish(
+        self, addresses: Sequence[Address], name: str, kind: str, port: int, txt: list[bytes]
+    ) -> None:
         from gi.repository import GLib
 
         self.withdraw()
         self._group = self._call("/", "Server", "EntryGroupNew")[0]
         for index in sorted({a.index for a in addresses}):
             self._call(self._group, "EntryGroup", "AddService", GLib.Variant(
-                "(iiussssqaay)",
-                (index, IPV4, 0, self._name, SERVICE_TYPE, "", "", port, txt_records(fingerprint)),
+                "(iiussssqaay)", (index, IPV4, 0, name, kind, "", "", port, txt),
             ))  # fmt: skip
         self._call(self._group, "EntryGroup", "Commit")
+
+    def withdraw(self) -> None:
+        group, self._group = self._group, None
+        if group is not None:
+            with contextlib.suppress(OSError):  # Avahi is gone, and the announcement with it
+                self._call(group, "EntryGroup", "Free")
+
+
+class AvahiAnnouncer(AvahiGroup):
+    """The host itself, while it listens on the local network."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._name = host_name()
+        self._collisions = 0
+
+    def announce(self, addresses: Sequence[Address], port: int, fingerprint: bytes) -> None:
+        self._publish(addresses, self._name, SERVICE_TYPE, port, txt_records(fingerprint))
 
     def healthy(self) -> bool:
         """False once Avahi restarted or refused the name, so the caller announces again."""
@@ -84,8 +104,23 @@ class AvahiAnnouncer:
             return False
         return True
 
-    def withdraw(self) -> None:
-        group, self._group = self._group, None
-        if group is not None:
-            with contextlib.suppress(OSError):  # Avahi is gone, and the announcement with it
-                self._call(group, "EntryGroup", "Free")
+
+class AvahiAsk(AvahiGroup):
+    """Asks one device to pair or connect (§1.2). A service of its own with a new name each
+    time, because Android reports new services reliably but not changes to known ones."""
+
+    def ask(
+        self,
+        addresses: Sequence[Address],
+        port: int,
+        fingerprint: bytes,
+        device_id: str,
+        action: str,
+    ) -> None:
+        txt = [
+            f"id={host_id(fingerprint)}".encode(),
+            f"name={host_name()}".encode(),
+            f"for={device_id}".encode(),
+            f"do={action}".encode(),
+        ]
+        self._publish(addresses, f"ask-{secrets.token_hex(6)}", ASK_TYPE, port, txt)

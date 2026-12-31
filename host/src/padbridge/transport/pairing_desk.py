@@ -11,6 +11,7 @@ from typing import Any
 
 from padbridge.pairing import KeyStore
 from padbridge.protocol.errors import ProtocolError
+from padbridge.protocol.handshake import device_id
 from padbridge.protocol.pairing import HostPairing, PairedKey
 
 log = logging.getLogger("padbridge.pairing")
@@ -29,7 +30,8 @@ class PairingWindow:
     """Opened by the user on the PC. Events tell the window or terminal what to show:
     ``code`` (code, device), ``failed`` (detail), ``paired`` (key_id, device), ``closed``."""
 
-    def __init__(self, seconds: float = WINDOW_SECONDS) -> None:
+    def __init__(self, seconds: float = WINDOW_SECONDS, only: str | None = None) -> None:
+        self.only = only  # the ID of the one device it is for
         self.events: asyncio.Queue[Message] = asyncio.Queue()
         self.deadline = time.monotonic() + seconds
         self.closed = False
@@ -70,10 +72,10 @@ class PairingDesk:
         self._on_paired = on_paired
         self._window: PairingWindow | None = None
 
-    def open(self, seconds: float = WINDOW_SECONDS) -> PairingWindow:
+    def open(self, seconds: float = WINDOW_SECONDS, only: str | None = None) -> PairingWindow:
         if self._window is not None:
             self._window.close("pairing was opened again")
-        self._window = PairingWindow(seconds)
+        self._window = PairingWindow(seconds, only)
         return self._window
 
     async def attempt(self, request: Message, receive: Receive, send: Send) -> None:
@@ -81,6 +83,8 @@ class PairingDesk:
         window, fingerprint = self._window, self._fingerprint()
         if window is None or not window.open or window.busy or fingerprint is None:
             raise ProtocolError("pairing_closed", "pairing is not open on the PC")
+        if window.only is not None and device_id(request.get("device")) != window.only:
+            raise ProtocolError("pairing_closed", "the PC is pairing another device")
         window.busy = True
         try:
             paired, pairing = await self._run(window, fingerprint, request, receive, send)

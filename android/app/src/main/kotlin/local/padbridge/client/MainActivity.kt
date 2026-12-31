@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
                 loadApps()
             }
             s.addListener(this@MainActivity)
+            onPairAsk(s.pairAsk)
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
@@ -228,6 +229,16 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
     override fun onPairing(state: PairingState) {
         ui = ui.copy(pairing = state)
+    }
+
+    override fun onPairAsk(ask: PcAsk?) {
+        ui = ui.copy(pairAsk = ask)
+    }
+
+    override fun answerAsk(pair: Boolean) {
+        val s = service ?: return
+        if (pair) openConnect()
+        s.answerAsk(pair)
     }
 
     override fun openConnect() {

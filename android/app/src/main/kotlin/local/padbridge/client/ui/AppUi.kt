@@ -1,6 +1,7 @@
 package local.padbridge.client.ui
 
 import local.padbridge.client.FoundPc
+import local.padbridge.client.PcAsk
 import local.padbridge.client.mirror.MirrorQuality
 import local.padbridge.client.protocol.HostAddress
 import local.padbridge.client.protocol.PairingState
@@ -50,6 +51,8 @@ data class AppUi(
     /** PCs found on this network, for the Connect page. */
     val foundPcs: List<FoundPc> = emptyList(),
     val pairing: PairingState? = null,
+    /** A PC asking to pair with this device. */
+    val pairAsk: PcAsk? = null,
     /** Apps for "Open an app on the TV" (loaded when the second screen is chosen). */
     val apps: List<LaunchableApp> = emptyList(),
 ) {
@@ -89,6 +92,7 @@ interface UiActions {
     fun closeConnect()
     fun pairWith(address: HostAddress)
     fun answerCode(same: Boolean)
+    fun answerAsk(pair: Boolean)
     fun backToApps()
     fun disconnect()
 }

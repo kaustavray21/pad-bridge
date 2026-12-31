@@ -82,6 +82,20 @@ class Announcer(Protocol):
     def withdraw(self) -> None: ...
 
 
+class Asker(Protocol):
+    """Asks one device to pair or connect (transport/discovery.py). Methods may block."""
+
+    def ask(
+        self,
+        addresses: Sequence[Address],
+        port: int,
+        fingerprint: bytes,
+        device_id: str,
+        action: str,
+    ) -> None: ...
+    def withdraw(self) -> None: ...
+
+
 class LanListener:
     """Starts, stops, and rebinds the TLS listener; `update` runs on every host poll."""
 
@@ -155,6 +169,19 @@ class LanListener:
                 )
         except (OSError, ImportError) as exc:
             return f" (not announced: {exc})"
+        return ""
+
+    async def ask(self, asker: Asker, device_id: str, action: str) -> str:
+        """Returns "" once the request is out, or why it is not."""
+        port = self._server.lan_port
+        if self.identity is None or port is None or not self.addresses:
+            return self.detail or "wireless is off"
+        try:
+            await asyncio.to_thread(
+                asker.ask, self.addresses, port, self.identity.fingerprint, device_id, action
+            )
+        except (OSError, ImportError) as exc:
+            return f"the network search does not work: {exc}"
         return ""
 
     async def stop(self) -> None:
