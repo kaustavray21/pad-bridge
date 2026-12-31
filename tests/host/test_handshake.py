@@ -10,6 +10,8 @@ from padbridge.protocol.handshake import (
     HostHandshake,
     b64,
     compute_proof,
+    device_id,
+    device_name,
 )
 from padbridge.protocol.messages import decode_message, encode_message
 
@@ -60,7 +62,7 @@ def test_successful_handshake_negotiates_session():
     session = client.receive_welcome(wire(welcome))
     assert session == host.session
     assert session.capabilities == {"video.h264", "input.touch"}  # stylus not offered by host
-    assert (session.minor, session.key_id, session.session_id) == (7, "pad-01", "sess-0001")
+    assert (session.minor, session.key_id, session.session_id) == (8, "pad-01", "sess-0001")
 
 
 def test_handshake_messages_satisfy_schema():
@@ -107,7 +109,7 @@ def test_higher_client_minor_negotiates_down():
     host, client = make_pair()
     hello = client.receive_challenge(host.challenge())
     hello["protocol"]["minor"] = 8
-    assert host.receive_hello(hello)["protocol"] == {"major": 1, "minor": 7}
+    assert host.receive_hello(hello)["protocol"] == {"major": 1, "minor": 8}
 
 
 def test_older_client_minor_is_kept():
@@ -161,3 +163,23 @@ def test_client_surfaces_host_error():
     with pytest.raises(ProtocolError) as info:
         client.receive_welcome({"type": "error", "code": "busy", "fatal": True})
     assert info.value.code == "busy"
+
+
+def test_the_challenge_names_the_host_only_when_known():
+    assert set(HostHandshake({}.get).challenge()) == {"type", "host_nonce"}
+    named = HostHandshake({}.get, host_id="3f9a0c417be2d85e", host_name="desk").challenge()
+    assert (named["host_id"], named["host_name"]) == ("3f9a0c417be2d85e", "desk")
+
+
+@pytest.mark.parametrize(
+    ("device", "name", "ident"),
+    [
+        ({"model": "OPD2305"}, "OPD2305", None),  # protocol 1.7
+        ({"model": "OPD2305", "name": "My\n tablet", "id": "0" * 16}, "My tablet", "0" * 16),
+        ({"model": "OPD2305", "name": " ", "id": "../../etc"}, "OPD2305", None),
+        ({"model": "OPD2305", "name": "n" * 100, "id": 5}, "n" * 64, None),
+        (None, "", None),
+    ],
+)
+def test_device_name_and_id_are_cleaned(device, name, ident):
+    assert (device_name(device), device_id(device)) == (name, ident)

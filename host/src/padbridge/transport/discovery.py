@@ -23,10 +23,15 @@ def host_name() -> str:
     return socket.gethostname().split(".")[0][:63] or "PC"
 
 
+def host_id(fingerprint: bytes) -> str:
+    """Names the host in announcements and challenges (§1.1); never proof of who it is."""
+    return fingerprint.hex()[:16]
+
+
 def txt_records(fingerprint: bytes) -> list[bytes]:
     return [
         f"v={PROTOCOL_MAJOR}.{PROTOCOL_MINOR}".encode(),
-        f"id={fingerprint.hex()[:16]}".encode(),
+        f"id={host_id(fingerprint)}".encode(),
     ]
 
 

@@ -249,6 +249,16 @@
         },
         "host_nonce": {
           "$ref": "#/$defs/b64_32"
+        },
+        "host_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$",
+          "description": "Protocol 1.8: first 16 hex digits of the host's certificate fingerprint"
+        },
+        "host_name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Protocol 1.8: the PC's name, for display"
         }
       }
     },
@@ -298,6 +308,16 @@
             "android_sdk": {
               "type": "integer",
               "minimum": 1
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$",
+              "description": "Protocol 1.8: the app's random ID"
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "Protocol 1.8: the user's name for the device"
             }
           }
         },
@@ -1596,6 +1616,16 @@
             "android_sdk": {
               "type": "integer",
               "minimum": 1
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$",
+              "description": "Protocol 1.8: the app's random ID"
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "Protocol 1.8: the user's name for the device"
             }
           }
         },

@@ -32,7 +32,8 @@ from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.second_screen import server_jar
 from padbridge.second_screen.session import SecondScreen, TabletSound
 from padbridge.transport.adb import Adb, AdbError
-from padbridge.transport.discovery import AvahiAnnouncer, host_name
+from padbridge.transport.discovery import AvahiAnnouncer, host_id, host_name
+from padbridge.transport.identity import load_or_create
 from padbridge.transport.lan import LanListener, WirelessSwitch
 from padbridge.transport.pairing_desk import PairingDesk
 from padbridge.transport.server import HostServer
@@ -212,20 +213,22 @@ async def run_host(
         return stream_params()
 
     known = KnownDevices()
-    present: tuple[str, str] | None = None  # key and name of the connected device
+    present: tuple[str, str, str | None] | None = None  # the connected device's key, name, ID
 
-    def note_seen(key_id: str, name: str) -> None:
-        known.seen(key_id, name, paired=keystore.key_ids())
+    def note_seen(key_id: str, name: str, device_id: str | None) -> None:
+        known.seen(key_id, name, device_id, paired=keystore.key_ids())
 
     def on_change() -> None:
         nonlocal present
         dirty.set()
         active = server.active
         session = active.session if active is not None else None
-        now = (session.key_id, active.client.get("model", "")) if active and session else None
+        now = None
+        if active is not None and session is not None:
+            now = (session.key_id, active.client.get("name", ""), active.client.get("id"))
         if now != present:
-            for key_id, name in {d for d in (present, now) if d is not None}:
-                note_seen(key_id, name)  # both when it comes and when it goes
+            for device in {d for d in (present, now) if d is not None}:
+                note_seen(*device)  # both when it comes and when it goes
             if (now is None) != (present is None):
                 wake.set()
             present = now
@@ -236,6 +239,12 @@ async def run_host(
     def tablet_adb() -> Adb | None:
         supervisor = supervisor_ref[0]
         return supervisor.adb if supervisor is not None and supervisor.state == "ready" else None
+
+    try:
+        own_id: str | None = host_id((await asyncio.to_thread(load_or_create)).fingerprint)
+    except (OSError, ValueError) as exc:  # wireless will not work either, and says so itself
+        log.warning("no host identity", extra={"fields": {"detail": str(exc)}})
+        own_id = None
 
     def fingerprint() -> bytes | None:
         return lan.identity.fingerprint if lan.identity is not None else None
@@ -270,6 +279,8 @@ async def run_host(
         ),
         tablet_sound=TabletSound(tablet_adb, server_jar.verified) if use_adb else None,
         pairing=desk,
+        host_id=lambda: own_id,
+        host_name=host_name(),
     )
     try:
         await server.start()

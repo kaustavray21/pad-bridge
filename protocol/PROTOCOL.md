@@ -1,6 +1,6 @@
 # PadBridge protocol v1
 
-Status: **draft 1.7**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
+Status: **draft 1.8**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
 
 Machine-readable message definitions live in [`schemas/v1/messages.schema.json`](schemas/v1/messages.schema.json). Examples live in [`examples/v1/`](examples/v1/) and are validated by `make test`. Byte-level framing and handshake-proof vectors shared by the host and Android tests live in [`test-vectors/v1/`](test-vectors/v1/).
 
@@ -110,7 +110,7 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 - Minor versions are backward compatible. The session uses `min(client.minor, host.minor)`, returned in `welcome`.
 - Receivers MUST ignore unknown JSON fields.
 - An unknown `type` on a known channel gets a non-fatal `error{code:"unknown_type"}` and is otherwise ignored.
-- A minor version may add optional fields, new message types, new capabilities, new error codes, and new channels that are only used after a capability is granted (1.1 adds channel 3, 1.3 adds channel 4, 1.7 adds pairing messages that are only used after TLS). Anything else (removing or renaming fields, changing units or framing) requires a new major version.
+- A minor version may add optional fields, new message types, new capabilities, new error codes, and new channels that are only used after a capability is granted (1.1 adds channel 3, 1.3 adds channel 4, 1.7 adds pairing messages that are only used after TLS, 1.8 adds fields that name both ends). Anything else (removing or renaming fields, changing units or framing) requires a new major version.
 - Features are enabled only through capabilities (§5.3), never by checking version numbers.
 
 ## 5. Session lifecycle
@@ -121,8 +121,8 @@ connect ─▶ challenge ─▶ hello ─▶ welcome ─▶ geometry ─▶ geom
                                                   └──────── geometry (rotation) ──────┘
 ```
 
-1. On accept, the host sends `challenge`.
-2. The client MUST send `hello` within 5 s or the host closes the connection.
+1. On accept, the host sends `challenge`. Since 1.8 it carries `host_id`, the same 16 hex digits as in the announcement (§1.1), and `host_name`. A client paired with several PCs uses `host_id` to pick the key. Both are unproven until `welcome`: a wrong `host_id` only makes authentication fail.
+2. The client MUST send `hello` within 5 s or the host closes the connection. Since 1.8 `device` (here and in `pair_request`) carries `name`, the user's name for the device, and `id`, 16 random hex digits that the app makes once. The host uses `id` only to recognise the device in its announcements, never to authenticate it.
 3. The host verifies the proof and replies with `welcome`, or with `error{code:"auth_failed"}` and closes.
 4. The client sends `geometry`. The host replies with `geometry_ack`, then `stream_config`, then a keyframe.
 5. Input is accepted only after `geometry_ack`. Earlier input is dropped and acknowledged with status `not_ready`.

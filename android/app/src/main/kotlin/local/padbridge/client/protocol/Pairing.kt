@@ -42,8 +42,7 @@ sealed interface PairingState {
  */
 class Pairing(
     private val address: HostAddress,
-    private val model: String,
-    private val androidSdk: Int,
+    private val device: ClientDevice,
     private val replaces: String?,
     private val newSocket: () -> Socket = ::Socket,
     private val onPaired: (Credentials) -> Boolean,
@@ -98,7 +97,7 @@ class Pairing(
         io.send(
             JSONObject().put("type", "pair_request")
                 .put("protocol", JSONObject().put("major", ProtocolVersion.MAJOR).put("minor", ProtocolVersion.MINOR))
-                .put("device", JSONObject().put("model", model).put("android_sdk", androidSdk))
+                .put("device", device.toJson())
                 .put("commitment", Base64.getEncoder().encodeToString(PairingCode.commitment(tls.fingerprint, nonce)))
                 .apply { replaces?.let { put("replaces", it) } },
         )

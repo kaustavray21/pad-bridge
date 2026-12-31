@@ -14,7 +14,6 @@ import android.hardware.display.DisplayManager
 import android.media.projection.MediaProjectionManager
 import android.view.Display
 import android.os.Binder
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -65,6 +64,8 @@ class PadBridgeService : Service() {
         private set
     private val speaker = AudioPlayer()
     private lateinit var store: PairingStore
+    lateinit var identity: DeviceIdentity
+        private set
     private lateinit var network: LocalNetwork
     lateinit var finder: PcFinder
         private set
@@ -96,6 +97,7 @@ class PadBridgeService : Service() {
         createChannel(this)
         startForeground(NOTIFICATION_ID, notification(getString(R.string.status_connecting)), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         store = PairingStore(this)
+        identity = DeviceIdentity(this)
         network = LocalNetwork(
             this,
             onAvailable = {
@@ -115,7 +117,7 @@ class PadBridgeService : Service() {
         connection = HostConnection(
             credentials = store::load,
             handshake = { creds ->
-                ClientHandshake(creds.keyId, creds.key, CAPABILITIES, BuildConfig.VERSION_NAME, Build.MODEL, Build.VERSION.SDK_INT)
+                ClientHandshake(creds.keyId, creds.key, CAPABILITIES, BuildConfig.VERSION_NAME, identity.describe())
             },
             routes = { creds ->
                 val fingerprint = creds.fingerprint
@@ -211,7 +213,7 @@ class PadBridgeService : Service() {
         pairing?.cancel()
         lateinit var attempt: Pairing
         attempt = Pairing(
-            address, Build.MODEL, Build.VERSION.SDK_INT, replaces = store.load()?.keyId, newSocket = network::socket,
+            address, identity.describe(), replaces = store.load()?.keyId, newSocket = network::socket,
             onPaired = { creds ->
                 store.save(creds.keyId, creds.key, creds.fingerprint).also { saved ->
                     if (saved) {

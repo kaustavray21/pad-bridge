@@ -26,7 +26,7 @@ class PairingTest {
     private fun b64(bytes: ByteArray) = Base64.getEncoder().encodeToString(bytes)
     private fun next(): PairingState = states.poll(5, TimeUnit.SECONDS)!!
     private fun pairing() = Pairing(
-        HostAddress("127.0.0.1", server.localPort), "jvm", 30, "pad-old",
+        HostAddress("127.0.0.1", server.localPort), ClientDevice("jvm", 30), "pad-old",
         onPaired = { saved = it; true }, onState = { states.put(it) },
     ).also { it.start() }
 

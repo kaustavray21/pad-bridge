@@ -37,7 +37,7 @@ class HostConnectionTest {
     private fun connect(creds: Credentials?, routes: List<Route> = listOf(UsbRoute(server.localPort))) = HostConnection(
         credentials = { creds },
         handshake = { c ->
-            ClientHandshake(c.keyId, c.key, listOf("video.h264"), "test", "jvm", 34)
+            ClientHandshake(c.keyId, c.key, listOf("video.h264"), "test", ClientDevice("jvm", 34))
         },
         listener = { states.put(it) },
         routes = { routes },

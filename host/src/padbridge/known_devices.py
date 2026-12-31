@@ -31,10 +31,16 @@ def clean_name(name: Any) -> str:
 class KnownDevice:
     key_id: str
     name: str = ""
+    device_id: str | None = None  # the app's random ID, for finding it on the network
     last_seen: str | None = None  # ISO 8601, UTC
 
     def to_dict(self) -> dict[str, Any]:
-        return {"key_id": self.key_id, "name": self.name, "last_seen": self.last_seen}
+        return {
+            "key_id": self.key_id,
+            "name": self.name,
+            "device_id": self.device_id,
+            "last_seen": self.last_seen,
+        }
 
 
 class KnownDevices:
@@ -59,22 +65,34 @@ class KnownDevices:
         devices = []
         for key_id in key_ids:
             entry = stored.get(key_id, {})
-            seen = entry.get("last_seen")
+            seen, device_id = entry.get("last_seen"), entry.get("device_id")
             devices.append(
                 KnownDevice(
-                    key_id, clean_name(entry.get("name")), seen if isinstance(seen, str) else None
+                    key_id,
+                    clean_name(entry.get("name")),
+                    device_id if isinstance(device_id, str) else None,
+                    seen if isinstance(seen, str) else None,
                 )
             )
         devices.sort(key=lambda d: d.key_id)
         return sorted(devices, key=lambda d: d.last_seen or "", reverse=True)
 
-    def seen(self, key_id: str, name: str = "", *, paired: Iterable[str] = ()) -> None:
+    def seen(
+        self,
+        key_id: str,
+        name: str = "",
+        device_id: str | None = None,
+        *,
+        paired: Iterable[str] = (),
+    ) -> None:
         """Note that a device is here now. ``paired`` drops what is no longer paired."""
         stored, keep = self._read(), {*paired, key_id}
         entry = stored.get(key_id, {})
         entry["last_seen"] = datetime.now(UTC).isoformat(timespec="seconds")
         if name := clean_name(name):
             entry["name"] = name
+        if device_id:
+            entry["device_id"] = device_id
         stored[key_id] = entry
         self._write({k: v for k, v in stored.items() if k in keep})
 

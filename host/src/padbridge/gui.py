@@ -54,13 +54,14 @@ def summary(snapshot: dict | None, service_active: bool) -> list[tuple[str, str,
     session = snapshot.get("session")
     if session:
         client = session.get("client") or {}
+        name = client.get("name") or client.get("model", "?")
         rtt = session.get("rtt_ms")
         rtt_text = f" · {rtt:.1f} ms" if isinstance(rtt, (int, float)) else ""
         rows.append(
             (
                 "Tablet",
                 "connected",
-                f"{client.get('model', '?')} · {session.get('route', 'usb')}{rtt_text}",
+                f"{name} · {session.get('route', 'usb')}{rtt_text}",
             )
         )
     else:

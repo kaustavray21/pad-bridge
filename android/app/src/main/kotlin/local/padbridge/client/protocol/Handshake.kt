@@ -15,7 +15,23 @@ data class Session(
     val capabilities: Set<String>,
     val keyId: String,
     val heartbeatMs: Int = 1000,
+    /** Which PC this is, and its name (protocol 1.8); null from an older one. */
+    val hostId: String? = null,
+    val hostName: String? = null,
 )
+
+/**
+ * How this device introduces itself. [id] is random, made once by the app, so that a PC can
+ * recognise the device on the network; [name] is what its user calls it (both protocol 1.8).
+ */
+data class ClientDevice(val model: String, val androidSdk: Int, val id: String? = null, val name: String? = null) {
+    fun toJson(): JSONObject = JSONObject().put("model", model).put("android_sdk", androidSdk).putOpt("id", id)
+        .putOpt("name", name?.take(MAX_NAME)?.ifBlank { null })
+
+    companion object {
+        const val MAX_NAME = 64
+    }
+}
 
 object Proofs {
     const val NONCE_SIZE = 32
@@ -55,11 +71,12 @@ class ClientHandshake(
     private val key: ByteArray,
     private val capabilities: List<String>,
     private val appVersion: String,
-    private val model: String,
-    private val androidSdk: Int,
+    private val device: ClientDevice,
     private val nonce: ByteArray = Proofs.newNonce(),
 ) {
     private var hostNonce: ByteArray? = null
+    private var hostId: String? = null
+    private var hostName: String? = null
     var session: Session? = null
         private set
 
@@ -67,11 +84,13 @@ class ClientHandshake(
         require(challenge, "challenge")
         val hn = Proofs.decodeNonce(challenge.opt("host_nonce"), "host_nonce")
         hostNonce = hn
+        hostId = hostId(challenge)
+        hostName = challenge.optString("host_name").filterNot(Char::isISOControl).trim().take(ClientDevice.MAX_NAME).ifEmpty { null }
         return JSONObject()
             .put("type", "hello")
             .put("protocol", JSONObject().put("major", ProtocolVersion.MAJOR).put("minor", ProtocolVersion.MINOR))
             .put("app_version", appVersion)
-            .put("device", JSONObject().put("model", model).put("android_sdk", androidSdk))
+            .put("device", device.toJson())
             .put("capabilities", JSONArray(capabilities))
             .put(
                 "auth",
@@ -97,8 +116,15 @@ class ClientHandshake(
             ?.let { arr -> (0 until arr.length()).map { arr.getString(it) }.toSet() }
             .orEmpty()
         val heartbeatMs = welcome.optInt("heartbeat_ms", 1000).coerceIn(100, 10_000)
-        return Session(welcome.optString("session_id"), protocol.optInt("minor", 0), caps, keyId, heartbeatMs)
+        return Session(welcome.optString("session_id"), protocol.optInt("minor", 0), caps, keyId, heartbeatMs, hostId, hostName)
             .also { session = it }
+    }
+
+    companion object {
+        private val HOST_ID = Regex("[0-9a-f]{16}")
+
+        /** Which PC sent this challenge: unproven until its welcome. */
+        fun hostId(challenge: JSONObject): String? = challenge.optString("host_id").takeIf(HOST_ID::matches)
     }
 
     private fun require(message: JSONObject, type: String) {

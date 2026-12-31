@@ -15,6 +15,8 @@ KEYS = {"pad-01": KEY, "pad-02": bytes(32)}
 
 
 class FakeTablet:
+    device_id = None
+
     def __init__(self, port, key_id="pad-01", key=KEY):
         self.port, self.key_id, self.key = port, key_id, key
         self.decoder = FrameDecoder()
@@ -50,9 +52,10 @@ class FakeTablet:
         await self.open()
         hs = ClientHandshake(
             self.key_id, self.key, capabilities=["video.h264", "input.touch"],
-            app_version="test", model="test", android_sdk=34,
+            app_version="test", model="test", android_sdk=34, device_id=self.device_id,
         )  # fmt: skip
-        await self.send(hs.receive_challenge(await self.recv()))
+        self.challenge = await self.recv()
+        await self.send(hs.receive_challenge(self.challenge))
         reply = await self.recv()
         return hs.receive_welcome(reply)
 
@@ -250,7 +253,8 @@ async def test_pong_updates_rtt_and_session_description(server):
     await tablet.send({"type": "pong", "t_us": 1, "echo_t_us": ping["t_us"]})
     await until(lambda: server.active is not None and server.active.rtt_ms is not None)
     info = server.active.describe()
-    assert info["client"] == {"app_version": "test", "model": "test", "android_sdk": 34}
+    client = {"app_version": "test", "model": "test", "android_sdk": 34}
+    assert info["client"] == client | {"name": "test", "id": None}
     assert info["rtt_ms"] >= 0 and info["key_id"] == "pad-01"
     tablet.close()
 

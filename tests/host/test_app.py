@@ -17,6 +17,8 @@ from test_transport import KEY, until
 
 pytest.importorskip("cryptography")
 
+from padbridge.transport.identity import load_or_create
+
 
 class NoAdb:
     def __init__(self, serial=None):
@@ -101,11 +103,17 @@ async def test_turning_wireless_off_reaches_a_running_host(host):
 
 
 async def test_the_host_remembers_who_was_here(host):
-    assert host.read()["devices"] == [{"key_id": "pad-01", "name": "", "last_seen": None}]
+    assert host.read()["devices"] == [
+        {"key_id": "pad-01", "name": "", "device_id": None, "last_seen": None}
+    ]
     tablet = WirelessTablet(27951)
+    tablet.device_id = "0b7d52e19c3fa684"
     await tablet.connect()
+    identity = load_or_create()
+    assert tablet.challenge["host_id"] == identity.fingerprint.hex()[:16]
     await until(lambda: host.read()["devices"][0]["last_seen"] is not None)
     assert host.read()["devices"][0]["name"] == "test"
+    assert host.read()["devices"][0]["device_id"] == "0b7d52e19c3fa684"
     tablet.close()
     text = host.path.read_text() + (host.path.parent / "devices.json").read_text()
     assert base64.b64encode(KEY).decode() not in text

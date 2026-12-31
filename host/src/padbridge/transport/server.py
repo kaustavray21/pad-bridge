@@ -23,7 +23,13 @@ from padbridge.input.touch import TouchInjector
 from padbridge.mirror.relay import MirrorChoice, MirrorRelay
 from padbridge.protocol.errors import ProtocolError
 from padbridge.protocol.framing import Channel, Frame, FrameDecoder, encode_frame
-from padbridge.protocol.handshake import HOST_CAPABILITIES, HostHandshake, Session
+from padbridge.protocol.handshake import (
+    HOST_CAPABILITIES,
+    HostHandshake,
+    Session,
+    device_id,
+    device_name,
+)
 from padbridge.protocol.messages import decode_message, encode_message
 from padbridge.protocol.video import chunk_access_unit
 from padbridge.second_screen.session import QUALITIES, SIZES, SecondScreen, TabletSound
@@ -207,6 +213,8 @@ class HostServer:
         second_screen: SecondScreen | None = None,
         tablet_sound: TabletSound | None = None,
         pairing: PairingDesk | None = None,
+        host_id: Callable[[], str | None] = lambda: None,
+        host_name: str = "",
     ) -> None:
         self._key_lookup = key_lookup
         self._bind_host = bind_host
@@ -241,6 +249,8 @@ class HostServer:
         self.second_screen = second_screen
         self.tablet_sound = tablet_sound
         self._pairing = pairing
+        self._host_id = host_id
+        self._host_name = host_name
         if tablet_sound is not None:
             tablet_sound.on_change = self._send_tablet_sound
 
@@ -346,6 +356,8 @@ class HostServer:
             capabilities=capabilities,
             heartbeat_ms=self.heartbeat_ms,
             host_version=self._host_version,
+            host_id=self._host_id(),
+            host_name=self._host_name,
         )
         await conn.send(hs.challenge())
         try:
@@ -374,6 +386,8 @@ class HostServer:
             await previous.close("replaced by new connection", bye="restart")
         conn.session = session
         conn.client = {
+            "name": device_name(hello.get("device")),
+            "id": device_id(hello.get("device")),
             "app_version": str(hello.get("app_version", ""))[:64],
             "model": str((hello.get("device") or {}).get("model", ""))[:64],
             "android_sdk": (hello.get("device") or {}).get("android_sdk"),

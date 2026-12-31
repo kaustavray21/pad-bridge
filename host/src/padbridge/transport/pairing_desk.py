@@ -62,7 +62,7 @@ class PairingDesk:
         keystore: KeyStore,
         fingerprint: Callable[[], bytes | None],
         host_name: str,
-        on_paired: Callable[[str, str], None] = lambda key_id, name: None,
+        on_paired: Callable[[str, str, str | None], None] = lambda key_id, name, device_id: None,
     ) -> None:
         self._keystore = keystore
         self._fingerprint = fingerprint
@@ -83,7 +83,7 @@ class PairingDesk:
             raise ProtocolError("pairing_closed", "pairing is not open on the PC")
         window.busy = True
         try:
-            paired, model = await self._run(window, fingerprint, request, receive, send)
+            paired, pairing = await self._run(window, fingerprint, request, receive, send)
         except (ProtocolError, ConnectionError, TimeoutError) as exc:
             detail = exc.detail if isinstance(exc, ProtocolError) else ""
             detail = detail or ("no answer" if isinstance(exc, TimeoutError) else "connection lost")
@@ -95,9 +95,9 @@ class PairingDesk:
             code = exc.code if isinstance(exc, ProtocolError) else "pairing_failed"
             raise ProtocolError(code, detail) from None
         else:
-            log.info("paired", extra={"fields": {"key_id": paired.key_id, "model": model}})
-            self._on_paired(paired.key_id, model)
-            window.emit("paired", key_id=paired.key_id, device=model)
+            log.info("paired", extra={"fields": {"key_id": paired.key_id, "name": pairing.name}})
+            self._on_paired(paired.key_id, pairing.name, pairing.device_id)
+            window.emit("paired", key_id=paired.key_id, device=pairing.name)
             window.close()
         finally:
             window.busy = False
@@ -110,12 +110,12 @@ class PairingDesk:
         request: Message,
         receive: Receive,
         send: Send,
-    ) -> tuple[PairedKey, str]:
+    ) -> tuple[PairedKey, HostPairing]:
         pairing = HostPairing(fingerprint, self._host_name)
         await send(pairing.receive_request(request))
         code = pairing.receive_reveal(await asyncio.wait_for(receive(), STEP_SECONDS))
         window.answer = answer = asyncio.get_running_loop().create_future()
-        window.emit("code", code=code, device=pairing.model)
+        window.emit("code", code=code, device=pairing.name)
         await self._both_accept(answer, receive)
         if window.closed:
             raise ProtocolError("pairing_failed", "pairing was closed on the PC")
@@ -128,7 +128,7 @@ class PairingDesk:
             raise
         if pairing.replaces is not None:
             self._keystore.revoke(pairing.replaces)
-        return paired, pairing.model
+        return paired, pairing
 
     async def _both_accept(self, answer: asyncio.Future[bool], receive: Receive) -> None:
         """Return once both users accepted; raise on a refusal, a timeout, or a lost client."""

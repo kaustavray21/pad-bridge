@@ -17,7 +17,7 @@ class HandshakeTest {
 
     private fun client(k: ByteArray = key) = ClientHandshake(
         keyId = "pad-01", key = k, capabilities = listOf("video.h264", "input.touch"),
-        appVersion = "0.1.0-dev", model = "OPD2305", androidSdk = 34, nonce = clientNonce,
+        appVersion = "0.1.0-dev", device = ClientDevice("OPD2305", 34, "0b7d52e19c3fa684", "Tablet"), nonce = clientNonce,
     )
 
     private fun challenge() = JSONObject().put("type", "challenge").put("host_nonce", b64.encodeToString(hostNonce))
@@ -47,6 +47,8 @@ class HandshakeTest {
         val hello = wire(client().receiveChallenge(wire(challenge())))
         assertEquals(1, hello.getJSONObject("protocol").getInt("major"))
         assertEquals(34, hello.getJSONObject("device").getInt("android_sdk"))
+        assertEquals("0b7d52e19c3fa684", hello.getJSONObject("device").getString("id"))
+        assertEquals("Tablet", hello.getJSONObject("device").getString("name"))
         val auth = hello.getJSONObject("auth")
         assertEquals("pad-01", auth.getString("key_id"))
         assertEquals(vec.getString("client_nonce_b64"), auth.getString("client_nonce"))
@@ -60,6 +62,16 @@ class HandshakeTest {
         val session = c.receiveWelcome(wire(welcome()))
         assertEquals(Session("sess-0001", 0, setOf("video.h264", "input.touch"), "pad-01"), session)
         assertEquals(session, c.session)
+    }
+
+    @Test
+    fun theSessionKnowsWhichPcItIsWith() {
+        val c = client()
+        c.receiveChallenge(wire(challenge().put("host_id", "3f9a0c417be2d85e").put("host_name", " desk\n")))
+        val session = c.receiveWelcome(welcome())
+        assertEquals("3f9a0c417be2d85e", session.hostId)
+        assertEquals("desk", session.hostName)
+        assertEquals(null, ClientHandshake.hostId(challenge().put("host_id", "3F9A")))
     }
 
     @Test

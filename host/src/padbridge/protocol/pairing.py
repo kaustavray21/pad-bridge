@@ -16,7 +16,15 @@ from typing import Any
 
 from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR
 from padbridge.protocol.errors import ProtocolError
-from padbridge.protocol.handshake import _require, b64, new_nonce, unb64_nonce
+from padbridge.protocol.handshake import (
+    _require,
+    b64,
+    client_device,
+    device_id,
+    device_name,
+    new_nonce,
+    unb64_nonce,
+)
 
 LABEL_COMMIT = b"padbridge/1 pair-commit"
 LABEL_CODE = b"padbridge/1 pair-code"
@@ -48,7 +56,8 @@ class HostPairing:
         self._host_name = host_name
         self._nonce = nonce or new_nonce()
         self._commitment: bytes | None = None
-        self.model = ""
+        self.name = ""
+        self.device_id: str | None = None
         self.replaces: str | None = None
 
     def receive_request(self, message: Message) -> Message:
@@ -58,9 +67,8 @@ class HostPairing:
             raise ProtocolError("version_unsupported", "host supports 1")
         self._commitment = unb64_nonce(message.get("commitment"), "commitment")
         device = message.get("device")
-        model = device.get("model") if isinstance(device, dict) else None
-        # Shown to the user next to the code, so keep it to plain printable text.
-        self.model = "".join(c for c in str(model or "") if c.isprintable())[:64]
+        self.name = device_name(device)  # shown to the user next to the code
+        self.device_id = device_id(device)
         replaces = message.get("replaces")
         self.replaces = replaces[:64] if isinstance(replaces, str) else None
         return {"type": "pair_nonce", "host_name": self._host_name, "host_nonce": b64(self._nonce)}
@@ -91,9 +99,11 @@ class ClientPairing:
         android_sdk: int,
         replaces: str | None = None,
         nonce: bytes | None = None,
+        device_id: str | None = None,
+        name: str = "",
     ) -> None:
         self._fingerprint = fingerprint
-        self._device = {"model": model, "android_sdk": android_sdk}
+        self._device = client_device(model, android_sdk, device_id, name)
         self._replaces = replaces
         self._nonce = nonce or new_nonce()
         self.host_name = ""

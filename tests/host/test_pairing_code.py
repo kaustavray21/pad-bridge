@@ -38,7 +38,7 @@ def test_both_sides_show_the_same_code_and_share_the_key():
     host, tablet = HostPairing(FP, "my-pc"), client(replaces="pad-old")
     reveal = tablet.receive_nonce(host.receive_request(tablet.request()))
     assert host.receive_reveal(reveal) == tablet.code
-    assert (host.model, host.replaces, tablet.host_name) == ("OPD2305", "pad-old", "my-pc")
+    assert (host.name, host.replaces, tablet.host_name) == ("OPD2305", "pad-old", "my-pc")
     paired = PairedKey("pad-02", bytes(range(32)))
     assert tablet.receive_result(host.result(paired)) == paired
 
