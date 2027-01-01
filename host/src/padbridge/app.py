@@ -6,13 +6,14 @@ import asyncio
 import contextlib
 import logging
 import os
+import sys
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__, platform
+from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__, camera, platform
 from padbridge.backends import (
     Announcer,
     Ask,
@@ -39,6 +40,7 @@ from padbridge.known_devices import KnownDevice, KnownDevices
 from padbridge.mirror.relay import MirrorChoice, MirrorRelay
 from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.platform import try_lock
+from padbridge.protocol.framing import Channel
 from padbridge.second_screen import server_jar
 from padbridge.second_screen.session import SecondScreen, TabletSound
 from padbridge.transport.adb import Adb, AdbError
@@ -159,6 +161,7 @@ def build_snapshot(
         "session": active.describe() if active and active.session else None,
         "components": {k: c.to_wire() for k, c in server.components.items()},
         "mirror": server.mirror.describe() if server.mirror else None,
+        "camera": server.camera.describe() if server.camera else None,
     }
 
 
@@ -257,6 +260,8 @@ async def run_host(
         return Rect(*place) if place is not None else None
 
     relay = MirrorRelay() if use_display else None
+    linux = sys.platform == "linux"
+    webcam = MirrorRelay(command=camera.command, channel=Channel.CAMERA) if linux else None
     supervisor_ref: list[ReverseSupervisor | None] = [None]
 
     wifi_adb = WifiAdb()
@@ -298,6 +303,8 @@ async def run_host(
         monitor_area=monitor_area,
         volume=SystemVolume(),
         mirror=relay,
+        camera=webcam,
+        camera_problem=camera.problem,
         mirror_choice=MirrorChoice(default_mirror_choice_path()),
         sound=SoundOutputs(),
         open_url=open_in_browser,

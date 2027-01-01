@@ -67,15 +67,17 @@ class MirrorRelay:
         *,
         command: Callable[..., list[str]] = viewer_command,
         clock: Callable[[], float] = time.monotonic,
+        channel: Channel = Channel.MIRROR,
     ) -> None:
         self._command = command
         self._clock = clock
+        self._channel = channel
         self._send: Send | None = None
         self.display: str | None = None
         self.epoch: int | None = None
         self.state = "stopped"
         self.detail = ""
-        self._reassembler = Reassembler(Channel.MIRROR)
+        self._reassembler = Reassembler(self._channel)
         self._queue: deque[AccessUnit] = deque()
         self._ready = asyncio.Event()
         self._need_key = True
@@ -105,7 +107,7 @@ class MirrorRelay:
     async def _report(self, state: str, detail: str = "") -> None:
         self.state, self.detail = state, detail
         message: dict[str, Any] = {"type": f"{self.kind}_state", "state": state}
-        if self.display:
+        if self.display and self.kind != "camera":  # there it is the rotation
             message["display"] = self.display
         if detail:
             message["detail"] = detail[:256]
@@ -168,7 +170,7 @@ class MirrorRelay:
                 await task
             log.info(f"{self.kind} stopped", extra={"fields": {"reason": reason or "replaced"}})
         self._queue.clear()
-        self._reassembler = Reassembler(Channel.MIRROR)
+        self._reassembler = Reassembler(self._channel)
         if reason is not None and self.state != "stopped":
             await self._report("stopped", reason)
         self.state = "stopped"
@@ -178,9 +180,9 @@ class MirrorRelay:
         try:
             unit = self._reassembler.push(frame)
         except ProtocolError:
-            self._reassembler = Reassembler(Channel.MIRROR)
+            self._reassembler = Reassembler(self._channel)
             raise
-        if unit is not None and self.kind == "mirror":
+        if unit is not None and self.kind in ("mirror", "camera"):
             self.push_unit(unit)
 
     def push_unit(self, unit: AccessUnit) -> None:
@@ -228,7 +230,7 @@ class MirrorRelay:
             task = asyncio.get_running_loop().create_task(self._keyframe())
             task.add_done_callback(lambda t: t.cancelled() or t.exception())
             return
-        message: dict[str, Any] = {"type": "mirror_keyframe_request"}
+        message: dict[str, Any] = {"type": f"{self.kind}_keyframe_request"}
         if self.epoch is not None:
             message["stream_epoch"] = self.epoch
         task = asyncio.get_running_loop().create_task(self._send(message))

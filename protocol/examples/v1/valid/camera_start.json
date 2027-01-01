@@ -1,0 +1,9 @@
+{
+  "type": "camera_start",
+  "stream_epoch": 1,
+  "codec": "h264",
+  "width": 1920,
+  "height": 1372,
+  "fps": 30,
+  "rotation": 90
+}

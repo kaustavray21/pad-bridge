@@ -60,6 +60,7 @@ Maximum payload length per channel:
 | 2 video | binary chunk (§7) | 65 536 |
 | 3 audio | PCM (§7.3), protocol 1.1 | 16 384 |
 | 4 mirror | binary chunk (§7.5), protocol 1.3 | 65 536 |
+| 5 camera | binary chunk (§7.10), protocol 1.10 | 65 536 |
 
 A wrong `magic`, an unknown `version_major` or `channel`, or a `length` above the limit is a fatal protocol error (§10).
 
@@ -92,6 +93,10 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 | `mirror_stop` | control | both | 1.3: end the mirror (§7.5) |
 | `mirror_state` | control | host → client | 1.3: state of the host's mirror viewer (§7.5) |
 | `mirror_keyframe_request` | control | host → client | 1.3: ask the client for a mirror keyframe (§7.5) |
+| `camera_start` | control | client → host | 1.10: start or restart sending the client's camera (§7.10) |
+| `camera_stop` | control | client → host | 1.10: the camera is off (§7.10) |
+| `camera_state` | control | host → client | 1.10: state of the host's virtual camera (§7.10) |
+| `camera_keyframe_request` | control | host → client | 1.10: ask the client for a camera keyframe (§7.10) |
 | `audio_outputs` | control | host → client | 1.4: the PC's sound outputs (§7.6) |
 | `audio_output` | control | client → host | 1.4: choose the PC's sound output (§7.6) |
 | `open_url` | control | client → host | 1.4: open an https link in the PC's browser (§7.7) |
@@ -176,6 +181,7 @@ The host compares proofs in constant time. After 5 failed attempts in 60 s it MU
 | `audio.output` | 1.1: the host sends PC audio on channel 3 (§7.3) |
 | `control.volume` | 1.2: the client controls the PC's output volume (§7.4) |
 | `video.mirror` | 1.3: the client sends its own screen on channel 4 and the host shows it (§7.5) |
+| `video.camera` | 1.10: the client sends its camera on channel 5 and the host offers it as a camera (§7.10) |
 | `audio.outputs` | 1.4: the client chooses the PC's sound output (§7.6) |
 | `control.open_url` | 1.4: the client opens https links in the PC's browser (§7.7) |
 | `display.second_screen` | 1.5: the host can give a PC display its own Android desktop from the client (§7.8) |
@@ -366,6 +372,21 @@ plays: `tablet` (the client's speakers, or its Bluetooth device) or the `id` of 
 client, and plays it on that output. The host answers with `tablet_audio_state`: `tablet`,
 `starting`, `playing`, or `failed` with a `detail`. Apps that block capture keep playing on
 the client.
+
+### 7.10 Camera: the client's camera as a camera of the host (protocol 1.10)
+
+Only with `video.camera` granted. It works like the mirror (§7.5) and may run next to the
+video, the mirror and the second screen.
+
+- The client sends `camera_start` with the `codec` (`h264`), `width`, `height`, `fps`, and a new
+  `stream_epoch`. `rotation` (0, 90, 180 or 270, default 0) is how far the host turns the
+  picture clockwise to make it upright. Another camera or a rotation is a new `camera_start` with a higher epoch.
+- The host answers with `camera_state`: `starting`, then `showing` once its virtual camera gets
+  pictures. On `failed` (`detail` says why) or `stopped` the client turns its camera off.
+- Channel 5 frames use the chunk format of §7.1 and the queue rules of §7.5; the host sends
+  `camera_keyframe_request` when its decoder (re)starts or loses frames.
+- The client sends `camera_stop` when the user turns the camera off. The end of the connection
+  also ends it. The host can never turn the camera on.
 
 ## 8. Input channel
 

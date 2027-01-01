@@ -10,7 +10,7 @@ from padbridge.cli import main
 
 def test_version_command(capsys):
     assert main(["version"]) == 0
-    assert capsys.readouterr().out.strip() == f"padbridge {__version__} (protocol 1.9)"
+    assert capsys.readouterr().out.strip() == f"padbridge {__version__} (protocol 1.10)"
 
 
 def test_no_command_prints_version(capsys):

@@ -77,6 +77,9 @@ def build_parser() -> argparse.ArgumentParser:
         "fetch-display-server",
         help="download scrcpy's server (pinned, checksum-verified) for the second screen",
     )
+    camera = sub.add_parser("camera", help="feed the PC's virtual camera (used by the host)")
+    camera.add_argument("--rotate", type=int, choices=(0, 90, 180, 270), default=0)
+    camera.add_argument("--decoder", choices=("auto", "cpu"), default="auto")
     viewer = sub.add_parser("viewer", help="show a mirror stream from stdin (used by the host)")
     viewer.add_argument("--monitor", required=True, help="connector, e.g. HDMI-1")
     viewer.add_argument("--decoder", choices=("auto", "cpu"), default="auto")
@@ -354,6 +357,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         from padbridge.windows import driver
 
         return driver.main(args.driver_action, restore_point=not args.without_restore_point)
+    if command == "camera":
+        from padbridge.camera import run as run_camera
+
+        return run_camera(args.rotate)
     if command == "viewer":
         if WINDOWS:
             from padbridge.windows.viewer import run as run_viewer

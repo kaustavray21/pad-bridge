@@ -135,6 +135,7 @@ class Connection:
         self.volume_sent: VolumeState | None = None
         self.volume_changes = 0  # a poll that overlaps a change may hold the old level
         self.mirror_sink: Callable[[Frame], None] | None = None  # channel 4 (§7.5)
+        self.camera_sink: Callable[[Frame], None] | None = None  # channel 5 (§7.10)
         self._write_lock = asyncio.Lock()
 
     async def send_frames(self, frames: list[Frame]) -> None:
@@ -182,11 +183,14 @@ class Connection:
                 self.last_rx = time.monotonic()
                 self.pending.extend(self.decoder.feed(chunk))
             frame = self.pending.popleft()
-            if frame.channel is not Channel.MIRROR:
+            if frame.channel not in (Channel.MIRROR, Channel.CAMERA):
                 return decode_message(frame)
-            if self.mirror_sink is None:
-                raise ProtocolError("capability_missing", "video.mirror not granted")
-            self.mirror_sink(frame)
+            mirror = frame.channel is Channel.MIRROR
+            sink = self.mirror_sink if mirror else self.camera_sink
+            if sink is None:
+                name = "video.mirror" if mirror else "video.camera"
+                raise ProtocolError("capability_missing", f"{name} not granted")
+            sink(frame)
 
     async def close(self, reason: str, bye: str | None = None) -> None:
         if self.closed.is_set():
@@ -227,6 +231,8 @@ class HostServer:
         volume: SystemVolume | None = None,
         mirror: MirrorRelay | None = None,
         mirror_choice: MirrorChoice | None = None,
+        camera: MirrorRelay | None = None,
+        camera_problem: Callable[[], str | None] = lambda: None,
         sound: SoundOutputs | None = None,
         open_url: Callable[[str], Awaitable[None]] | None = None,
         second_screen: SecondScreen | None = None,
@@ -261,6 +267,8 @@ class HostServer:
         self._monitor_area = monitor_area
         self.volume = volume
         self.mirror = mirror
+        self.camera = camera
+        self._camera_problem = camera_problem
         self._mirror_choice = mirror_choice
         self.displays: list[Output] = []  # physical outputs, kept current by the host loop
         self.sound = sound
@@ -372,6 +380,8 @@ class HostServer:
             capabilities = capabilities - {"control.volume"}
         if self.mirror is None:
             capabilities = capabilities - {"video.mirror"}
+        if self.camera is None:
+            capabilities = capabilities - {"video.camera"}
         if self.sound is None or not self.sound.available:
             capabilities = capabilities - {"audio.outputs"}
         if self._open_url is None:
@@ -440,6 +450,8 @@ class HostServer:
             conn.audio_task = asyncio.create_task(self._pump_audio(conn))
         if "control.volume" in session.capabilities:
             conn.volume_task = asyncio.create_task(self._watch_volume(conn))
+        if "video.camera" in session.capabilities and self.camera is not None:
+            conn.camera_sink = self.camera.push
         if "video.mirror" in session.capabilities and self.mirror is not None:
             conn.mirror_sink = self.mirror.push
             await conn.send(self._displays_message())
@@ -621,6 +633,21 @@ class HostServer:
         log.info("opening a link on the PC", extra={"fields": {"host": url[8:].split("/")[0]}})
         await self._open_url(url)
 
+    async def _on_camera_start(self, conn: Connection, message: dict[str, Any]) -> None:
+        if conn.camera_sink is None or self.camera is None:
+            raise ProtocolError("capability_missing", "video.camera not granted")
+        epoch = message.get("stream_epoch")
+        if type(epoch) is not int or epoch < 0 or message.get("codec") != "h264":
+            raise ProtocolError("invalid_message", "camera_start needs stream_epoch and h264")
+        rotation = message.get("rotation", 0)
+        if type(rotation) is not int or rotation not in (0, 90, 180, 270):
+            raise ProtocolError("invalid_message", "camera rotation must be 0, 90, 180 or 270")
+        if problem := self._camera_problem():
+            await conn.send({"type": "camera_state", "state": "failed", "detail": problem})
+            return
+        await self.camera.start(conn.send, str(rotation), epoch, kind="camera")
+        self._on_change()
+
     async def _on_mirror_start(self, conn: Connection, message: dict[str, Any]) -> None:
         if conn.mirror_sink is None or self.mirror is None:
             raise ProtocolError("capability_missing", "video.mirror not granted")
@@ -667,6 +694,10 @@ class HostServer:
             if self.second_screen is not None and self.second_screen.serves(conn.send):
                 await self.second_screen.stop(None)  # also when a new connection took over
                 self._on_change()
+            if conn.camera_sink is not None and self.camera is not None:
+                conn.camera_sink = None
+                if self.active in (None, conn):
+                    await self.camera.stop(None)
             if conn.mirror_sink is not None and self.mirror is not None:
                 conn.mirror_sink = None
                 if self.active in (None, conn):
@@ -709,6 +740,12 @@ class HostServer:
             await self._on_touch(conn, message)
         elif kind in ("key", "text"):
             await self._on_typed(conn, message)
+        elif kind == "camera_start":
+            await self._on_camera_start(conn, message)
+        elif kind == "camera_stop":
+            if conn.camera_sink is not None and self.camera is not None:
+                await self.camera.stop("stopped on the tablet")
+                self._on_change()
         elif kind == "mirror_start":
             if self.second_screen is not None and self.second_screen.active:
                 await self.second_screen.stop("replaced by mirroring")

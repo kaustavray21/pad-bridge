@@ -23,15 +23,17 @@ class Channel(IntEnum):
     VIDEO = 2
     AUDIO = 3  # protocol 1.1, only after audio.output is granted
     MIRROR = 4  # protocol 1.3, client -> host, only after video.mirror is granted
+    CAMERA = 5  # protocol 1.10, client -> host, only after video.camera is granted
 
 
 MAX_PAYLOAD = {
     Channel.CONTROL: 65_536, Channel.INPUT: 16_384, Channel.VIDEO: 65_536, Channel.AUDIO: 16_384,
-    Channel.MIRROR: 65_536,
+    Channel.MIRROR: 65_536, Channel.CAMERA: 65_536,
 }  # fmt: skip
 
 
-CHUNKED = frozenset({Channel.VIDEO, Channel.MIRROR})  # carry FIRST/LAST flags (§7.1)
+# These carry FIRST/LAST flags (§7.1).
+CHUNKED = frozenset({Channel.VIDEO, Channel.MIRROR, Channel.CAMERA})
 
 
 @dataclass(frozen=True, slots=True)
