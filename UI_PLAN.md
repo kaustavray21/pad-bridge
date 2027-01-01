@@ -7,8 +7,9 @@ Late frames on the Pad Go, 12 page or mode changes: 16-21 before the transitions
 Opening a page costs most of that. Without debug mode it was 15-16, and precompiled the slowest
 frames fell from about 130 to under 50 ms.
 C5: the app is 5 MB instead of 57, with the same id and signing key as the debug build, so it
-installs over it and keeps the pairing. Not run on a tablet yet: install it, check that the
-pairing is kept, that all three modes work, and count the late frames again.
+installs over it and keeps the pairing (checked on the Pad Go, with all three modes over USB).
+Late frames now: 18-19, the slowest 1% at 46-48 ms instead of 121-150. So opening a page still
+costs about one late frame; the goal of none is not met.
 
 ## 1. Goal
 
