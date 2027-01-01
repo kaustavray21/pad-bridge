@@ -204,7 +204,10 @@ font has no filled form of each. Disconnect is only on the large card, no longer
 
 ### Not done or not tested
 
-- All of `ONE_PC_PLAN.md` §6 with this laptop, and a search that finds the real tablet: the one
+- From `ONE_PC_PLAN.md` §6 (§9 there has the results of the Ubuntu PC): restarting PadBridge here
+  while this laptop is chosen, and while the other PC is. The new Android app did connect to the
+  new version here over Wi-Fi, twice, for about 2 minutes each.
+- A search that finds the real tablet: the one
   real search found nothing, and it is not known whether the app was open then.
 - Narrator: the names are set and partly tested, but nobody listened to it.
 - The 5-minute measurement of search traffic; it was 20 s here.

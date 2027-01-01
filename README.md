@@ -27,6 +27,18 @@ The same Android app also works with a Windows 11 PC: extend with touch, mirror,
 sound, USB, and Wi-Fi. See [host/README.md](host/README.md#windows) for the setup and
 [WINDOWS_PLAN.md](WINDOWS_PLAN.md) for results and limits.
 
+## One chosen PC
+
+The tablet can be paired with several PCs, but belongs to one: the PC chosen on the tablet. If
+that PC restarts, sleeps, or is away, the tablet waits for it and never goes to another one.
+
+- **Change it:** in the app, open Devices and tap Connect next to the other PC. Pairing with a code
+  chooses the new PC too. Connect clicked on another PC only asks on the tablet.
+- **Search:** nothing searches all the time. Tap or click Search on the Devices page, in the app or
+  on the PC; it ends after 30 seconds. Paired devices can be connected without a search.
+
+Details: [ONE_PC_PLAN.md](ONE_PC_PLAN.md).
+
 ## Development
 
 Requires Ubuntu packages `python3-gi` and `gir1.2-gst-plugins-base-1.0`, plus `uv` (or `python3-venv`).

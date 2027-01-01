@@ -1,8 +1,9 @@
 # Plan: stay with one PC, and search only when asked
 
 Branch: `feat/one-pc`, from `main` at `5a542cb` (protocol 1.8).
-Status (2027-01-01): **planned, nothing built.** Written on the Windows laptop from reading the
-code; the switching was seen there many times, the Android changes are not tried.
+Status (2027-01-01): **O1 to O7 built and installed on the tablet; most checks in §6 passed, see §9
+for the results and what is open.** Written on the Windows laptop from reading the code, built on
+the Ubuntu PC.
 It changes the Android app, the shared host code, and the Ubuntu window. The Windows window is
 changed on `feat/windows` (its `WINDOWS_PLAN.md` §12), which then merges this branch.
 
@@ -125,3 +126,43 @@ delete its pairings.
 1. Clicking Connect on another PC asks on the tablet. The alternative is to ignore it. Default: ask.
 2. Search lasts 30 s. Default: yes.
 3. Pairing over USB does not change the chosen PC. Default: yes.
+
+## 9. Results (2027-01-01)
+
+Built as planned. `make check` passed before every commit. A test first showed the bug
+(`expected:<[pc2]> but was:<[pc2, pc1]>`) and then the fix.
+
+**Found while building, and fixed in O2:** a PC older than protocol 1.8 on the cable does not say who
+it is. After refusing the chosen PC's key it kept the app from trying Wi-Fi, and it would have pulled
+a working Wi-Fi session to the cable again and again.
+
+**Different from the plan:** the button in the Ubuntu window stays in place and says **Stop** during a
+search, so that the keyboard focus is not lost.
+
+Checks on the tablet. ZBook is this Ubuntu PC (cable and Wi-Fi), kaustav the Windows PC (Wi-Fi):
+
+| Check | Result |
+|---|---|
+| 1. ZBook chosen, its host restarted 10 times | Passed: back after 1.1-1.2 s each time, no connection to kaustav, which was on |
+| 2. Another PC restarts | Passed with the roles swapped: kaustav chosen, ZBook restarted 5 times with the cable in it. One unbroken connection to kaustav, none to ZBook. **Open:** restart kaustav, and log in again there, while ZBook is chosen |
+| 3. ZBook chosen and off for 5 minutes | Passed for a stopped host: only ZBook was tried, "Waiting for ZBook" was shown, and it was back 1.3 s after the start. The PC itself was not turned off |
+| 4. Cable in the other PC | The half above passed. **Open:** the chosen PC on Wi-Fi restarts 10 times |
+| 5. Choose the other PC on the tablet | It changed to kaustav after a tap and stayed there. The time was **not measured** |
+| 6. Connect clicked on the other PC | The question "Use kaustav instead of ZBook?" appeared, for a request that ZBook sent with kaustav's ID. **Not tested on the tablet:** the answer No (unit-tested only), and a real click on kaustav |
+| 7. Restart the tablet | Only the app was stopped and started: it went to the chosen PC. **Open:** a restart of the tablet |
+| 8. Another address for the chosen PC | **Not tested** on the tablet, only in unit tests. The short lookup was seen on the network: three questions, once a minute |
+| 9. No repeated searches | See below |
+
+Questions on the network (mDNS), recorded on ZBook:
+
+- App, after Search: the last one within the 30 s.
+- App, while it waits or shows Devices: `_padbridge-ask._tcp` every 20 s, as §4 allows. So check 9 as
+  written is **not met** while the app is on one of these pages; it listens for a PC's request.
+  While it is connected and shows another page it should ask nothing: a recording of 50 s was silent,
+  but the tablet was unplugged by then, so what it showed is **not confirmed**.
+- Ubuntu window: none before Search was clicked, the last one 15 s after it, none after the 30 s.
+
+Not tested: pairing with a new PC after this change, and the phone size of the new pages on a device.
+
+Known, and older than this plan: when the host starts and the tablet is on its cable, it opens the
+PadBridge app on the tablet. The app then stays with its chosen PC, but comes to the front.
