@@ -8,7 +8,7 @@ if sys.platform != "win32":
     pytest.skip("Windows only", allow_module_level=True)
 
 from padbridge import platform
-from padbridge.windows import loopback, service, sound, touch
+from padbridge.windows import loopback, service, setup, sound, touch
 from padbridge.windows.capture import virtual_descriptions
 
 
@@ -110,3 +110,24 @@ def test_children_do_not_inherit_gstreamers_paths():
     environment = {"GST_PLUGIN_PATH_1_0": "x", "GST_DEBUG": "1", "PATH": "p"}
     platform.drop_gstreamer_paths(environment)
     assert environment == {"GST_DEBUG": "1", "PATH": "p"}
+
+
+ALLOW = r"v2.10|Action=Allow|Active=TRUE|Dir=In|Protocol=6|Profile=Public|App=C:\py.exe|Name=py|"
+
+
+@pytest.mark.parametrize(
+    ("rules", "networks", "allowed"),
+    [
+        ([ALLOW], {"Public"}, True),
+        ([ALLOW], {"Private"}, False),
+        ([ALLOW], {"Public", "Private"}, False),
+        ([ALLOW.replace("Profile=Public|", "")], {"Private"}, True),
+        ([ALLOW.replace("TRUE", "FALSE")], {"Public"}, False),
+        ([ALLOW.replace("Protocol=6", "Protocol=17")], {"Public"}, False),
+        ([ALLOW, ALLOW.replace("Allow", "Block")], {"Public"}, False),
+        ([ALLOW.replace("py.exe", "other.exe")], {"Public"}, False),
+        ([], {"Public"}, False),
+    ],
+)
+def test_the_firewall_must_allow_the_network_in_use(rules, networks, allowed):
+    assert setup.rules_allow(rules, r"c:\PY.exe", networks) is allowed

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import os
 import subprocess
 import sys
 import winreg
@@ -23,21 +24,60 @@ def driver_installed() -> bool:
 
 
 def firewall_program() -> str:
-    """The program that listens: in a virtual environment that is not sys.executable."""
-    return sys.executable if getattr(sys, "frozen", False) else sys._base_executable
+    """The program that listens, without links, which the firewall does not follow."""
+    if getattr(sys, "frozen", False):
+        return platform.self_command()[0]
+    return os.path.realpath(sys._base_executable)  # a virtual environment only starts it
 
 
-def firewall_allowed() -> bool:
-    program = f"|App={firewall_program()}|".lower()
+def _rules() -> list[str]:
+    found = []
     try:
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, RULES_KEY) as key:
             for index in range(winreg.QueryInfoKey(key)[1]):
-                rule = str(winreg.EnumValue(key, index)[1])
-                if f"|Name={RULE}" in rule and program in rule.lower():
-                    return "|Active=TRUE|" in rule
+                found.append(str(winreg.EnumValue(key, index)[1]))
     except OSError:
         pass
-    return False
+    return found
+
+
+def _profiles() -> set[str]:
+    """The kinds of network this PC is on now."""
+    from padbridge.windows.sound import on_com_thread
+
+    def read() -> int:
+        from comtypes.client import CreateObject
+
+        return int(CreateObject("HNetCfg.FwPolicy2", dynamic=True).CurrentProfileTypes)
+
+    now = on_com_thread(read)
+    names = {1: "Domain", 2: "Private", 4: "Public"}
+    return {name for bit, name in names.items() if now & bit}
+
+
+def rules_allow(rules: list[str], program: str, profiles: set[str]) -> bool:
+    """Whether the program may be reached on all these networks. A rule that blocks it wins."""
+    allowed: set[str] = set()
+    for rule in rules:
+        fields = [part.partition("=")[::2] for part in rule.split("|")]
+        values = dict(fields)
+        if values.get("App", "").lower() != program.lower() or values.get("Dir") != "In":
+            continue
+        covers = {value for name, value in fields if name == "Profile"} or profiles
+        if values.get("Active") != "TRUE" or not covers & profiles:
+            continue
+        if values.get("Action") == "Block":
+            return False
+        if values.get("Protocol", "6") == "6":  # TCP, or any
+            allowed |= covers
+    return bool(profiles) and profiles <= allowed
+
+
+def firewall_allowed() -> bool:
+    try:
+        return rules_allow(_rules(), firewall_program(), _profiles())
+    except OSError:  # includes COM's errors
+        return False
 
 
 class _Execute(ctypes.Structure):  # SHELLEXECUTEINFOW

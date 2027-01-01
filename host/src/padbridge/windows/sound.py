@@ -51,6 +51,16 @@ async def _on_com(work: Callable[..., Any], *args: Any) -> Any:
         return None
 
 
+def on_com_thread(work: Callable[[], Any]) -> Any:
+    """Blocking. COM's own errors become OSError."""
+    import comtypes
+
+    try:
+        return _com.submit(work).result(5)
+    except (comtypes.COMError, TimeoutError) as exc:
+        raise OSError(str(exc)) from exc
+
+
 def _speaker(device_id: str | None = None) -> Any:
     from pycaw.pycaw import AudioUtilities
 
