@@ -65,6 +65,21 @@ def close_window(folder: Path) -> None:
         kernel32.CloseHandle(handle)
 
 
+def _list_plugins(target: Path) -> None:
+    """GStreamer looks through its plugins once, here and not at the first start."""
+    code = (
+        "import os; from padbridge import platform; platform.own_gstreamer_list(os.environ); "
+        "from padbridge.encode.probe import probe_encoders; probe_encoders()"
+    )
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        environment = dict(os.environ)
+        platform.drop_gstreamer_paths(environment)
+        subprocess.run(
+            [str(target / "python" / "python.exe"), "-c", code], env=environment, timeout=120,
+            check=False, capture_output=True, creationflags=platform.NO_WINDOW,
+        )  # fmt: skip
+
+
 def install(source: Path, target: Path | None = None) -> Path:
     """Replaces an older copy, and keeps it if the new one cannot be put in place."""
     from padbridge.windows import service
@@ -84,6 +99,7 @@ def install(source: Path, target: Path | None = None) -> Path:
     new.rename(target)
     shutil.rmtree(old, ignore_errors=True)
     program = target / "PadBridge.exe"
+    _list_plugins(target)
     _make_shortcut(program)
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as key:
         for name, value in {

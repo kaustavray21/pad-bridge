@@ -53,6 +53,7 @@ KEY_NAMES = {
     K.Key_MediaTogglePlayPause: "XF86AudioPlay", K.Key_MediaNext: "XF86AudioNext",
     K.Key_MediaPrevious: "XF86AudioPrev",
 }  # fmt: skip
+WAITING = "Waiting for the tablet's picture"
 NAV_GLYPHS = (
     ("back", "\ue72b", "Back"),
     ("home", "\ue80f", "Home"),
@@ -122,6 +123,9 @@ class Picture(QWidget):
         painter = QPainter(self)
         if self._image is None:
             painter.fillRect(self.rect(), QColor("black"))
+            painter.setPen(QColor("#9A9A9A"))
+            painter.setFont(QFont("Segoe UI", 16))
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, WAITING)
         else:
             painter.drawImage(self.rect(), self._image)
 
@@ -234,9 +238,6 @@ def run(monitor_id: str, prefer: str = "auto", interactive: bool = False) -> int
 
 
 def _run(monitor_id: str, prefer: str, interactive: bool) -> int:
-    from padbridge.display.consumer import _gst
-
-    Gst = _gst()
     app = QApplication(sys.argv[:1])
     app.setFont(QFont("Segoe UI", 10))
 
@@ -249,40 +250,15 @@ def _run(monitor_id: str, prefer: str, interactive: bool) -> int:
         return EXIT_DISPLAY_GONE
 
     window = Picture(interactive)
-    gpu = prefer != "cpu" and Gst.ElementFactory.find("d3d11h264dec") is not None
     size = (target.width, target.height)
-    pipeline = Gst.parse_launch(pipeline_description("gpu" if gpu else "cpu", *size))
-    source, sink = pipeline.get_by_name("src"), pipeline.get_by_name("sink")
     result = {"code": 0, "shown": False}
+    settle = QTimer(singleShot=True, interval=500)
 
     def quit_with(code: int, line: str = "") -> None:
         if line:
             emit(line)
         result["code"] = code
         app.quit()
-
-    window.failed.connect(quit_with)
-
-    def on_decoded(_pad: Any, info: Any) -> Any:
-        event = info.get_event()
-        if event.type == Gst.EventType.CAPS:
-            caps = event.parse_caps().get_structure(0)
-            window.video = (caps.get_value("width"), caps.get_value("height"))
-        return Gst.PadProbeReturn.OK
-
-    pad = pipeline.get_by_name("dec").get_static_pad("src")
-    pad.add_probe(Gst.PadProbeType.EVENT_DOWNSTREAM, on_decoded)
-
-    def on_sample(appsink: Any) -> Any:
-        sample = appsink.emit("pull-sample")
-        buffer = sample.get_buffer()
-        window.offer(buffer.extract_dup(0, buffer.get_size()), *size)
-        if not result["shown"]:
-            result["shown"] = True
-            emit("showing {}x{}".format(*window.video))
-        return Gst.FlowReturn.OK
-
-    sink.connect("new-sample", on_sample)
 
     def place() -> None:
         """Windows moves windows when displays come and go, so this runs after every change."""
@@ -307,8 +283,42 @@ def _run(monitor_id: str, prefer: str, interactive: bool) -> int:
                 return
         settle.start(500)  # Qt has not seen the change yet
 
-    settle = QTimer(singleShot=True, interval=500)
     settle.timeout.connect(place)
+
+    # The window comes first: loading the decoder takes a second, and far longer on a busy PC.
+    place()
+    if result["code"]:
+        return int(result["code"])
+    app.processEvents()
+
+    from padbridge.display.consumer import _gst
+
+    Gst = _gst()
+    gpu = prefer != "cpu" and Gst.ElementFactory.find("d3d11h264dec") is not None
+    pipeline = Gst.parse_launch(pipeline_description("gpu" if gpu else "cpu", *size))
+    source, sink = pipeline.get_by_name("src"), pipeline.get_by_name("sink")
+    window.failed.connect(quit_with)
+
+    def on_decoded(_pad: Any, info: Any) -> Any:
+        event = info.get_event()
+        if event.type == Gst.EventType.CAPS:
+            caps = event.parse_caps().get_structure(0)
+            window.video = (caps.get_value("width"), caps.get_value("height"))
+        return Gst.PadProbeReturn.OK
+
+    pad = pipeline.get_by_name("dec").get_static_pad("src")
+    pad.add_probe(Gst.PadProbeType.EVENT_DOWNSTREAM, on_decoded)
+
+    def on_sample(appsink: Any) -> Any:
+        sample = appsink.emit("pull-sample")
+        buffer = sample.get_buffer()
+        window.offer(buffer.extract_dup(0, buffer.get_size()), *size)
+        if not result["shown"]:
+            result["shown"] = True
+            emit("showing {}x{}".format(*window.video))
+        return Gst.FlowReturn.OK
+
+    sink.connect("new-sample", on_sample)
 
     def watch(screen: Any) -> None:
         screen.geometryChanged.connect(lambda *_: settle.start())
@@ -337,7 +347,6 @@ def _run(monitor_id: str, prefer: str, interactive: bool) -> int:
             return
         window.failed.emit(0, "")  # the host closed the pipe: the mirror ended
 
-    place()
     pipeline.set_state(Gst.State.PLAYING)
     threading.Thread(target=feed, name="mirror-feed", daemon=True).start()
     emit("ready")

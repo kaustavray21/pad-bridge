@@ -9,7 +9,7 @@ if sys.platform != "win32":
     pytest.skip("Windows only", allow_module_level=True)
 
 from padbridge import platform
-from padbridge.windows import loopback, service, setup, sound, touch
+from padbridge.windows import capture, loopback, service, setup, sound, touch
 from padbridge.windows.capture import virtual_descriptions
 
 
@@ -162,3 +162,31 @@ def test_the_installed_window_and_host_are_one_program_for_the_firewall(tmp_path
     (tmp_path / "PadBridge.exe").touch()
     assert platform.self_command("run")[0] == str(python)
     assert setup.firewall_program().lower() == str(python.resolve()).lower()
+
+
+def test_a_slow_monitor_is_not_taken_for_a_stuck_encoder(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(capture.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(capture.CapturePipeline, "_start_encode", lambda self: None)
+    source = capture.ScreenCapture("D", "x264enc", 640, 480, 30, 1000)
+    pipeline = capture.ScreenPipeline(source, lambda unit: None, handle=lambda device: 1)
+    assert not pipeline.has_frame  # the monitor is still being turned on
+    pipeline._start_encode()
+    now[0] += 2
+    assert not pipeline.has_frame
+    now[0] += 2
+    assert pipeline.has_frame  # from now on, no pictures means a fault
+
+
+def test_the_list_of_plugins_is_padbridges_own(tmp_path, monkeypatch):
+    monkeypatch.setattr(platform, "state_dir", lambda: tmp_path)
+    shared = r"C:\Temp\gstreamer-1.0\wheel-registry.bin"
+    environment = {"GST_REGISTRY_1_0": shared, "PATH": "p"}
+    platform.own_gstreamer_list(environment)
+    assert environment == {"GST_REGISTRY_1_0": str(tmp_path / "gstreamer-source.bin"), "PATH": "p"}
+    monkeypatch.setattr(platform, "packaged", lambda: True)
+    platform.own_gstreamer_list(environment)
+    assert environment["GST_REGISTRY_1_0"] == str(tmp_path / "gstreamer-app.bin")
+    without = {"PATH": "p"}
+    platform.own_gstreamer_list(without)
+    assert without == {"PATH": "p"}

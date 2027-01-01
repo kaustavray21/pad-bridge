@@ -7,6 +7,7 @@ import asyncio
 import base64
 import json
 import logging
+import os
 import platform
 import re
 import sys
@@ -25,7 +26,7 @@ from padbridge.config import (
 )
 from padbridge.logging_setup import configure_logging
 from padbridge.pairing import KeyStore
-from padbridge.platform import WINDOWS
+from padbridge.platform import WINDOWS, own_gstreamer_list
 from padbridge.transport.adb import Adb, AdbError
 
 log = logging.getLogger("padbridge.cli")
@@ -325,6 +326,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if command == "version":
         print(version_string())
         return 0
+    own_gstreamer_list(os.environ)
     if command == "service":
         return service_command(args.action)
     if command == "gui":

@@ -117,6 +117,15 @@ def drop_gstreamer_paths(environment: MutableMapping[str, str]) -> None:
             del environment[name]
 
 
+def own_gstreamer_list(environment: MutableMapping[str, str]) -> None:
+    """Before GStreamer starts. Its packages for Windows keep the list of plugins in the temporary
+    folder, one for every Python program. When another program or a clean-up replaces it, all
+    plugins are looked through again, which takes 10 to 20 seconds."""
+    if WINDOWS and "GST_REGISTRY_1_0" in environment:
+        name = "gstreamer-app.bin" if packaged() else "gstreamer-source.bin"
+        environment["GST_REGISTRY_1_0"] = str(state_dir() / name)
+
+
 def find_adb() -> str:
     """adb on the PATH, else where Windows usually has it: with PadBridge or the Android SDK."""
     if WINDOWS and not shutil.which("adb"):

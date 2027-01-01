@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -16,6 +17,7 @@ from padbridge.capture.pipeline import make_pipeline as shared_pipeline
 from padbridge.display.consumer import ConsumerError
 from padbridge.windows.screens import monitor_handle
 
+FIRST_PICTURE_SECONDS = 3.0
 GPU = "video/x-raw(memory:D3D11Memory)"
 TO_CPU = "d3d11download ! videoconvert ! video/x-raw,format=I420 ! "
 
@@ -82,10 +84,13 @@ class ScreenPipeline(CapturePipeline):
     ) -> None:
         super().__init__("", on_unit, **options)
         self._capture, self._handle = capture, handle
+        self._started = float("inf")
 
     @property
     def has_frame(self) -> bool:
-        return True  # frames always flow, so silence means a fault
+        # Frames always flow, so silence means a fault. But Windows needs seconds to turn the
+        # monitor on, and the watchdog counts from before that.
+        return time.monotonic() - self._started > FIRST_PICTURE_SECONDS
 
     def _start_encode(self) -> None:
         handle = self._handle(self._capture.device)
@@ -93,6 +98,7 @@ class ScreenPipeline(CapturePipeline):
             raise ConsumerError("the virtual monitor is off")
         self.description = self._capture.describe(handle)
         super()._start_encode()
+        self._started = time.monotonic()
 
     def encoder_error(self) -> str | None:
         if self._pipeline is None:
