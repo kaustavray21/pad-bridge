@@ -156,7 +156,9 @@ def test_the_large_card_says_what_to_do_next():
 def texts(widget):
     from PySide6.QtWidgets import QPushButton
 
-    return [b.text() for b in widget.findChildren(QPushButton) if b.text() and b.isVisibleTo(widget)]
+    return [
+        b.text() for b in widget.findChildren(QPushButton) if b.text() and b.isVisibleTo(widget)
+    ]
 
 
 def test_a_paired_device_can_be_connected_without_a_search(window):
