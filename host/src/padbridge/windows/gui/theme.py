@@ -36,19 +36,20 @@ class Colors:
     track: str
     layer: str  # over Mica
     edge: str
+    glide: str  # over Mica, under the mouse or chosen
 
 
 DARK = Colors(
     window="#202020", side="#1C1C1C", card="#2D2D2D", hover="#383838", line="#3A3A3A",
     text="#FFFFFF", dim="#C5C5C5", accent="#4CC2FF", on_accent="#000000", accent_soft="#21404F",
     good="#6CCB5F", warn="#FCE100", bad="#FF99A4", track="#9A9A9A",
-    layer="rgba(58, 58, 58, 77)", edge="rgba(0, 0, 0, 45)",
+    layer="rgba(58, 58, 58, 77)", edge="rgba(0, 0, 0, 45)", glide="rgba(255, 255, 255, 18)",
 )  # fmt: skip
 LIGHT = Colors(
     window="#F9F9F9", side="#F3F3F3", card="#FFFFFF", hover="#F0F0F0", line="#E8E8E8",
     text="#1A1A1A", dim="#5D5D5D", accent="#0067C0", on_accent="#FFFFFF", accent_soft="#DCEBF8",
     good="#0F7B0F", warn="#9D5D00", bad="#C42B1C", track="#868686",
-    layer="rgba(255, 255, 255, 128)", edge="rgba(0, 0, 0, 18)",
+    layer="rgba(255, 255, 255, 128)", edge="rgba(0, 0, 0, 18)", glide="rgba(0, 0, 0, 12)",
 )  # fmt: skip
 READABLE = 4.5  # WCAG AA for text
 
@@ -131,9 +132,8 @@ def style(c: Colors, mica: bool = False) -> str:
     QPushButton#flat:hover {{ background: {c.hover}; }}
     QPushButton#flat:focus {{ border: 2px solid {c.accent}; padding: 5px; }}
     QPushButton#nav {{ background: transparent; border: 2px solid transparent;
-        border-radius: 7px; padding: 0; }}
-    QPushButton#nav:hover {{ background: {c.hover}; }}
-    QPushButton#nav:checked {{ background: {c.card}; }}
+        border-radius: 4px; padding: 0; }}
+    QPushButton#nav:hover, QPushButton#nav:checked {{ background: {c.glide}; }}
     QPushButton#nav:focus {{ border: 2px solid {c.accent}; }}
     QPushButton#choice {{ text-align: left; background: {c.hover};
         border: 1px solid transparent; border-radius: 6px; padding: 0; }}

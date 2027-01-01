@@ -92,3 +92,30 @@ def test_every_text_can_be_read_with_any_accent_colour(shades, dark):
 def test_windows_own_shade_is_kept_when_it_can_be_read():
     assert theme.with_accent(theme.DARK, WINDOWS_BLUE, True).accent == "#4cc2ff"
     assert theme.with_accent(theme.LIGHT, WINDOWS_BLUE, False).accent == "#0067c0"
+
+
+def test_the_marker_follows_the_open_page(window):
+    window.resize(980, 700)
+    window._place_marker()
+    for title in ("Settings", "Devices"):
+        window.show_page(title)
+        nav = window._group.checkedButton()
+        assert nav.accessibleName() == title
+        assert nav.y() < window._marker.y() < nav.y() + nav.height()
+
+
+def test_the_side_bar_names_the_connected_device(window):
+    session = {"key_id": "pad-1", "client": {"name": "A tablet with a really long name" * 2}}
+    window.show_state(state(snapshot={"settings": {}, "components": {}, "session": session}))
+    assert window._status.accessibleName() == session["client"]["name"]
+    window.show_state(state(active=False, snapshot=None))
+    assert window._status.accessibleName() == "Stopped"
+
+
+def test_a_narrow_window_keeps_the_names_for_screen_readers(window):
+    window.resize(500, 640)
+    window._fit()
+    assert window._brand.isHidden()
+    assert [b.accessibleName() for b in window._group.buttons()] == [
+        "Devices", "Display", "Sound", "Settings", "Diagnostics",
+    ]  # fmt: skip

@@ -61,9 +61,9 @@ class Window(QMainWindow):
         side.setContentsMargins(8, 8, 8, 12)
         side.setSpacing(4)
         head = QHBoxLayout(spacing=12)
-        head.setContentsMargins(6, 0, 0, 14)
+        head.setContentsMargins(8, 4, 0, 12)
         logo = QSvgWidget(str(theme.ICON))
-        logo.setFixedSize(32, 32)
+        logo.setFixedSize(24, 24)
         self._brand = w.label("PadBridge", "brand")
         head.addWidget(logo)
         head.addWidget(self._brand, 1)
@@ -71,6 +71,7 @@ class Window(QMainWindow):
         self._stack = QStackedWidget()
         self._group = QButtonGroup(self, exclusive=True)
         self._pages: list[Any] = []
+        self._icons: list[tuple[w.Glyph, str]] = []
         self._labels: list[QWidget] = [self._brand]
         for index, (title, glyph, make) in enumerate(PAGES):
             page = make(self)
@@ -78,10 +79,11 @@ class Window(QMainWindow):
             self._stack.addWidget(page)
             side.addWidget(self._nav(index, title, glyph))
         side.addStretch(1)
-        self._dot, self._status = w.Dot(), w.label("", "dim")
+        self._marker = w.Marker(self._side)
+        self._dot, self._status = w.Dot(), w.Elided("dim")
         self._labels.append(self._status)
         foot = QHBoxLayout(spacing=10)
-        foot.setContentsMargins(16, 0, 0, 0)
+        foot.setContentsMargins(14, 0, 8, 0)
         foot.addWidget(self._dot)
         foot.addWidget(self._status, 1)
         side.addLayout(foot)
@@ -128,15 +130,17 @@ class Window(QMainWindow):
 
     def _nav(self, index: int, title: str, glyph: str) -> QPushButton:
         made = QPushButton(objectName="nav", checkable=True)
-        made.setFixedHeight(42)
+        made.setFixedHeight(36)
         made.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         made.setAccessibleName(title)
         line = QHBoxLayout(made)
-        line.setContentsMargins(11, 0, 8, 0)
-        line.setSpacing(13)
+        line.setContentsMargins(10, 0, 8, 0)
+        line.setSpacing(12)
         text = w.label(title)
         text.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        line.addWidget(w.Glyph(glyph, 18))
+        icon = w.Glyph(glyph, 16)
+        self._icons.append((icon, glyph))
+        line.addWidget(icon)
         line.addWidget(text, 1)
         self._labels.append(text)
         self._group.addButton(made, index)
@@ -147,10 +151,13 @@ class Window(QMainWindow):
         index = [p[0] for p in PAGES].index(title)
         self._group.button(index).setChecked(True)
         self._stack.setCurrentIndex(index)
+        for at, (icon, glyph) in enumerate(self._icons):
+            icon.set(glyph, "accent" if at == index else "text")
+        self._marker.go(self._group.button(index), slide=True)
 
     def _fit(self) -> None:
         narrow = self.width() < NARROW
-        self._side.setFixedWidth(68 if narrow else 216)
+        self._side.setFixedWidth(60 if narrow else 220)
         for text in self._labels:
             text.setVisible(not narrow)
         for (title, _, _), nav in zip(PAGES, self._group.buttons(), strict=True):
@@ -160,6 +167,15 @@ class Window(QMainWindow):
         super().resizeEvent(event)
         self._fit()
         self._toast.place()
+        self._place_marker()
+
+    def showEvent(self, event: Any) -> None:
+        super().showEvent(event)
+        self._place_marker()
+
+    def _place_marker(self) -> None:
+        self._side.layout().activate()
+        self._marker.go(self._group.checkedButton(), slide=False)
 
     def closeEvent(self, event: Any) -> None:
         """Closing leaves the tray icon; "Quit" there ends everything."""
@@ -172,9 +188,14 @@ class Window(QMainWindow):
 
     def show_state(self, state: HostState) -> None:
         self.state = state
-        connected = bool((state.snapshot or {}).get("session"))
+        session = (state.snapshot or {}).get("session")
+        connected = bool(session)
+        client = (session or {}).get("client") or {}
+        name = client.get("name") or client.get("model") or "Connected"
         self._dot.set("good" if connected else "accent" if state.active else "bad")
-        self._status.setText("Connected" if connected else "Ready" if state.active else "Stopped")
+        status = name if connected else "Ready" if state.active else "Stopped"
+        self._status.say(status)
+        self._dot.setToolTip(status)
         self._show_banner(state)
         for page in self._pages:
             page.show_state(state)

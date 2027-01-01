@@ -9,6 +9,7 @@ from PySide6.QtCore import (
     Property,
     QEasingCurve,
     QEvent,
+    QPoint,
     QPropertyAnimation,
     QRectF,
     QSize,
@@ -32,7 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from padbridge.windows.gui import theme
+from padbridge.windows.gui import frame, theme
 
 TABLET, SCREEN, SPEAKER, SETTINGS, PULSE = "\ue70a", "\ue7f4", "\ue767", "\ue713", "\ue9d9"
 TRASH, BLUETOOTH, SOUND_CARD, USB, WIFI = "\ue74d", "\ue702", "\ue7f5", "\ue88e", "\ue701"
@@ -77,6 +78,65 @@ class Glyph(QWidget):
         painter.setFont(self._font)
         painter.setPen(QColor(getattr(theme.current().colors, self._color)))
         painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self._glyph)
+
+
+class Marker(QWidget):
+    """The bar beside the open page's name. It slides there from the last one."""
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.resize(3, 16)
+        self._move = QPropertyAnimation(self, b"pos", self)
+        self._move.setDuration(160)
+        self._move.setEasingCurve(QEasingCurve.Type.OutCubic)
+        theme.current().changed.connect(self.update)
+
+    def go(self, target: QWidget, *, slide: bool) -> None:
+        place = target.pos() + QPoint(0, (target.height() - self.height()) // 2)
+        self._move.stop()
+        if slide and self.isVisible() and frame.animations():
+            self._move.setStartValue(self.pos())
+            self._move.setEndValue(place)
+            self._move.start()
+        else:
+            self.move(place)
+        self.raise_()
+
+    def paintEvent(self, _event: Any) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(theme.current().colors.accent))
+        painter.drawRoundedRect(self.rect(), 1.5, 1.5)
+
+
+class Elided(QLabel):
+    """One line that ends in "…" when there is no room for it."""
+
+    def __init__(self, kind: str = "") -> None:
+        super().__init__(objectName=kind)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self._whole = ""
+
+    def say(self, text: str) -> None:
+        if text != self._whole:
+            self._whole = text
+            self.setAccessibleName(text)
+            self._fit()
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(0, super().minimumSizeHint().height())
+
+    def resizeEvent(self, event: Any) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self) -> None:
+        end = Qt.TextElideMode.ElideRight
+        shown = self.fontMetrics().elidedText(self._whole, end, self.width())
+        self.setText(shown)
+        self.setToolTip(self._whole if shown != self._whole else "")
 
 
 class Badge(Glyph):
