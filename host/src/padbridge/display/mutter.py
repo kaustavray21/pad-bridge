@@ -190,6 +190,10 @@ class MutterVirtualMonitor:
     def touch_up(self, slot: int) -> None:
         self._rd_input("NotifyTouchUp", "(u)", (slot,))
 
+    def type_key(self, keysym: int, pressed: bool) -> None:
+        """Mutter ignores characters that the PC's keyboard layout does not have."""
+        self._rd_input("NotifyKeyboardKeysym", "(ub)", (keysym, pressed))
+
     def _call(
         self, GLib: Any, path: str, interface: str, method: str, params: Any,
         *, bus: str = BUS_NAME,

@@ -1,6 +1,6 @@
 # PadBridge protocol v1
 
-Status: **draft 1.8**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
+Status: **draft 1.9**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
 
 Machine-readable message definitions live in [`schemas/v1/messages.schema.json`](schemas/v1/messages.schema.json). Examples live in [`examples/v1/`](examples/v1/) and are validated by `make test`. Byte-level framing and handshake-proof vectors shared by the host and Android tests live in [`test-vectors/v1/`](test-vectors/v1/).
 
@@ -102,6 +102,7 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 | `second_screen_key` | control | client → host | 1.6: back, home, recent apps, forward on the second screen (§7.8) |
 | `tablet_audio` | control | client → host | 1.5: where the tablet's sound plays (§7.9) |
 | `tablet_audio_state` | control | host → client | 1.5: where the tablet's sound plays now (§7.9) |
+| `text_focus` | control | host → client | 1.9: a text box on the client's monitor has the cursor (§8.1) |
 | `pair_request` | control | client → host | 1.7: ask to pair; replaces `hello` (§5.5) |
 | `pair_nonce` | control | host → client | 1.7: the host's random value (§5.5) |
 | `pair_reveal` | control | client → host | 1.7: the client's random value (§5.5) |
@@ -119,7 +120,7 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 - Minor versions are backward compatible. The session uses `min(client.minor, host.minor)`, returned in `welcome`.
 - Receivers MUST ignore unknown JSON fields.
 - An unknown `type` on a known channel gets a non-fatal `error{code:"unknown_type"}` and is otherwise ignored.
-- A minor version may add optional fields, new message types, new capabilities, new error codes, and new channels that are only used after a capability is granted (1.1 adds channel 3, 1.3 adds channel 4, 1.7 adds pairing messages that are only used after TLS, 1.8 adds fields that name both ends). Anything else (removing or renaming fields, changing units or framing) requires a new major version.
+- A minor version may add optional fields, new message types, new capabilities, new error codes, and new channels that are only used after a capability is granted (1.1 adds channel 3, 1.3 adds channel 4, 1.7 adds pairing messages that are only used after TLS, 1.8 adds fields that name both ends, 1.9 adds `text_focus`). Anything else (removing or renaming fields, changing units or framing) requires a new major version.
 - Features are enabled only through capabilities (§5.3), never by checking version numbers.
 
 ## 5. Session lifecycle
@@ -179,6 +180,7 @@ The host compares proofs in constant time. After 5 failed attempts in 60 s it MU
 | `control.open_url` | 1.4: the client opens https links in the PC's browser (§7.7) |
 | `display.second_screen` | 1.5: the host can give a PC display its own Android desktop from the client (§7.8) |
 | `audio.tablet_capture` | 1.5: the host can play the client's sound on a PC output (§7.9) |
+| `input.text_focus` | 1.9: the host tells which text box has the cursor (§8.1) |
 | `input.stylus` | Reserved: pressure and tilt on `touch` contacts |
 | `clipboard.text` | Reserved for a later minor version |
 | `control.calibration` | `geometry.calibration` is honoured |
@@ -382,6 +384,12 @@ the client.
   - `dropped`: messages dropped since the last ack.
 
   The client shows the status, so the user can see when touch is delayed or unavailable.
+
+### 8.1 Text boxes (protocol 1.9)
+
+Only with `input.text_focus` granted. After a tap on the client's monitor that puts the cursor into a text box, the host sends `text_focus` with `active: true`, `tapped: true`, and the `rect` of the box or of the cursor in it, in N (§6). The client can then offer a keyboard there and sends what is typed as `text` and `key`. The host sends it again without `tapped` when the cursor moves, and with `active: false` when no text box on this monitor has the cursor any more. A tap that does not lead to a text box sends nothing. Where the host cannot tell, it sends nothing either.
+
+Characters that the PC's keyboard layout does not have may be ignored (GNOME). The host never logs what is typed.
 
 ## 9. Host status
 

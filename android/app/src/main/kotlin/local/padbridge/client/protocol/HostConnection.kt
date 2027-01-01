@@ -44,6 +44,8 @@ sealed interface ConnectionState {
         val stream: StreamConfig? = null,
         /** Status of the latest input_ack (accepted, not_ready, stale_geometry, ...). */
         val inputStatus: String? = null,
+        /** The text box on this monitor that has the cursor (protocol 1.9, input.text_focus). */
+        val textFocus: TextFocus? = null,
         /** The PC's output volume (protocol 1.2, control.volume), once the host reports it. */
         val volume: VolumeState? = null,
         /** PC displays the tablet can mirror to (protocol 1.3, video.mirror). */
@@ -117,6 +119,16 @@ class HostConnection(
         if (outgoingInput.size >= MAX_PENDING_INPUT && isMove(message)) return
         outgoingInput.offer(message.put("seq", inputSeq.incrementAndGet()))
     }
+
+    /** Thread-safe: type [text] on the PC (PROTOCOL.md §8). */
+    fun typeText(text: String) = sendInput(typed("text").put("text", text))
+
+    /** Thread-safe: press and release a key, named by its X11 [keysym]. */
+    fun typeKey(keysym: Int) {
+        for (pressed in listOf(true, false)) sendInput(typed("key").put("keysym", keysym).put("pressed", pressed))
+    }
+
+    private fun typed(type: String) = JSONObject().put("type", type).put("t_us", System.nanoTime() / 1000)
 
     private fun isMove(message: JSONObject): Boolean {
         val contacts = message.optJSONArray("contacts") ?: return false
@@ -452,6 +464,7 @@ class HostConnection(
         var sentGeometryEpoch: Long? = null
         var streamEpoch: Long? = null
         var lastKeyframeRequest = 0L
+        var textTaps = 0
         val reassembler = Reassembler()
         val onVideo: (Frame) -> Unit = { frame ->
             reassembler.push(frame)?.let { unit -> video?.onAccessUnit(unit) }
@@ -512,6 +525,12 @@ class HostConnection(
                             connected = connected.copy(inputStatus = status)
                             listener(connected)
                         }
+                    }
+                    "text_focus" -> {
+                        val focus = TextFocus.fromMessage(message, textTaps)
+                        textTaps = focus?.tap ?: textTaps
+                        connected = connected.copy(textFocus = focus)
+                        listener(connected)
                     }
                     "displays" -> {
                         connected = connected.copy(displays = DisplayInfo.listFrom(message))

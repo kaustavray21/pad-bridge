@@ -1,0 +1,11 @@
+{
+  "type": "text_focus",
+  "active": true,
+  "tapped": true,
+  "rect": {
+    "x": 0.21,
+    "y": 0.4,
+    "w": 0.3,
+    "h": 0.03
+  }
+}

@@ -19,6 +19,7 @@ from padbridge.capture.bitrate import SAMPLE_SECONDS, BitrateControl
 from padbridge.capture.feed import VideoFeed
 from padbridge.diagnostics.status import Component, status_message
 from padbridge.display.outputs import Output, displays_message
+from padbridge.input.text_focus import Rect, TextFinder, TextWatch
 from padbridge.input.touch import TouchInjector
 from padbridge.mirror.relay import MirrorChoice, MirrorRelay
 from padbridge.platform import WINDOWS
@@ -127,6 +128,7 @@ class Connection:
         self.last_replay = 0.0
         self.geometry_epochs: deque[int] = deque(maxlen=2)  # §6.2: latest two are valid
         self.input_dropped = 0
+        self.text_watch: TextWatch | None = None
         self.audio = AudioBacklog()
         self.audio_task: asyncio.Task[None] | None = None
         self.volume_task: asyncio.Task[None] | None = None
@@ -220,6 +222,8 @@ class HostServer:
         bitrate_kbps: int = 0,
         set_bitrate: Callable[[int], None] | None = None,
         touch: Callable[[], TouchInjector | None] | None = None,
+        text_finder: Callable[[], TextFinder] | None = None,
+        monitor_area: Callable[[], Rect | None] = lambda: None,
         volume: SystemVolume | None = None,
         mirror: MirrorRelay | None = None,
         mirror_choice: MirrorChoice | None = None,
@@ -253,6 +257,8 @@ class HostServer:
         self._bitrate_kbps = bitrate_kbps
         self._set_bitrate = set_bitrate
         self._touch = touch or (lambda: None)
+        self._text_finder = text_finder
+        self._monitor_area = monitor_area
         self.volume = volume
         self.mirror = mirror
         self._mirror_choice = mirror_choice
@@ -372,6 +378,8 @@ class HostServer:
             capabilities = capabilities - {"control.open_url"}
         if self.second_screen is None or self.mirror is None:
             capabilities = capabilities - {"display.second_screen"}
+        if self._text_finder is None:
+            capabilities = capabilities - {"input.text_focus"}
         if self.tablet_sound is None:
             capabilities = capabilities - {"audio.tablet_capture"}
         hs = HostHandshake(
@@ -439,6 +447,8 @@ class HostServer:
             assert self.sound is not None
             self.sound_outputs, self.sound_default = await self.sound.read(self._monitor_names())
             await conn.send(outputs_message(self.sound_outputs, self.sound_default))
+        if "input.text_focus" in session.capabilities and self._text_finder is not None:
+            conn.text_watch = TextWatch(self._text_finder(), self._monitor_area, conn.send)
         await self._run_session(conn)
 
     @property
@@ -671,6 +681,8 @@ class HostServer:
                     task.cancel()
                     with contextlib.suppress(asyncio.CancelledError):
                         await task
+            if conn.text_watch is not None:
+                await conn.text_watch.close()
             injector = self._touch()
             if injector is not None and self.active in (None, conn):
                 injector.release_all()
@@ -695,6 +707,8 @@ class HostServer:
             await self._on_geometry(conn, message)
         elif kind == "touch":
             await self._on_touch(conn, message)
+        elif kind in ("key", "text"):
+            await self._on_typed(conn, message)
         elif kind == "mirror_start":
             if self.second_screen is not None and self.second_screen.active:
                 await self.second_screen.stop("replaced by mirroring")
@@ -802,6 +816,8 @@ class HostServer:
             try:
                 injector.apply(contacts)
                 status = "accepted"
+                if conn.text_watch is not None:
+                    conn.text_watch.touched(contacts)
             except ValueError as exc:
                 raise ProtocolError("invalid_message", str(exc)) from None
             except Exception as exc:
@@ -813,6 +829,9 @@ class HostServer:
             points = [(c.get("action"), injector.to_monitor(c.get("x", 0), c.get("y", 0)))
                       for c in contacts]  # fmt: skip
             log.debug("touch", extra={"fields": {"seq": seq, "status": status, "points": points}})
+        await self._acknowledge(conn, seq, status, received)
+
+    async def _acknowledge(self, conn: Connection, seq: int, status: str, received: int) -> None:
         await conn.send({
             "type": "input_ack",
             "up_to_seq": seq,
@@ -820,6 +839,30 @@ class HostServer:
             "host_latency_us": (time.monotonic_ns() - received) // 1000,
             "dropped": conn.input_dropped,
         })  # fmt: skip
+
+    async def _on_typed(self, conn: Connection, message: dict[str, Any]) -> None:
+        """``key`` and ``text`` (§8). What is typed never reaches the log."""
+        received = time.monotonic_ns()
+        kind = message["type"]
+        self._granted(conn, "input.keyboard" if kind == "key" else "input.text")
+        seq = message.get("seq")
+        if not isinstance(seq, int):
+            raise ProtocolError("invalid_message", f"{kind} needs seq")
+        injector, status = self._touch(), "unavailable"
+        if injector is not None:
+            try:
+                if kind == "key":
+                    injector.keys.key(message.get("keysym"), message.get("pressed"))
+                else:
+                    injector.keys.text(message.get("text"))
+                status = "accepted"
+            except ValueError as exc:
+                raise ProtocolError("invalid_message", str(exc)) from None
+            except Exception as exc:
+                log.warning("typing failed", extra={"fields": {"detail": str(exc)}})
+        if status != "accepted":
+            conn.input_dropped += 1
+        await self._acknowledge(conn, seq, status, received)
 
     async def restart_stream(self, info: dict[str, Any], *, start_waiting: bool = False) -> None:
         """Announce a new stream epoch to a streaming client (§7.2). With ``start_waiting``,

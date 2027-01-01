@@ -10,6 +10,7 @@ from collections.abc import Callable
 from ctypes import wintypes
 
 from padbridge.input import touch as shared
+from padbridge.windows import typing
 
 log = logging.getLogger("padbridge.input")
 
@@ -120,6 +121,9 @@ class WindowsTouch:
             if slot in self._places:
                 self._send(slot, UP)
                 self._places.pop(slot, None)
+
+    def type_key(self, keysym: int, pressed: bool) -> None:
+        typing.type_key(keysym, pressed)
 
     def _keep(self) -> None:
         while not self._closed:

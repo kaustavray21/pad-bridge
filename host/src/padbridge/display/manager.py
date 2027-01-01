@@ -9,7 +9,12 @@ from typing import Any
 
 from padbridge.diagnostics.status import Component
 from padbridge.display.consumer import ConsumerError, PipeWireConsumer
-from padbridge.display.displayconfig import MonitorInfo, virtual_monitors
+from padbridge.display.displayconfig import (
+    MonitorInfo,
+    current_state,
+    logical_area,
+    virtual_monitors,
+)
 from padbridge.display.mutter import MutterUnavailable, MutterVirtualMonitor
 
 log = logging.getLogger("padbridge.display")
@@ -79,6 +84,11 @@ class VirtualDisplay:
     @property
     def scale(self) -> float:
         return self._layout.scale if self._layout is not None else 1.0
+
+    def area(self) -> tuple[float, float, float, float] | None:
+        """The monitor's x, y, width, and height on the desktop."""
+        monitor = self.monitor
+        return logical_area(current_state(), monitor.connector) if monitor is not None else None
 
     @property
     def input_backend(self) -> Any:

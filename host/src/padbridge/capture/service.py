@@ -113,6 +113,11 @@ class VideoService:
         """Touch/pointer backend for the virtual monitor, or None (test source, failures)."""
         return self._display.input_backend if self._display is not None else None
 
+    def area(self) -> tuple[float, float, float, float] | None:
+        """Where the virtual monitor is on the desktop: x, y, width, height."""
+        display = self._display
+        return display.area() if display is not None else None
+
     @property
     def input_scale(self) -> float:
         return getattr(self._display, "scale", 1.0)

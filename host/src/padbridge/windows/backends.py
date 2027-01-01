@@ -7,6 +7,7 @@ from padbridge.windows.display import VirtualDisplay, physical_outputs
 from padbridge.windows.network import Announcer, Ask, NearbyBrowser
 from padbridge.windows.screens import be_dpi_aware
 from padbridge.windows.sound import AudioOutput, SoundOutputs, SystemVolume, play_command
+from padbridge.windows.text_focus import UiaTextFinder as TextFinder
 from padbridge.windows.touch import TouchInjector
 
 touch_detail = "direct touch"
@@ -33,6 +34,7 @@ __all__ = [
     "NearbyBrowser",
     "SoundOutputs",
     "SystemVolume",
+    "TextFinder",
     "TouchInjector",
     "VirtualDisplay",
     "capture_detail",

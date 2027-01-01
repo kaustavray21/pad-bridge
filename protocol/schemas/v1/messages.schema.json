@@ -28,6 +28,7 @@
       "audio_outputs",
       "audio_output",
       "open_url",
+      "text_focus",
       "second_screen_start",
       "second_screen_state",
       "second_screen_stop",
@@ -169,6 +170,9 @@
     },
     {
       "$ref": "#/$defs/pair_result"
+    },
+    {
+      "$ref": "#/$defs/text_focus"
     }
   ],
   "$defs": {
@@ -230,6 +234,7 @@
           "control.open_url",
           "display.second_screen",
           "audio.tablet_capture",
+          "input.text_focus",
           "input.stylus",
           "clipboard.text",
           "control.calibration"
@@ -1576,7 +1581,7 @@
     },
     "pair_request": {
       "type": "object",
-      "description": "Protocol 1.7, TLS only: ask to pair (\u00a75.5)",
+      "description": "Protocol 1.7, TLS only: ask to pair (§5.5)",
       "required": [
         "type",
         "protocol",
@@ -1712,6 +1717,59 @@
         "key": {
           "$ref": "#/$defs/b64_32"
         }
+      }
+    },
+    "text_focus": {
+      "type": "object",
+      "required": [
+        "type",
+        "active"
+      ],
+      "properties": {
+        "type": {
+          "const": "text_focus"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "tapped": {
+          "type": "boolean"
+        },
+        "rect": {
+          "type": "object",
+          "required": [
+            "x",
+            "y",
+            "w",
+            "h"
+          ],
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/normalized"
+            },
+            "y": {
+              "$ref": "#/$defs/normalized"
+            },
+            "w": {
+              "$ref": "#/$defs/normalized"
+            },
+            "h": {
+              "$ref": "#/$defs/normalized"
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "active": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "rect"
+        ]
       }
     }
   }

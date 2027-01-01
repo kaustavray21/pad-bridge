@@ -452,6 +452,35 @@ class HostConnectionTest {
         }
     }
 
+    @Test
+    fun aTextBoxReachesTheListenerAndTypingGoesOutInOrder() {
+        val conn = connect(Credentials("pad-01", key))
+        val host = FakeHostSide(server.accept(), key)
+        awaitState<ConnectionState.Connected>()
+        val rect = JSONObject().put("x", 0.5).put("y", 0.25).put("w", 0.1).put("h", 0.05)
+        fun focus(tapped: Boolean) = JSONObject().put("type", "text_focus").put("active", true).put("tapped", tapped).put("rect", rect)
+        fun next(wanted: (TextFocus?) -> Boolean) =
+            generateSequence { awaitState<ConnectionState.Connected>() }.first { wanted(it.textFocus) }.textFocus
+        host.send(focus(tapped = true))
+        assertEquals(TextFocus(0.5, 0.25, 0.1, 0.05, 1), next { it != null })
+        host.send(focus(tapped = false).put("rect", JSONObject(rect.toString()).put("y", 0.3)))
+        assertEquals(1, next { it?.y == 0.3 }?.tap) // the cursor moved; nobody tapped
+        host.send(JSONObject().put("type", "text_focus").put("active", false))
+        next { it == null }
+        host.send(focus(tapped = true))
+        assertEquals(2, next { it != null }?.tap)
+
+        conn.typeText("a")
+        conn.typeKey(0xFF08)
+        conn.typeText("B")
+        assertEquals("a", host.recvType("text").getString("text"))
+        val keys = List(2) { host.recvType("key") }
+        assertEquals(listOf(true, false), keys.map { it.getBoolean("pressed") })
+        assertEquals(listOf(0xFF08, 0xFF08), keys.map { it.getInt("keysym") })
+        val last = host.recvType("text")
+        assertEquals("B" to 4, last.getString("text") to last.getInt("seq"))
+    }
+
     /** A PC before protocol 1.8 does not say that it is another one. */
     @Test
     fun aCableToAnOlderOtherPcNeitherBlocksNorInterruptsWifi() {

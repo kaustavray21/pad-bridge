@@ -20,6 +20,7 @@ from padbridge.backends import (
     LayoutMemory,
     SoundOutputs,
     SystemVolume,
+    TextFinder,
     TouchInjector,
     desktop_warning,
     physical_outputs,
@@ -33,6 +34,7 @@ from padbridge.config import Config
 from padbridge.control import ControlServer
 from padbridge.diagnostics.status import Component, StatusFile, initial_components
 from padbridge.encode.probe import choose_encoder, probe_encoders
+from padbridge.input.text_focus import Rect
 from padbridge.known_devices import KnownDevice, KnownDevices
 from padbridge.mirror.relay import MirrorChoice, MirrorRelay
 from padbridge.pairing import KeyStore, default_state_dir
@@ -250,6 +252,10 @@ async def run_host(
                 wake.set()
             present = now
 
+    def monitor_area() -> Rect | None:
+        place = video.area() if video is not None else None
+        return Rect(*place) if place is not None else None
+
     relay = MirrorRelay() if use_display else None
     supervisor_ref: list[ReverseSupervisor | None] = [None]
 
@@ -288,6 +294,8 @@ async def run_host(
         bitrate_kbps=config.video.bitrate_kbps,
         set_bitrate=lambda kbps: video.set_bitrate(kbps) if video is not None else None,
         touch=lambda: touch,
+        text_finder=TextFinder if use_display else None,
+        monitor_area=monitor_area,
         volume=SystemVolume(),
         mirror=relay,
         mirror_choice=MirrorChoice(default_mirror_choice_path()),

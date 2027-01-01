@@ -15,6 +15,7 @@ if WINDOWS:
         LayoutMemory,
         SoundOutputs,
         SystemVolume,
+        TextFinder,
         TouchInjector,
         VirtualDisplay,
         capture_detail,
@@ -34,6 +35,7 @@ else:
     from padbridge.display.layout import LayoutMemory
     from padbridge.display.manager import VirtualDisplay
     from padbridge.display.outputs import physical_outputs
+    from padbridge.input.ibus_focus import IBusTextFinder as TextFinder
     from padbridge.input.touch import TouchInjector
     from padbridge.second_screen.session import pw_play_command as play_command
     from padbridge.transport.discovery import AvahiAnnouncer as Announcer
@@ -54,6 +56,7 @@ __all__ = [
     "LayoutMemory",
     "SoundOutputs",
     "SystemVolume",
+    "TextFinder",
     "TouchInjector",
     "VirtualDisplay",
     "capture_detail",

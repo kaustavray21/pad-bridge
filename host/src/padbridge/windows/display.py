@@ -132,6 +132,10 @@ class VirtualDisplay:
         screen = self._own()
         return (screen.x, screen.y) if screen is not None else (0, 0)
 
+    def area(self) -> tuple[float, float, float, float] | None:
+        touch = self._touch
+        return (*touch.origin, self.width, self.height) if touch is not None else None
+
     @property
     def input_backend(self) -> WindowsTouch | None:
         return self._touch
