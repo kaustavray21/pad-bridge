@@ -161,6 +161,7 @@ preview, so text looks reversed there; PadBridge only turns pictures and never m
 **GNOME's Camera app.** PipeWire looks at the devices once, at login, before PadBridge writes to them,
 and so does not take them for cameras. `padbridge camera` now adds them itself. Tested on Ubuntu
 with "PadBridge Camera": listed, pictures arrive, and the app that reads it is found, so it can follow
-the window. **Not yet tested** in the Camera app itself.
+the window. The Camera app itself works, reported by
+the user.
 
-Open: a bright room, the Camera app itself, long calls over Wi-Fi, and turning the tablet.
+Open: a bright room, long calls over Wi-Fi, and turning the tablet.
