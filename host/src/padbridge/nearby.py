@@ -67,6 +67,8 @@ class NearbyBrowser:
     """Lists announced apps while running. For a GLib main loop; ``on_change`` runs there.
     ``error`` says why nothing can be found, or is empty."""
 
+    KIND = APP_TYPE
+
     def __init__(self, on_change: Callable[[], None]) -> None:
         self._on_change = on_change
         self._bus: Any = None
@@ -74,7 +76,7 @@ class NearbyBrowser:
         self._browser: str | None = None
         self._owner: str | None = None  # Avahi's unique name on the bus
         self._resolvers: dict[tuple[int, str], str] = {}
-        self._found: dict[tuple[int, str], Nearby] = {}
+        self._found: dict[tuple[int, str], Any] = {}
         self.error = ""
 
     @property
@@ -90,7 +92,7 @@ class NearbyBrowser:
             self._bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
             # Prepare, subscribe, then Start: nothing found in between is missed.
             self._browser = self._prepare(
-                "ServiceBrowser", GLib.Variant("(iissu)", (ANY_INTERFACE, IPV4, APP_TYPE, "", 0))
+                "ServiceBrowser", GLib.Variant("(iissu)", (ANY_INTERFACE, IPV4, self.KIND, "", 0))
             )
             # GLib drops signals from a well-known name until it has looked up who owns it, and
             # Avahi answers from its cache before that. So subscribe to the owner itself.
@@ -171,10 +173,15 @@ class NearbyBrowser:
             self._on_change()
 
     def _on_resolver(self, signal: str, args: tuple[Any, ...]) -> None:
-        if signal != "Found":
+        if signal != "Found" or (args[0], args[2]) not in self._resolvers:
             return
-        interface, name, txt = args[0], args[2], parse_txt(args[9])
-        if (interface, name) not in self._resolvers or not DEVICE_ID.fullmatch(txt.get("id", "")):
-            return
-        self._found[interface, name] = Nearby(txt["id"], clean_name(name) or "Android device")
-        self._on_change()
+        entry = self._read(args[2], args[7], args[8], parse_txt(args[9]))
+        if entry is not None:
+            self._found[args[0], args[2]] = entry
+            self._on_change()
+
+    def _read(self, name: str, address: str, port: int, txt: dict[str, str]) -> Any:
+        """What to list for an announcement, or None to skip it."""
+        if not DEVICE_ID.fullmatch(txt.get("id", "")):
+            return None
+        return Nearby(txt["id"], clean_name(name) or "Android device")

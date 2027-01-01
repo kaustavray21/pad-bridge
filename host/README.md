@@ -56,6 +56,7 @@ make android-install            # build the app and install it on the tablet
 ```
 
 - Keys are stored in `~/.local/state/padbridge/pairing-keys.json` (mode 0600). The key is passed to `adb shell am broadcast` once during pairing, so it is briefly visible in the host's process list.
+- Without the cable, the second screen and the tablet's sound use Android's Wireless debugging (Android 11+). Switch it on in the tablet's Developer options; the PC must have been allowed for USB debugging once. PadBridge opens that connection when it is needed and closes it when the tablet disconnects.
 - The pairing receiver requires `android.permission.DUMP`, which the ADB shell holds but ordinary apps cannot obtain.
 - `run` only adds and removes its own `tcp:27200` reverse rule (never `--remove-all`) and re-adds it when the tablet is reconnected.
 - If host port 27200 is taken, the host listens on an ephemeral port and maps device port 27200 to it.

@@ -32,6 +32,7 @@ from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.second_screen import server_jar
 from padbridge.second_screen.session import SecondScreen, TabletSound
 from padbridge.transport.adb import Adb, AdbError
+from padbridge.transport.adb_wifi import WifiAdb
 from padbridge.transport.discovery import AvahiAnnouncer, AvahiAsk, host_id, host_name
 from padbridge.transport.identity import load_or_create
 from padbridge.transport.lan import LanListener, WirelessSwitch
@@ -239,9 +240,17 @@ async def run_host(
     relay = MirrorRelay() if use_display else None
     supervisor_ref: list[ReverseSupervisor | None] = [None]
 
-    def tablet_adb() -> Adb | None:
+    wifi_adb = WifiAdb()
+
+    async def tablet_adb() -> Adb:
+        """For the device of this session only: by its address on Wi-Fi, else the cable."""
+        active = server.active
+        if active is not None and active.lan:
+            return await asyncio.to_thread(wifi_adb.open, active.address)
         supervisor = supervisor_ref[0]
-        return supervisor.adb if supervisor is not None and supervisor.state == "ready" else None
+        if supervisor is None or supervisor.state != "ready":
+            raise AdbError("the device is not connected over adb")
+        return supervisor.adb
 
     try:
         own_id: str | None = host_id((await asyncio.to_thread(load_or_create)).fingerprint)
@@ -458,6 +467,8 @@ async def run_host(
         while not stop.is_set():
             wake.clear()
             await lan.update(wireless.on)
+            if wifi_adb.is_open and (server.active is None or not server.active.lan):
+                await asyncio.to_thread(wifi_adb.close)
             if supervisor:
                 await asyncio.to_thread(supervisor.check)
                 dirty.set()
@@ -554,6 +565,7 @@ async def run_host(
         await stop_asking()
         await lan.stop()
         await server.close()
+        await asyncio.to_thread(wifi_adb.close)
         if supervisor:
             await asyncio.to_thread(supervisor.remove)
         for sig in (signal.SIGINT, signal.SIGTERM):

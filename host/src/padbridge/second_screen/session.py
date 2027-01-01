@@ -22,7 +22,7 @@ from padbridge.mirror.relay import MirrorRelay
 from padbridge.second_screen import scrcpy
 from padbridge.second_screen.input import InputMapper
 from padbridge.second_screen.scrcpy import Options, ScrcpySession
-from padbridge.transport.adb import Adb
+from padbridge.transport.adb import Adb, AdbError
 
 log = logging.getLogger("padbridge.second_screen")
 
@@ -52,13 +52,15 @@ def display_spec(output: Output, quality: str, size: str = "compact") -> tuple[s
 
 
 SessionFactory = Callable[..., ScrcpySession]
+# The adb connection to the device of the current session; AdbError says why there is none.
+OpenAdb = Callable[[], Awaitable[Adb]]
 
 
 class SecondScreen:
     def __init__(
         self,
         relay: MirrorRelay,
-        adb: Callable[[], Adb | None],
+        adb: OpenAdb,
         jar: Callable[[], Path | None],
         *,
         session_factory: SessionFactory = ScrcpySession,
@@ -94,10 +96,14 @@ class SecondScreen:
 
     async def start(self, send: Send, output: Output, quality: str, size: str = "compact") -> None:
         await self.stop(None)
-        adb, jar = self._adb(), self._jar()
-        if adb is None or jar is None:
-            detail = NOT_READY if jar is None else "the tablet is not connected over adb"
-            await self._state(send, "failed", output.id, detail)
+        jar = self._jar()
+        if jar is None:
+            await self._state(send, "failed", output.id, NOT_READY)
+            return
+        try:
+            adb = await self._adb()
+        except AdbError as exc:
+            await self._state(send, "failed", output.id, str(exc))
             return
         spec, fps, bitrate = display_spec(output, quality, size)
         self._adb_now = adb
@@ -242,7 +248,7 @@ class TabletSound:
 
     def __init__(
         self,
-        adb: Callable[[], Adb | None],
+        adb: OpenAdb,
         jar: Callable[[], Path | None],
         *,
         session_factory: SessionFactory = ScrcpySession,
@@ -284,12 +290,14 @@ class TabletSound:
         self.output, self.state, self.detail = output, "starting", ""
         await self._stop_player()
         if self._session is None:
-            adb, jar = self._adb(), self._jar()
-            if adb is None or jar is None:
-                self.state, self.detail = (
-                    "failed",
-                    NOT_READY if jar is None else "no adb connection",
-                )
+            jar = self._jar()
+            if jar is None:
+                self.state, self.detail = "failed", NOT_READY
+                return
+            try:
+                adb = await self._adb()
+            except AdbError as exc:
+                self.state, self.detail = "failed", str(exc)
                 return
             session = self._factory(
                 adb, jar, Options(video=False, audio=True), on_pcm=self._push,

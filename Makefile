@@ -75,8 +75,8 @@ android-build: ## Build the Android app
 
 # Compiling is optional: Android would do it some night later, and pages open slowly until then.
 android-install: android-build ## Install the Android app on the connected device
-	adb install -r $(ANDROID_DIR)/app/build/outputs/apk/optimised/app-optimised.apk
-	-adb shell cmd package compile -m speed -f local.padbridge.client.debug
+	adb -d install -r $(ANDROID_DIR)/app/build/outputs/apk/optimised/app-optimised.apk
+	-adb -d shell cmd package compile -m speed -f local.padbridge.client.debug
 
 android-debug: ## Build the debug APK: quicker to build, slower to use
 	$(GRADLE) assembleDebug

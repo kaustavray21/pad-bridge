@@ -135,6 +135,11 @@ class Connection:
                 self.writer.write(data)
                 await self.writer.drain()
 
+    @property
+    def address(self) -> str:
+        peer = self.writer.get_extra_info("peername")
+        return peer[0] if peer else ""
+
     def describe(self) -> dict[str, Any]:
         """Session summary for the status snapshot (no secrets)."""
         assert self.session is not None

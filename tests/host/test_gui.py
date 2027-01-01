@@ -125,7 +125,7 @@ def test_installing_the_app_also_compiles_it(monkeypatch):
     ran = []
     monkeypatch.setattr(source, "run", lambda *cmd: ran.append(cmd) or "")
     assert source.install_app() == ""
-    assert ran[0] == ("adb", "install", "-r", str(source.APK))
+    assert ran[0] == ("adb", "-d", "install", "-r", str(source.APK))
     assert "compile" in ran[1]
     assert ran[1][-1] == Config().android_package
 

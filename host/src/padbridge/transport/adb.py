@@ -20,6 +20,11 @@ class Device:
     state: str
 
 
+def over_network(serial: str) -> bool:
+    """True for adb over Wi-Fi: "address:port", or the name adb's own search gives it."""
+    return ":" in serial or "._adb" in serial
+
+
 class Adb:
     def __init__(
         self, adb: str = "adb", serial: str | None = None, runner: Runner = subprocess.run
@@ -62,8 +67,12 @@ class Adb:
                 found.append(Device(parts[0], parts[1]))
         return found
 
+    def is_connected(self) -> bool:
+        return Device(self.serial or "", "device") in self.devices()
+
     def select_device(self) -> str:
-        """Pick the configured serial, or the only authorised device. Sets self.serial."""
+        """Pick the configured serial, or the only authorised device on a cable. Sets
+        self.serial. Devices over Wi-Fi do not count: they have a route of their own."""
         devices = self.devices()
         if self.serial:
             match = [d for d in devices if d.serial == self.serial]
@@ -72,6 +81,7 @@ class Adb:
             if match[0].state != "device":
                 raise AdbError(f"tablet state is {match[0].state!r}; authorise USB debugging")
             return self.serial
+        devices = [d for d in devices if not over_network(d.serial)]
         ready = [d for d in devices if d.state == "device"]
         if not ready:
             if any(d.state == "unauthorized" for d in devices):
@@ -81,6 +91,19 @@ class Adb:
             raise AdbError("more than one ADB device; set adb_serial or pass --serial")
         self.serial = ready[0].serial
         return self.serial
+
+    def connect(self, address: str, timeout: float) -> bool:
+        """Open adb over Wi-Fi and use it from now on; False when it was open already."""
+        self.serial = address
+        out = self._run("connect", address, device=False, timeout=timeout)
+        if "connected to" not in out:  # adb reports failures with exit code 0
+            raise AdbError(self._redact(out.strip() or "no answer"))
+        return "already" not in out
+
+    def disconnect(self) -> None:
+        if self.serial:
+            with contextlib.suppress(AdbError):  # it may have left on its own
+                self._run("disconnect", self.serial, device=False)
 
     def reverse(self, device_port: int, host_port: int) -> None:
         self._run("reverse", f"tcp:{device_port}", f"tcp:{host_port}")

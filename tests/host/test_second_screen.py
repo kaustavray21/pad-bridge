@@ -13,6 +13,8 @@ from padbridge.protocol.video import AccessUnit
 from padbridge.second_screen import scrcpy
 from padbridge.second_screen.input import InputMapper
 from padbridge.second_screen.session import SecondScreen, TabletSound, display_spec
+from padbridge.transport.adb import AdbError
+from padbridge.transport.adb_wifi import TURN_ON
 from padbridge.transport.server import HostServer
 
 from tests.host.test_audio_outputs import FakeSound
@@ -122,6 +124,10 @@ class FakeSession:
         self.stopped = True
 
 
+async def cable():
+    return object()
+
+
 @pytest.fixture
 def harness(tmp_path):
     FakeSession.instances.clear()
@@ -134,10 +140,8 @@ def harness(tmp_path):
     def player(_sink):
         return [sys.executable, "-c", script]
 
-    second = SecondScreen(relay, lambda: object(), lambda: tmp_path, session_factory=FakeSession)
-    sound = TabletSound(
-        lambda: object(), lambda: tmp_path, session_factory=FakeSession, player=player
-    )
+    second = SecondScreen(relay, cable, lambda: tmp_path, session_factory=FakeSession)
+    sound = TabletSound(cable, lambda: tmp_path, session_factory=FakeSession, player=player)
     server = HostServer(KEYS.get, port=0, heartbeat_ms=2000, mirror=relay, sound=FakeSound(),
                         second_screen=second, tablet_sound=sound)  # fmt: skip
     return server, out, record
@@ -232,5 +236,25 @@ async def test_tablet_sound_plays_on_a_pc_output_and_comes_back(harness):
         state = await tablet.recv_until("tablet_audio_state")
         assert state["state"] == "tablet" and fake.stopped
         tablet.close()
+    finally:
+        await server.close()
+
+
+async def test_both_modes_say_what_is_wrong_when_adb_cannot_be_opened(harness, tmp_path):
+    server, _, _ = harness
+
+    async def off():
+        raise AdbError(TURN_ON)
+
+    server.second_screen._adb = server.tablet_sound._adb = off
+    await server.start()
+    await server.set_displays([TV])
+    try:
+        tablet, _ = await connect(server)
+        await tablet.send({"type": "second_screen_start", "display": "HDMI-1"})
+        state = await tablet.recv_until("second_screen_state")
+        assert (state["state"], state["detail"]) == ("failed", TURN_ON)
+        await server.tablet_sound.choose("speakers")
+        assert (server.tablet_sound.state, server.tablet_sound.detail) == ("failed", TURN_ON)
     finally:
         await server.close()

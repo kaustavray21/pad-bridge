@@ -8,11 +8,16 @@ with no wait over 100 ms (8 s test; the video target is 16).
 **To watch:** once, with the C4 build and the cable out, the app did not reconnect after a
 host restart. The cause was not found; the C5 build did not repeat it, but was only tried
 with the cable in and its USB route removed.
-Not yet tried: mirroring over Wi-Fi, and long sessions.
+Mirroring over Wi-Fi works (24 s, no dropped frames, with a 6 s dip under 5 fps).
+Not yet tried: long sessions.
 **Q1, Q2, and D1 are done** (`investigations/exp-007.md`). In real use without the cable, 5 GHz
 is smooth; the home 2.4 GHz network freezes now and then, which the app cannot fix.
-The second screen does not work over Wi-Fi yet; that is E1. A trial over adb Wi-Fi worked.
-Next: D2, D3, then F, E, G.
+**E1 is done:** the second screen runs without the cable. The tablet already trusted the PC from
+USB debugging, so no code was needed. A device that never had the cable is told to connect it
+once; pairing with Android's own code is not built.
+On the Pad Go over 2.4 GHz, with constant scrolling: up to 60 fps, but pauses, a round trip of up
+to 0.3-0.4 s, and dropped frames, in Balanced as in Smooth. So D2 should cover the second screen too.
+Next: D2, D3, then F, G.
 Baseline on `main`: lint, 384 host tests,
 11 smoke tests, and the Android unit tests pass.
 

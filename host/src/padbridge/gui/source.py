@@ -71,11 +71,12 @@ def run(*cmd: str) -> str:
 
 def install_app() -> str:
     """Blocking: "" once the app is on the device, else what went wrong."""
-    if error := run("adb", "install", "-r", str(APK)):
+    if error := run("adb", "-d", "install", "-r", str(APK)):
         return error
     # Android would compile the app some night later; until then its pages open slowly.
     # The app works without this, so a failure here is not an error.
-    run("adb", "shell", "cmd", "package", "compile", "-m", "speed", "-f", Config().android_package)
+    package = Config().android_package
+    run("adb", "-d", "shell", "cmd", "package", "compile", "-m", "speed", "-f", package)
     return ""
 
 
