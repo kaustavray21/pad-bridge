@@ -59,6 +59,11 @@ def message(rect: Rect | None, area: Rect) -> dict[str, Any]:
     }}  # fmt: skip
 
 
+def _off(rect: Rect | None, area: Rect) -> bool:
+    """No text box, or one on another monitor."""
+    return rect is None or not area.holds(rect.x, rect.y + rect.h / 2)
+
+
 class TextWatch:
     """For one connection. ``area`` is the client's monitor on the desktop."""
 
@@ -105,6 +110,7 @@ class TextWatch:
         self._task = asyncio.create_task(self._follow(*tap))
 
     async def _follow(self, x: float, y: float, mark: int) -> None:
+        missing = 0
         try:
             for wait in self._look_after:
                 await asyncio.sleep(wait)
@@ -113,15 +119,20 @@ class TextWatch:
                     continue
                 at = (area.x + x * area.w, area.y + y * area.h)
                 rect = await asyncio.to_thread(self._finder.find, *at, mark)
-                if rect is not None and area.holds(rect.x, rect.y + rect.h / 2):
+                if rect is not None and not _off(rect, area):
                     await self._show(rect, area, tapped=True)
                     break
+                if self.shown is not None:
+                    left = _off(await asyncio.to_thread(self._finder.current), area)
+                    missing = missing + 1 if left else 0
+                    if missing > 1:  # the tap took the cursor away; no need to look longer
+                        await self._show(None, area)
             missing = 0
             while self.shown is not None:
                 await asyncio.sleep(self._watch_seconds)
                 area = await asyncio.to_thread(self._area)
                 rect = await asyncio.to_thread(self._finder.current)
-                if area is None or rect is None or not area.holds(rect.x, rect.y + rect.h / 2):
+                if area is None or rect is None or _off(rect, area):
                     missing += 1  # the cursor is nowhere for a moment while it changes boxes
                     if missing > 1:
                         await self._show(None, area or Rect(0, 0, 1, 1))

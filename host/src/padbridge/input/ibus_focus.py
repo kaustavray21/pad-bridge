@@ -61,7 +61,8 @@ class CursorState:
             if context == self._context:
                 self._context = None
         elif member == "FocusIn":
-            self._context = context
+            # GNOME repeats the place of the box before; the new one's follows.
+            self._context, self._rect = context, None
         else:
             rect = Rect(*args)
             # The place is reset just before the focus goes; nobody types at a box of no size.
@@ -87,6 +88,7 @@ class IBusTextFinder:
     def __init__(self) -> None:
         self._state = CursorState()
         self._bus: Any = None
+        self._filter = 0
         self._complained = False
 
     def open(self) -> None:
@@ -111,7 +113,7 @@ class IBusTextFinder:
         bus = Gio.DBusConnection.new_for_address_sync(
             where, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, None
         )
-        bus.add_filter(self._on_message)
+        self._filter = bus.add_filter(self._on_message)
         for member in MEMBERS:
             rule = f"type='method_call',interface='{INTERFACE}',member='{member}'"
             bus.call_sync(
@@ -141,4 +143,5 @@ class IBusTextFinder:
     def close(self) -> None:
         bus, self._bus = self._bus, None
         if bus is not None:
+            bus.remove_filter(self._filter)
             bus.close_sync(None)

@@ -72,6 +72,19 @@ async def test_a_tap_in_a_text_box_is_reported_until_the_cursor_leaves(watch):
     assert watch.sent[2] == HIDDEN
 
 
+@pytest.mark.parametrize("now", [None, Rect(10, 10, 50, 20)])  # no box, or on another monitor
+async def test_a_tap_that_takes_the_cursor_away_reports_that_at_once(watch, now):
+    watch._look_after, watch._watch_seconds = (0, 0.01, 0.01, 9), 9
+    watch.touched(contact("down"))
+    watch.touched(contact("up"))
+    await until(lambda: watch.sent)
+    watch.finder.box = now
+    watch.touched(contact("down", y=0.9))
+    watch.touched(contact("up", y=0.9))
+    await until(lambda: len(watch.sent) == 2)
+    assert watch.sent[1] == HIDDEN
+
+
 async def test_each_tap_reports_again_so_a_closed_keyboard_comes_back(watch):
     for count in (1, 2):
         watch.touched(contact("down"))
@@ -141,6 +154,18 @@ def test_gnome_names_the_box_with_the_cursor():
     assert state.current() is not None
     state.call("/ctx2", "FocusOut")
     assert state.current() is None
+
+
+def test_a_closed_window_does_not_leave_its_box_behind():
+    state, now = cursor()
+    for member, args in [
+        ("SetCursorLocation", (48, 126, 0, 36)), ("SetCursorLocation", (0, 0, 0, 0)),
+        ("FocusOut", ()), ("SetCursorLocation", (48, 126, 0, 36)), ("FocusIn", ()),
+    ]:  # fmt: skip
+        state.call("/c", member, args)
+    now[0] = 1
+    assert state.current() is None
+    assert state.find(130, 0) is None
 
 
 def test_an_empty_place_means_no_box():
