@@ -21,6 +21,7 @@ from padbridge.diagnostics.status import Component, status_message
 from padbridge.display.outputs import Output, displays_message
 from padbridge.input.touch import TouchInjector
 from padbridge.mirror.relay import MirrorChoice, MirrorRelay
+from padbridge.platform import WINDOWS
 from padbridge.protocol.errors import ProtocolError
 from padbridge.protocol.framing import Channel, Frame, FrameDecoder, encode_frame
 from padbridge.protocol.handshake import (
@@ -100,9 +101,12 @@ class Connection:
             # On a slow link, frames must wait in the video feed, which can drop them and
             # is watched by BitrateControl, not in the socket.
             writer.transport.set_write_buffer_limits(high=1)  # 0 would count an empty one as full
-            writer.get_extra_info("socket").setsockopt(
-                socket.IPPROTO_TCP, socket.TCP_NOTSENT_LOWAT, LAN_UNSENT_BYTES
+            option = (
+                (socket.SOL_SOCKET, socket.SO_SNDBUF)  # the nearest thing there
+                if WINDOWS
+                else (socket.IPPROTO_TCP, socket.TCP_NOTSENT_LOWAT)
             )
+            writer.get_extra_info("socket").setsockopt(*option, LAN_UNSENT_BYTES)
         self.reader = reader
         self.writer = writer
         self.decoder = FrameDecoder()

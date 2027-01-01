@@ -12,6 +12,7 @@ from padbridge.config import Config
 from padbridge.control import run_command
 from padbridge.diagnostics.status import Component, StatusFile
 from padbridge.pairing import KeyStore
+from padbridge.platform import WINDOWS
 from padbridge.protocol.errors import ProtocolError
 from padbridge.transport.adb import AdbError
 from padbridge.transport.lan import Address, WirelessSwitch
@@ -67,6 +68,8 @@ class FakeAsk:
 
 @pytest.fixture
 async def host(tmp_path, monkeypatch):
+    if WINDOWS:
+        pytest.skip("the host does not run on Windows yet")
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(app, "Adb", NoAdb)
     monkeypatch.setattr(app, "VideoService", FakeVideo)

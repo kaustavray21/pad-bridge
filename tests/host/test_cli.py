@@ -2,8 +2,10 @@ import json
 import subprocess
 import sys
 
+import pytest
 from padbridge import __version__
 from padbridge.cli import main
+from padbridge.platform import WINDOWS
 
 
 def test_version_command(capsys):
@@ -30,6 +32,7 @@ def test_bad_config_exits_2(tmp_path, capsys):
     assert "loopback" in capsys.readouterr().err
 
 
+@pytest.mark.skipif(WINDOWS, reason="the host does not run on Windows yet")
 def test_run_serves_until_sigterm_then_exits_cleanly(tmp_path):
     import signal
     import socket
