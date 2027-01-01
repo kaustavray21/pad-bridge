@@ -133,13 +133,59 @@ row, with tests.
 | A6 | **Real-world tests.** A TV or second monitor, lock screen, sleep, administrator programs, Intel graphics, Windows 10 | Each has a result in §10 or a fix |
 | A7 | **Releases.** GitHub builds the setup file and the Android app for each version; the window says when a newer one exists | A tag gives both files; needs the Android signing key as a GitHub secret |
 
-**Two PCs (A1).** A tablet paired with two PCs joins the one that is ready first and stays there,
-so restarting one PC hands the tablet to the other. An app already connected also ignores
-Connect from a second PC (PROTOCOL.md §1.2). Today's answer is to choose the PC on the tablet
-under Devices. A "preferred PC" would solve it, but is a change to the Android app.
+**Two PCs (A1).** Decided on 2027-01-01: the tablet stays with the PC chosen on the tablet, and
+never moves by itself. The change is in the Android app and the shared host code, planned in
+`ONE_PC_PLAN.md` on the branch `feat/one-pc`.
 
 **Decisions for the owner**
 
-1. Preferred PC in the Android app: yes or no. Default: no, the app stays as it is.
-2. A paid signing certificate, so that Windows does not warn at setup. Default: no.
-3. Windows 10: default is to test it in A6 and support it only if nothing has to change.
+1. A paid signing certificate, so that Windows does not warn at setup. Default: no.
+2. Windows 10: default is to test it in A6 and support it only if nothing has to change.
+
+## 12. Next: search only when asked, and a modern window
+
+This comes before A2-A7. The Ubuntu session works on `feat/one-pc` (Android app, shared host code,
+Ubuntu window); this branch changes only `host/src/padbridge/windows/` and its tests, and merges
+`feat/one-pc`. So neither session edits the other's files.
+
+### Search
+
+Today `DevicesPage.showEvent` starts the search whenever the page is visible, and it is the first
+page, so it searches as long as the window is open.
+
+- **Search** button beside "Nearby", with the shared `Search` from `feat/one-pc` (its step O5): 30 s,
+  then it stops and says "Search again". The results stay until the page is left. Hiding,
+  minimising, or closing the window ends the search; connecting and pairing too.
+- The spinner is shown only while it searches.
+- Paired devices have Connect without a search. If the tablet uses another PC, the window says that
+  the question is on the tablet.
+
+### Look
+
+What makes today's window look plain: flat grey areas with outlines everywhere, small text, a
+title bar that does not belong to the page, a scroll bar that is always there, the same status
+card on two pages, and nothing that moves.
+
+| Step | Commit | Done when |
+|---|---|---|
+| M1 | `feat(windows): a window that looks like Windows 11` | Mica behind the side bar and title bar, dark title bar in dark mode, rounded corners; the same plain colours as now where Windows has no Mica or transparency is off |
+| M2 | `feat(windows): colours, type, and spacing` | One scale for text (28/20/14/12) and for spacing (4, 8, 12, 16, 24); Windows' own accent colour with enough contrast in both modes (4.5:1 for text); cards set apart by tone, not by outlines |
+| M3 | `feat(windows): new navigation` | An accent bar that slides to the open page, filled icon for the open page, connection status with the device's name at the bottom |
+| M4 | `feat(windows): a Devices page worth opening` | One large card for the connected device: a drawing of the tablet, its name, USB or Wi-Fi, delay and frame rate as small labels, Disconnect. Without one: what to do next, with one main button. The card is no longer repeated on Display |
+| M5 | `feat(windows): search only when asked` | See above |
+| M6 | `feat(windows): motion` | Pages fade in, switches and choices glide, 120-200 ms; nothing moves when Windows' animation effects are off |
+| M7 | `feat(windows): details` | Thin scroll bar that shows on use, pairing and question dialogs in the same style, tray menu, empty pages, tooltips |
+| M8 | `docs: show the Windows window` | Screenshots in light and dark in `host/README.md` |
+
+Every step is checked at 100% and 150% scaling, 500 px wide, light and dark, by keyboard only, and
+with Narrator's names intact. Before and after pictures of M4 go to the owner before M6.
+The window must still open in under 2 s, and use no noticeable processor time when idle.
+
+**Risk:** Mica needs a see-through Qt window, which can flicker or turn black on some graphics
+drivers. It is tried for a short time in M1; if it is not reliable, the plain colours stay.
+
+### Done
+
+1. The checks in `ONE_PC_PLAN.md` §6 pass with this laptop as A and as B.
+2. With the window open for 5 minutes, no search traffic after the 30 s.
+3. All tests pass on Windows and Ubuntu.
