@@ -23,7 +23,7 @@ class PairingReceiver : BroadcastReceiver() {
         val fingerprint = intent.getStringExtra("host_fp")?.takeIf { it.matches(Regex("[0-9a-f]{64}")) }
             ?.let { hex -> ByteArray(32) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() } }
         val name = intent.getStringExtra("host_name").orEmpty().filterNot(Char::isISOControl).take(64)
-        val saved = valid && PcStore(context).add(Pc(Credentials(keyId!!, key!!, fingerprint), name))
+        val saved = valid && PcStore(context).add(Pc(Credentials(keyId!!, key!!, fingerprint), name), chosen = false)
         resultCode = if (saved) Activity.RESULT_OK else Activity.RESULT_CANCELED
         Log.i(TAG, if (saved) "paired $keyId" else "rejected pairing intent")
     }

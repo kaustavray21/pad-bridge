@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -101,7 +100,7 @@ private fun PcRow(pc: PcEntry, actions: UiActions, onForget: () -> Unit) {
                 )
             }
             if (!buttonBelow) PcButton(pc, actions)
-            if (pc.keyId != null) PcMenu(pc, pc.keyId, actions, onForget)
+            if (pc.keyId != null) PcMenu(pc, onForget)
         }
         if (buttonBelow) Box(Modifier.padding(start = 24.dp + Space.m)) { PcButton(pc, actions) }
     }
@@ -122,16 +121,11 @@ private fun PcButton(pc: PcEntry, actions: UiActions) {
 }
 
 @Composable
-private fun PcMenu(pc: PcEntry, keyId: String, actions: UiActions, onForget: () -> Unit) {
+private fun PcMenu(pc: PcEntry, onForget: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, "Options for ${pc.name}") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text("Connect automatically: " + if (pc.auto) "on" else "off") },
-                trailingIcon = { if (pc.auto) Icon(Icons.Rounded.Check, null) },
-                onClick = { open = false; actions.setAuto(keyId, !pc.auto) },
-            )
             DropdownMenuItem(text = { Text("Forget") }, onClick = { open = false; onForget() })
         }
     }

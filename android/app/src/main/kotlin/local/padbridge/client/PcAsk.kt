@@ -20,8 +20,8 @@ data class PcAsk(val action: String, val pcName: String, val hostId: String, val
             return PcAsk(action, name, text("id"), address)
         }
 
-        /** The paired PC to connect to because of [ask]; never one that would replace a working connection. */
-        fun pcToConnect(ask: PcAsk, pcs: List<Pc>, connected: Boolean): Pc? =
-            if (ask.action != CONNECT || connected) null else pcs.firstOrNull { it.hostId == ask.hostId }
+        /** The PC to connect to because of [ask]: only the [selected] one may come without a question. */
+        fun pcToConnect(ask: PcAsk, pcs: List<Pc>, selected: String?, connected: Boolean): Pc? =
+            if (ask.action != CONNECT || connected) null else pcs.firstOrNull { it.hostId == ask.hostId && it.keyId == selected }
     }
 }

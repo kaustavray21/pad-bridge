@@ -14,7 +14,7 @@ data class Pc(
     val address: HostAddress? = null,
     /** When it was last connected, in milliseconds since 1970; 0 if never. */
     val lastUsed: Long = 0,
-    /** Connect to it without being asked. */
+    /** Only read to select a PC after the update from versions that knew no selected one. */
     val auto: Boolean = true,
 ) {
     val keyId: String get() = credentials.keyId
@@ -29,6 +29,18 @@ object PcBook {
         val kept = new.copy(name = new.name.ifEmpty { old?.name.orEmpty() }, address = new.address ?: old?.address, auto = old?.auto ?: true)
         return pcs.filter { it !== old && it.keyId != new.keyId } + kept
     }
+
+    /**
+     * The selected PC after [new] was added to [before]. Pairing with a code selects it
+     * ([chosen]); over USB the PC started it, so it may only fill an empty place.
+     */
+    fun selectedAfter(before: List<Pc>, selected: String?, new: Pc, chosen: Boolean): String {
+        val current = before.firstOrNull { it.keyId == selected } ?: return new.keyId
+        return if (chosen || samePc(current.credentials, new.credentials)) new.keyId else current.keyId
+    }
+
+    /** For versions that connected to any PC by themselves: the one used last, or the newest. */
+    fun firstSelected(pcs: List<Pc>): String? = pcs.filter { it.auto }.sortedBy { it.lastUsed }.lastOrNull()?.keyId
 
     /** The key that a new pairing with the PC [hostId] makes useless. */
     fun replacedBy(pcs: List<Pc>, hostId: String): String? = pcs.firstOrNull { it.hostId == hostId }?.keyId

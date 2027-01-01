@@ -21,12 +21,11 @@ data class PcEntry(
     val keyId: String? = null,
     /** Where it announces itself now. */
     val address: HostAddress? = null,
-    val auto: Boolean = true,
 )
 
 /**
  * Paired PCs, the most useful first, then the others found on this network.
- * [wanted] is the key of the PC the user chose and that has not answered yet.
+ * [wanted] is the key of the selected PC while it has not answered yet.
  */
 fun pcList(pcs: List<Pc>, found: List<FoundPc>, state: ConnectionState, wanted: String?, now: Long, zone: ZoneId): List<PcEntry> {
     val connected = state as? ConnectionState.Connected
@@ -40,7 +39,7 @@ fun pcList(pcs: List<Pc>, found: List<FoundPc>, state: ConnectionState, wanted: 
             here != null -> PcState.AVAILABLE to "Available"
             else -> PcState.OFFLINE to lastSeen(pc.lastUsed, now, zone)
         }
-        PcEntry(shown, pc.name.ifEmpty { here?.name ?: "PC" }, detail, pc.keyId, here?.address, pc.auto)
+        PcEntry(shown, pc.name.ifEmpty { here?.name ?: "PC" }, detail, pc.keyId, here?.address)
     }
     val known = pcs.mapNotNull { it.hostId }.toSet()
     val new = found.filter { it.id !in known }.sortedBy { it.name.lowercase(Locale.ROOT) }

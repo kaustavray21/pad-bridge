@@ -232,7 +232,7 @@ class PadBridgeService : Service() {
         attempt = Pairing(
             address, identity.describe(), replaces = { PcBook.replacedBy(store.load(), Credentials.hostIdOf(it)) }, newSocket = network::socket,
             onPaired = { creds, name ->
-                store.add(Pc(creds, name, address, System.currentTimeMillis())).also { saved ->
+                store.add(Pc(creds, name, address, System.currentTimeMillis()), chosen = true).also { saved ->
                     if (saved) main.post { connectTo(creds.keyId) }
                 }
             },
@@ -307,14 +307,15 @@ class PadBridgeService : Service() {
         if (paused && listeners.isEmpty()) stopSelf()
     }
 
-    /** The PC the user chose, until something connects; and whether they disconnected. */
-    @Volatile var chosen: String? = null
-        private set
+    /** The user disconnected: the selected PC stays selected, but is not connected to. */
     @Volatile private var paused = false
+
+    /** The PC to connect to as soon as it answers; null if none, or while disconnected by the user. */
+    val awaited: String? get() = if (paused || state is ConnectionState.Connected) null else store.selected()
 
     private fun attempts(): List<Attempt>? {
         val pcs = store.load().ifEmpty { return null }
-        return ConnectPlan.steps(pcs, finder.found, chosen, paused).map { step ->
+        return ConnectPlan.steps(pcs, finder.found, store.selected(), paused).map { step ->
             val route = step.address?.let { LanRoute(it, step.pcs.single().credentials.fingerprint!!, network::socket) } ?: UsbRoute()
             Attempt(route, step.pcs.map { it.credentials })
         }
@@ -330,10 +331,10 @@ class PadBridgeService : Service() {
         announcer.restart()
     }
 
-    /** Connect to this PC now, leaving another one if needed. */
+    /** Selects this PC and connects to it now, leaving another one if needed. */
     fun connectTo(keyId: String) {
+        store.select(keyId)
         if ((state as? ConnectionState.Connected)?.session?.keyId == keyId) return
-        chosen = keyId
         paused = false
         connection.replan()
     }
@@ -341,25 +342,18 @@ class PadBridgeService : Service() {
     /** Stay disconnected until the user connects again or reopens the app. */
     fun disconnect() {
         mirror?.stop("disconnected on the tablet")
-        chosen = null
         paused = true
         connection.replan()
     }
 
-    fun setAuto(keyId: String, on: Boolean) {
-        store.setAuto(keyId, on)
-        connection.retryNow()
-    }
-
     fun forget(keyId: String) {
         store.forget(keyId)
-        if (chosen == keyId) chosen = null
         if ((state as? ConnectionState.Connected)?.session?.keyId == keyId) connection.replan() else connection.retryNow()
     }
 
     private fun onAsks(found: List<PcAsk>) {
         val connected = state is ConnectionState.Connected
-        found.firstNotNullOfOrNull { PcAsk.pcToConnect(it, store.load(), connected) }?.let { connectTo(it.keyId) }
+        found.firstNotNullOfOrNull { PcAsk.pcToConnect(it, store.load(), store.selected(), connected) }?.let { connectTo(it.keyId) }
         val ask = found.firstOrNull { it.action == PcAsk.PAIR && it.hostId !in refusedPcs }
         if (ask == pairAsk) return
         pairAsk = ask
@@ -374,9 +368,10 @@ class PadBridgeService : Service() {
         if (pair) pairWith(ask.address) else refusedPcs += ask.hostId
     }
 
-    /** A paired PC just appeared on the network: do not wait for the next attempt. */
+    /** The awaited PC just appeared on the network: do not wait for the next attempt. */
     private fun onFound(pcs: List<FoundPc>) {
-        if (state !is ConnectionState.Connected && store.load().any { pc -> pcs.any { it.id == pc.hostId } }) connection.retryNow()
+        val wanted = awaited?.let { key -> store.load().firstOrNull { it.keyId == key } }
+        if (wanted != null && pcs.any { it.id == wanted.hostId }) connection.retryNow()
         listeners.forEach { it.onPcsFound(pcs) }
     }
 
@@ -387,7 +382,6 @@ class PadBridgeService : Service() {
             if (!choosingPc) finder.stop()
             val session = newState.session
             if (before?.session?.sessionId != session.sessionId) {
-                chosen = null // not on every update: a late one from the old PC must not undo a choice
                 store.used(session.keyId, session.hostId, session.hostName, newState.address)
             }
         } else {

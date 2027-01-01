@@ -24,12 +24,15 @@ class PcAskTest {
     }
 
     @Test
-    fun aRequestToConnectNeedsAPairedPcAndNoWorkingConnection() {
+    fun onlyTheSelectedPcMayCallTheDeviceOver() {
         val desk = Pc(Credentials("pad-1", ByteArray(32), hostId = "d".repeat(16)))
+        val laptop = Pc(Credentials("pad-2", ByteArray(32), hostId = "a".repeat(16)))
         val connect = ask("do" to "connect")!!
-        assertEquals(desk, PcAsk.pcToConnect(connect, listOf(desk), connected = false))
-        assertNull(PcAsk.pcToConnect(connect, listOf(desk), connected = true))
-        assertNull(PcAsk.pcToConnect(connect, emptyList(), connected = false))
-        assertNull(PcAsk.pcToConnect(ask()!!, listOf(desk), connected = false))
+        assertEquals(desk, PcAsk.pcToConnect(connect, listOf(laptop, desk), "pad-1", connected = false))
+        assertNull(PcAsk.pcToConnect(connect, listOf(laptop, desk), "pad-2", connected = false))
+        assertNull(PcAsk.pcToConnect(connect, listOf(laptop, desk), null, connected = false))
+        assertNull(PcAsk.pcToConnect(connect, listOf(desk), "pad-1", connected = true))
+        assertNull(PcAsk.pcToConnect(connect, emptyList(), "pad-1", connected = false))
+        assertNull(PcAsk.pcToConnect(ask()!!, listOf(desk), "pad-1", connected = false))
     }
 }

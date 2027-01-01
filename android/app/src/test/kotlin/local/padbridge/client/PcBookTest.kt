@@ -57,4 +57,25 @@ class PcBookTest {
         assertEquals(listOf("pad-1"), PcBook.fromJson(text).map { it.keyId })
         assertEquals(emptyList<Pc>(), PcBook.fromJson("{"))
     }
+
+    @Test
+    fun pairingWithACodeSelectsThePcButPairingOverUsbOnlyFillsAnEmptyPlace() {
+        val tv = Pc(creds("pad-3", 3), "tv")
+        val two = listOf(desk, laptop)
+        assertEquals("pad-3", PcBook.selectedAfter(two, desk.keyId, tv, chosen = true))
+        assertEquals(desk.keyId, PcBook.selectedAfter(two, desk.keyId, tv, chosen = false))
+        assertEquals("pad-3", PcBook.selectedAfter(two, null, tv, chosen = false))
+        assertEquals("pad-3", PcBook.selectedAfter(two, "forgotten", tv, chosen = false))
+        // The chosen PC got a new key: it is still the chosen one.
+        assertEquals("pad-9", PcBook.selectedAfter(two, laptop.keyId, Pc(creds("pad-9", 2)), chosen = false))
+    }
+
+    @Test
+    fun theUpdateSelectsThePcUsedLastAmongThoseThatConnectedByThemselves() {
+        fun pc(n: Int, used: Long, auto: Boolean = true) = Pc(creds("k$n", n), lastUsed = used, auto = auto)
+        assertEquals("k2", PcBook.firstSelected(listOf(pc(1, 5), pc(2, 9), pc(3, 99, auto = false))))
+        assertEquals("k2", PcBook.firstSelected(listOf(pc(1, 0), pc(2, 0)))) // never used: the newest
+        assertEquals(null, PcBook.firstSelected(listOf(pc(3, 99, auto = false))))
+        assertEquals(null, PcBook.firstSelected(emptyList()))
+    }
 }

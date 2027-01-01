@@ -241,7 +241,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     private fun showPcs() {
         val s = service ?: return
         if (screen != Screen.DEVICES) return
-        val pcs = pcList(s.pcs(), s.finder.found, state, s.chosen, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
+        val pcs = pcList(s.pcs(), s.finder.found, state, s.awaited, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
         ui = ui.copy(pcs = pcs, wifi = s.onNetwork, pairing = s.pairingState)
     }
 
@@ -301,11 +301,6 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
     override fun connectTo(keyId: String) {
         service?.connectTo(keyId)
-        showPcs()
-    }
-
-    override fun setAuto(keyId: String, on: Boolean) {
-        service?.setAuto(keyId, on)
         showPcs()
     }
 

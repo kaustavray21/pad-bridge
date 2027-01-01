@@ -29,8 +29,8 @@ class Credentials(
 /** One thing to try: a [route], and the PCs that may answer there. */
 class Attempt(val route: Route, val pcs: List<Credentials>)
 
-/** A PC answered, but none of the keys is for it. */
-class UnknownPcException : IOException("the PC on the cable is not paired with this device")
+/** A PC answered, but it is not one that is wanted now. */
+class UnknownPcException : IOException("the cable leads to another PC")
 
 sealed interface ConnectionState {
     data object NotPaired : ConnectionState
@@ -310,7 +310,11 @@ class HostConnection(
                     return retryDelayMs
                 }
                 if (e is ProtocolException) {
-                    chosen?.let { done += it.keyId }
+                    val sure = route.address != null || identified
+                    if (sure) chosen?.let { done += it.keyId }
+                    // A PC that does not say who it is may be another one. The wanted PC can still
+                    // answer over Wi-Fi, and the cable must not interrupt it there.
+                    else usbBrokenAt = System.nanoTime()
                     if (e.code == "auth_failed") {
                         refused = refused ?: ConnectionState.AuthFailed(e.detail, chosen?.keyId)
                         olderPcTurn++
@@ -333,11 +337,14 @@ class HostConnection(
 
     /** The PC whose key the current attempt uses, once the PC has said which one it is. */
     private var chosen: Credentials? = null
+    /** The PC on the current route said who it is. */
+    private var identified = false
     /** PCs before protocol 1.8 do not say who they are, so their keys take turns. */
     private var olderPcTurn = 0
 
     private fun choose(challenge: JSONObject, pcs: List<Credentials>): Credentials {
         val id = ClientHandshake.hostId(challenge)
+        identified = id != null
         pcs.firstOrNull { id != null && it.hostId == id }?.let { return it }
         val possible = if (id == null) pcs else pcs.filter { it.hostId == null }
         if (possible.isEmpty()) throw UnknownPcException()
@@ -388,8 +395,7 @@ class HostConnection(
         val plan = attempts().orEmpty().firstOrNull { it.route.address == null && it.pcs.any { pc -> pc.keyId == creds.keyId } }
         val usb = plan?.route ?: return null
         val same: (JSONObject) -> Boolean = { challenge ->
-            val id = ClientHandshake.hostId(challenge)
-            if (id == null) plan.pcs.size == 1 else id == hostId
+            ClientHandshake.hostId(challenge) == hostId // both null for a PC before protocol 1.8
         }
         return Thread({
             try {
