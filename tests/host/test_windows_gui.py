@@ -298,6 +298,7 @@ def test_things_move_only_if_windows_animates(window, app, monkeypatch, on):
     window.show_page("Display")
     body = window._pages[1].widget()
     assert (body.graphicsEffect() is not None) is on
+    app.processEvents()
     choice = next(b for b in window._pages[1]._size._group.buttons() if not b.isChecked())
     choice.setChecked(True)
     assert (choice._lit == 1.0) is not on
@@ -357,3 +358,23 @@ def test_the_pairing_dialog_shows_only_what_can_be_done(window):
     dialog.on_event({"event": "code", "code": "482915", "device": "Pad"})
     assert sorted(texts(dialog)) == ["Cancel", "Different", "Same code"]
     dialog.close()
+
+
+def test_only_the_open_page_does_work(window, app, monkeypatch):
+    from padbridge.windows.gui import pages
+
+    asked = []
+    monkeypatch.setattr(pages.setup, "firewall_allowed", lambda: bool(asked.append(1)) or True)
+    window.show()
+    for _ in range(3):
+        window.show_state(connected())
+    assert asked == []
+    assert window._pages[0].verticalScrollBar().value() == 0
+    window.show_page("Settings")
+    assert window._pages[3]._wireless.isChecked()  # up to date at once
+    for _ in range(50):
+        app.processEvents()
+        if asked:
+            break
+    assert asked
+    window.hide()

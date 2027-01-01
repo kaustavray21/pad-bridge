@@ -119,17 +119,18 @@ class Window(QMainWindow):
         self._fit()
         content.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         content.setFocus()
-        QApplication.instance().focusChanged.connect(self._follow_focus)
         theme.current().changed.connect(self._dress)
         self._dress()
         self._poller = Poller(self.show_state, read)
         self._poller.start()
 
-    def _follow_focus(self, _old: QWidget | None, now: QWidget | None) -> None:
-        """The keyboard must not move to something below the edge of the page."""
-        page = self._stack.currentWidget()
-        if now is not None and page.widget().isAncestorOf(now):
+    def focusNextPrevChild(self, forward: bool) -> bool:
+        """The Tab key must not reach something below the edge of the page."""
+        moved = super().focusNextPrevChild(forward)
+        now, page = QApplication.focusWidget(), self._stack.currentWidget()
+        if moved and now is not None and page.widget().isAncestorOf(now):
             page.ensureWidgetVisible(now, 0, 40)
+        return moved
 
     def _dress(self) -> None:
         look = theme.current()
@@ -160,6 +161,7 @@ class Window(QMainWindow):
         self._group.button(index).setChecked(True)
         if index != self._stack.currentIndex():
             self._stack.setCurrentIndex(index)
+            self._pages[index].show_state(self.state)
             self._pages[index].appear()
         for at, (icon, glyph) in enumerate(self._icons):
             icon.set(glyph, "accent" if at == index else "text")
@@ -212,8 +214,7 @@ class Window(QMainWindow):
         self._status.say(status)
         self._dot.setToolTip(status)
         self._show_banner(state)
-        for page in self._pages:
-            page.show_state(state)
+        self._pages[self._stack.currentIndex()].show_state(state)  # others when they open
         self.on_state(state)
 
     def _show_banner(self, state: HostState) -> None:

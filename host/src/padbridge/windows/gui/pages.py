@@ -440,6 +440,7 @@ class SettingsPage(w.Page):
         self._wireless.flipped.connect(self._on_wireless)
         self._wireless_row = w.Row("Wireless", "", self._wireless, icon=w.Glyph(w.WIFI))
         self._firewall = w.button("Allow", self._on_firewall)
+        self._firewall.hide()
         self._firewall_row = w.Row("Windows Firewall", "", self._firewall, icon=w.Glyph(w.SHIELD))
         self.group("Network", w.Card(self._wireless_row, self._firewall_row))
         install = w.button(
@@ -465,12 +466,8 @@ class SettingsPage(w.Page):
         port = state.config.wireless_port
         text = wireless_subtitle(state.snapshot, state.wireless, port)
         self._wireless_row.set_detail(text.split(". If a firewall")[0])
-        allowed = setup.firewall_allowed()
-        self._firewall.setVisible(not allowed)
-        self._firewall_row.set_detail(
-            "Devices on your network can reach PadBridge" if allowed
-            else "Blocks devices on your network. Allow PadBridge to connect without a cable"
-        )  # fmt: skip
+        if self.isVisible():  # reading the rules takes a moment
+            in_background(setup.firewall_allowed, self._show_firewall)
         self._driver.refresh()
         self._remove.setVisible(bool(self._driver.installed))
         name = host_name(state.config.name)
@@ -478,6 +475,15 @@ class SettingsPage(w.Page):
             self._name = name
             self._rename.setText(name)
         self._rename.setEnabled(not state.config_error)
+
+    def _show_firewall(self, allowed: object) -> None:
+        if not isinstance(allowed, bool):  # what went wrong
+            return
+        self._firewall.setVisible(not allowed)
+        self._firewall_row.set_detail(
+            "Devices on your network can reach PadBridge" if allowed
+            else "Blocks devices on your network. Allow PadBridge to connect without a cable"
+        )  # fmt: skip
 
     def _on_rename(self) -> None:
         name = self._rename.text().strip()
