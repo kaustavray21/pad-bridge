@@ -201,6 +201,63 @@ async def test_second_screen_shows_on_the_tv_and_takes_the_pcs_mouse(harness):
         await server.close()
 
 
+START = {"type": "second_screen_start", "display": "HDMI-1", "quality": "balanced"}
+
+
+async def test_a_slow_start_is_not_taken_for_a_silent_tablet(harness, monkeypatch):
+    server, _, _ = harness
+    server.heartbeat_ms = 50  # silent after 0.25 s
+    start = FakeSession.start
+
+    async def slowly(self):
+        await asyncio.sleep(0.8)
+        await start(self)
+
+    monkeypatch.setattr(FakeSession, "start", slowly)
+    await server.start()
+    await server.set_displays([TV])
+    try:
+        tablet, _ = await connect(server)
+        await tablet.send(START)
+        await tablet.send(START)  # tapped twice: still one second screen
+        await until(lambda: server.mirror.state == "showing")
+        assert server.sessions_started == 1 and not server.active.closed.is_set()
+        await tablet.send({"type": "second_screen_stop"})
+        await until(lambda: not server.mirroring)
+        assert len(FakeSession.instances) == 1
+        tablet.close()
+    finally:
+        await server.close()
+
+
+async def test_the_second_screen_ends_with_the_connection_that_started_it(harness, monkeypatch):
+    server, _, _ = harness
+    started = asyncio.Event()
+    go = asyncio.Event()
+    start = FakeSession.start
+
+    async def waiting(self):
+        started.set()
+        await go.wait()
+        await start(self)
+
+    monkeypatch.setattr(FakeSession, "start", waiting)
+    await server.start()
+    await server.set_displays([TV])
+    try:
+        first, _ = await connect(server)
+        await first.send(START)
+        await started.wait()
+        second, _ = await connect(server)  # the tablet came back while it was starting
+        go.set()
+        await until(lambda: FakeSession.instances[0].stopped)
+        await until(lambda: not server.mirroring)
+        first.close()
+        second.close()
+    finally:
+        await server.close()
+
+
 async def test_unknown_display_fails(harness):
     server, _, _ = harness
     await server.start()

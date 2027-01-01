@@ -47,6 +47,7 @@ MAX_LAN_STRANGERS = 16  # network connections that have not authenticated yet
 LAN_UNSENT_BYTES = 32 * 1024  # kept in the kernel beyond what is in flight
 LAN_SEND_BUFFER = 256 * 1024  # on Windows; also holds what is on its way
 NO_VIDEO_SECONDS = 1.0  # an idle screen still gives two pictures a second
+WORK_SECONDS = 30.0  # the longest that handling one message may take
 FIT_AFTER_SECONDS = 2.0  # the first pictures replay a cached GOP, which looks like a queue
 MAX_THROTTLES = 256
 VOLUME_POLL_SECONDS = 0.5  # picks up changes made on the PC itself
@@ -115,6 +116,7 @@ class Connection:
         self.pending: deque[Frame] = deque()
         self.session: Session | None = None
         self.last_rx = time.monotonic()
+        self.working = False  # a message is being handled, so nothing is read
         self.closed = asyncio.Event()
         self.close_reason = ""
         self.client: dict[str, Any] = {}
@@ -637,17 +639,24 @@ class HostServer:
                         raise
                     await conn.send(exc.to_message())
                     continue
+                conn.working = True
                 try:
                     await self._dispatch(conn, message)
                 except ProtocolError as exc:
                     if exc.fatal:
                         raise
                     await conn.send(exc.to_message())
+                finally:
+                    conn.working = False
+                    conn.last_rx = time.monotonic()
         finally:
             heartbeat.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await heartbeat
             await self._stop_video(conn)
+            if self.second_screen is not None and self.second_screen.serves(conn.send):
+                await self.second_screen.stop(None)  # also when a new connection took over
+                self._on_change()
             if conn.mirror_sink is not None and self.mirror is not None:
                 conn.mirror_sink = None
                 if self.active in (None, conn):
@@ -887,7 +896,9 @@ class HostServer:
         interval = self.heartbeat_ms / 1000
         while not conn.closed.is_set():
             await asyncio.sleep(interval)
-            if time.monotonic() - conn.last_rx > 5 * interval:
+            # Nothing is read while a message is handled, which takes seconds for a second screen.
+            limit = max(WORK_SECONDS, 5 * interval) if conn.working else 5 * interval
+            if time.monotonic() - conn.last_rx > limit:
                 await conn.close("heartbeat timeout")
                 return
             # Bounded: a send to a peer that is gone never ends, and this loop must notice it.
