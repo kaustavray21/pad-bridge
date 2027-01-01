@@ -30,10 +30,23 @@ RETRY = (1.0, 5.0, 30.0)
 KEYFRAME_EVERY = 0.5
 
 
-def users(device: str, proc: Path = Path("/proc")) -> list[int]:
+def users(
+    device: str,
+    proc: Path = Path("/proc"),
+    objects: Callable[[], list[dict[str, Any]]] = camera.pipewire_objects,
+) -> list[int]:
     """The programs that have the device open, and their parents: a browser's window belongs to
     a parent of the process that reads the camera. Only this user's are visible."""
     found: list[int] = []
+
+    def add(pid: int) -> None:
+        while pid > 1 and pid not in found:
+            found.append(pid)
+            try:
+                pid = int((proc / str(pid) / "stat").read_text().rpartition(")")[2].split()[1])
+            except (OSError, ValueError, IndexError):
+                break
+
     for entry in proc.iterdir():
         if not entry.name.isdigit() or int(entry.name) == os.getpid():
             continue
@@ -42,13 +55,12 @@ def users(device: str, proc: Path = Path("/proc")) -> list[int]:
                 continue
         except OSError:
             continue
-        pid = int(entry.name)
-        while pid > 1 and pid not in found:
-            found.append(pid)
-            try:
-                pid = int((proc / str(pid) / "stat").read_text().rpartition(")")[2].split()[1])
-            except (OSError, ValueError, IndexError):
-                break
+        with contextlib.suppress(OSError):
+            if (entry / "comm").read_text().strip() == "pipewire":  # reads it for other programs
+                for pid in camera.pipewire_users(objects(), device):
+                    add(pid)
+                continue
+        add(int(entry.name))
     return found
 
 

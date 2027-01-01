@@ -16,6 +16,7 @@ import json
 import os
 import select
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -93,6 +94,47 @@ def output_pipeline(device: str) -> str:
 def shown(kind: str, auto: str) -> str:
     """Which source a device shows now."""
     return "tablet" if kind == "tablet" else auto
+
+
+def node_order(kind: str, device: str) -> str:
+    """For ``pw-cli``: offers the device in PipeWire, where GNOME's Camera app looks. PipeWire does
+    not do it alone: it looks once, at login, when nothing writes to the device yet and so it is
+    no camera. It opens the device only while an app reads."""
+    return (
+        "create-node spa-node-factory { factory.name=api.v4l2.source device.api=v4l2 "
+        f"api.v4l2.path={device} node.name=padbridge_camera_{kind} "
+        f'node.description="{NAMES[kind]}" '
+        "media.class=Video/Source media.role=Camera }\n"
+    )
+
+
+def pipewire_objects() -> list[dict]:
+    try:
+        dump = subprocess.run(["pw-dump"], capture_output=True, timeout=2, check=True).stdout
+        return json.loads(dump)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+
+
+def pipewire_nodes(objects: list[dict], device: str) -> set[int]:
+    """The camera nodes of a device."""
+    return {
+        o["id"]
+        for o in objects
+        if (p := (o.get("info") or {}).get("props") or {}).get("media.class") == "Video/Source"
+        and p.get("api.v4l2.path") == device
+    }
+
+
+def pipewire_users(objects: list[dict], device: str) -> list[int]:
+    """The programs that read the device through PipeWire, which alone has it open then."""
+    props = {o["id"]: (o.get("info") or {}).get("props") or {} for o in objects}
+    nodes = pipewire_nodes(objects, device)
+    readers = [
+        p.get("link.input.node") for p in props.values() if p.get("link.output.node") in nodes
+    ]
+    clients = [props.get(props.get(node, {}).get("client.id"), {}) for node in readers]
+    return [int(pid) for c in clients if (pid := c.get("application.process.id"))]
 
 
 def watch_usage(device: str, report) -> None:  # pragma: no cover - needs the kernel module
@@ -192,6 +234,30 @@ def run() -> int:  # pragma: no cover - needs the kernel module
     fill()
     GLib.timeout_add(250, fill)
 
+    offers: dict[str, subprocess.Popen | None] = {}
+
+    def offer() -> bool:
+        """A node lives as long as its pw-cli, which ends with this process or with PipeWire."""
+        for kind, device in found.items():
+            if kind in offers and ((old := offers[kind]) is None or old.poll() is None):
+                continue
+            offers[kind] = None
+            if pipewire_nodes(pipewire_objects(), device):
+                continue  # PipeWire found it alone
+            try:
+                offers[kind] = pw = subprocess.Popen(
+                    ["setpriv", "--pdeathsig", "TERM", "pw-cli"], stdin=subprocess.PIPE,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )  # fmt: skip
+                pw.stdin.write(node_order(kind, device).encode())
+                pw.stdin.flush()
+            except OSError as e:  # the devices work without it
+                emit(f"busy no camera in PipeWire: {e}")
+        return True
+
+    GLib.timeout_add(1500, lambda: bool(offer()) and False)  # a camera after its first picture
+    GLib.timeout_add_seconds(10, offer)
+
     def own_failed(_bus, message) -> None:  # most often: another app uses it
         emit(f"busy {message.parse_error()[0].message}")
         stop_own()
@@ -249,6 +315,8 @@ def run() -> int:  # pragma: no cover - needs the kernel module
     emit("ready")
     loop.run()
     stop_own()
+    for pw in filter(None, offers.values()):
+        pw.terminate()
     for pipeline in (*outputs.values(), tablet):
         pipeline.set_state(Gst.State.NULL)
     return code[0]

@@ -153,6 +153,27 @@ def test_an_app_is_found_by_the_process_that_reads_the_camera(tmp_path):
     assert users("/dev/video10", tmp_path) == [80, 70]
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux only")
+def test_an_app_that_reads_through_pipewire_is_found(tmp_path):
+    for pid, name in ((60, "pipewire"), (90, "snapshot")):
+        (tmp_path / str(pid) / "fd").mkdir(parents=True)
+        (tmp_path / str(pid) / "comm").write_text(name + "\n")
+        (tmp_path / str(pid) / "stat").write_text(f"{pid} ({name}) S 1 0")
+    os.symlink("/dev/video10", tmp_path / "60" / "fd" / "3")
+    source = {"media.class": "Video/Source", "api.v4l2.path": "/dev/video10"}
+    other = {"media.class": "Video/Source", "api.v4l2.path": "/dev/video0"}
+    objects = [
+        {"id": n, "info": {"props": props}}
+        for n, props in enumerate([
+            source, other, {"client.id": 4}, {"client.id": 5},
+            {"application.process.id": 90}, {"application.process.id": 91},
+            {"link.output.node": 0, "link.input.node": 2},
+            {"link.output.node": 1, "link.input.node": 3},
+        ])
+    ]  # fmt: skip
+    assert users("/dev/video10", tmp_path, lambda: [*objects, {"id": 9, "info": None}]) == [90]
+
+
 def test_the_setup_copies_the_extension(tmp_path):
     target = install_extension(tmp_path)
     install_extension(tmp_path)  # again, for an update
