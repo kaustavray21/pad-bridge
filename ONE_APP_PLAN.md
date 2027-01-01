@@ -143,7 +143,8 @@ Ubuntu, after the restart, tablet on USB, 2027-01-02:
 | A test window moved to the tablet and back | The camera followed in 1.2 s and 0.6 s; the tablet's turned on and off by itself |
 | Chrome | Lists both cameras, also while the tablet's is off |
 | Google Meet | Works, reported by the user |
+| Over Wi-Fi | An app on the tablet's screen got the tablet's camera at about 21 pictures per second, read once over 5 s |
 | The laptop's camera is in use by another app or tab | "PadBridge Camera" is black on the laptop's side |
 
-Open: the same over Wi-Fi, the back camera, turning the tablet, the frame rate (about 17 per second),
+Open: long calls over Wi-Fi, the back camera, turning the tablet, the frame rate (17 to 21 per second),
 and GNOME's Camera app, which still needs the PipeWire way.

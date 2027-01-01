@@ -52,5 +52,5 @@ def run() -> int:
         print(f"  {COMMAND}")
     else:
         print("Cameras: ready")
-    print("Then restart the PC, so that both are loaded.")
+    print("Restart the PC after the first setup, so that both are loaded.")
     return 0
