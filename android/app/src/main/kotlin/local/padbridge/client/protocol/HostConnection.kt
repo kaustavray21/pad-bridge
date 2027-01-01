@@ -297,6 +297,7 @@ class HostConnection(
             if (pcs.isEmpty()) continue
             val route = next.route
             chosen = null
+            answered = false
             try {
                 route.open(if (route.address != null) lanConnectTimeoutMs else handshakeTimeoutMs).use { socket ->
                     val reason = runSession(socket, pcs, route.address)
@@ -319,7 +320,8 @@ class HostConnection(
                         refused = refused ?: ConnectionState.AuthFailed(e.detail, chosen?.keyId)
                         olderPcTurn++
                     }
-                } else if (route.address == null && e !is java.net.ConnectException && e !is UnknownPcException) {
+                } else if (route.address == null && answered && e !is UnknownPcException) {
+                    // Without an answer there is only a cable: its PC's program stopped or crashed.
                     usbBrokenAt = System.nanoTime()
                 }
                 // USB is refused whenever no cable is in, so any other problem says more.
@@ -337,6 +339,8 @@ class HostConnection(
 
     /** The PC whose key the current attempt uses, once the PC has said which one it is. */
     private var chosen: Credentials? = null
+    /** Something spoke on the current route. */
+    private var answered = false
     /** The PC on the current route said who it is. */
     private var identified = false
     /** PCs before protocol 1.8 do not say who they are, so their keys take turns. */
@@ -359,6 +363,7 @@ class HostConnection(
         val io = FrameIo(socket.getInputStream(), socket.getOutputStream())
         socket.soTimeout = handshakeTimeoutMs
         val challenge = io.receiveBlocking()
+        answered = true
         val creds = choose(challenge, pcs).also { chosen = it }
         val hs = handshake(creds)
         io.send(hs.receiveChallenge(challenge))

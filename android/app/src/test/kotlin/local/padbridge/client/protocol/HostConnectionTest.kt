@@ -436,6 +436,22 @@ class HostConnectionTest {
         assertTrue(states.none { it is ConnectionState.Disconnected })
     }
 
+    /** With `adb reverse`, a cable accepts connections even when no program on the PC listens. */
+    @Test
+    fun aCableWhosePcProgramCrashedIsUsedAgainOnceItRuns() {
+        val lan = LanRoute(lanAddress, TestTls.fingerprint("pc"))
+        connectTo { listOf(Attempt(UsbRoute(server.localPort), listOf(desk)), Attempt(lan, listOf(desk))) }
+        server.accept().close() // nobody behind the cable
+        val wifi = FakeHostSide(lanServer.accept(), key, hostId = desk.hostId)
+        assertEquals(true, awaitState<ConnectionState.Connected>().wireless)
+        server.accept().use { usb ->
+            val challenge = JSONObject().put("type", "challenge").put("host_id", desk.hostId)
+                .put("host_nonce", Base64.getEncoder().encodeToString(ByteArray(32)))
+            usb.getOutputStream().write(Framing.encode(Messages.encode(challenge)))
+            assertEquals("restart", wifi.recvType("bye").getString("reason"))
+        }
+    }
+
     /** A PC before protocol 1.8 does not say that it is another one. */
     @Test
     fun aCableToAnOlderOtherPcNeitherBlocksNorInterruptsWifi() {
