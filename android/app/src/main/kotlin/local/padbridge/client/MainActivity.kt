@@ -1,5 +1,8 @@
 package local.padbridge.client
 
+import local.padbridge.client.protocol.MirrorStatus
+import local.padbridge.client.ui.CameraUse
+import local.padbridge.client.camera.CameraSession
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
@@ -83,6 +86,13 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if (allowed) voice.start() else say("Voice typing needs the microphone. You can allow it in Android's settings.")
     }
+    private var wantedCamera = CameraUse.OFF
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) startCamera(wantedCamera) else say("The PC can only use the camera if you allow it in Android's settings.")
+    }
+
+    /** The PC's camera state when this camera was switched on; only a newer one counts. */
+    private var cameraBaseline: MirrorStatus? = null
     private val screenCapture = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val (display, quality) = pendingMirror ?: return@registerForActivityResult
         pendingMirror = null
@@ -216,6 +226,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
     override fun onStart() {
         super.onStart()
+        getSystemService(android.hardware.display.DisplayManager::class.java).registerDisplayListener(turns, null)
         root.postDelayed(refreshMirror, 1_000)
         val intent = Intent(this, PadBridgeService::class.java)
         startForegroundService(intent)
@@ -223,6 +234,8 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     }
 
     override fun onStop() {
+        stopCamera()
+        getSystemService(android.hardware.display.DisplayManager::class.java).unregisterDisplayListener(turns)
         voice.cancel()
         root.removeCallbacks(refreshMirror)
         // The connection stays up in the service (audio, mirror); only the picture stops.
@@ -468,6 +481,65 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
     override fun cancelVoice() = voice.cancel()
 
+    override fun useCamera(use: CameraUse) {
+        wantedCamera = use
+        when {
+            use == CameraUse.OFF -> stopCamera()
+            checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED -> startCamera(use)
+            else -> cameraPermission.launch(android.Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun startCamera(use: CameraUse) {
+        val s = service ?: return
+        stopCamera()
+        cameraBaseline = (state as? ConnectionState.Connected)?.camera
+        lateinit var session: CameraSession
+        session = CameraSession(
+            this, front = use == CameraUse.FRONT, control = s.connection::cameraControl, sink = s.connection::cameraUnit,
+            onEnded = { reason ->
+                root.post {
+                    if (s.camera !== session) return@post
+                    s.camera = null
+                    ui = ui.copy(camera = CameraUse.OFF)
+                    if (reason != null) say(reason)
+                }
+            },
+        )
+        s.camera = session
+        ui = ui.copy(camera = use)
+        session.start(turnedBy())
+    }
+
+    private fun stopCamera() {
+        val s = service ?: return
+        s.camera?.stop()
+        s.camera = null
+        ui = ui.copy(camera = CameraUse.OFF)
+    }
+
+    /** Also hears of half a turn, which changes nothing else for an app. */
+    private val turns = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayChanged(id: Int) {
+            if (id == display?.displayId) service?.camera?.turned(turnedBy())
+        }
+
+        override fun onDisplayAdded(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) = Unit
+    }
+
+    /** How far this screen is turned, in degrees. */
+    private fun turnedBy() = (display?.rotation ?: 0) * 90
+
+    /** The PC ended the camera, or is gone. */
+    private fun followCamera(connected: ConnectionState.Connected?) {
+        if (service?.camera == null) return
+        val host = connected?.camera
+        val over = host != null && host !== cameraBaseline && host.ended
+        if (connected == null || over) stopCamera()
+        if (over && host?.state == "failed") say(host.detail.ifEmpty { "The PC could not use the camera" })
+    }
+
     private fun say(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
 
     override fun openOnPc(url: String) {
@@ -561,6 +633,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
     override fun onState(newState: ConnectionState) {
         state = newState
+        followCamera(newState as? ConnectionState.Connected)
         val hostVolume = (newState as? ConnectionState.Connected)?.volume
         if (hostVolume == null) {
             pcVolume = null

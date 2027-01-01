@@ -226,7 +226,7 @@ fun QualityChooser(quality: MirrorQuality, onChoose: (MirrorQuality) -> Unit) {
 
 /** A few short choices in one row; [Detail] below says what the chosen one means. */
 @Composable
-private fun <T> Choice(all: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit) {
+internal fun <T> Choice(all: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit) {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         for ((i, choice) in all.withIndex()) {
             val selected = choice.first == chosen

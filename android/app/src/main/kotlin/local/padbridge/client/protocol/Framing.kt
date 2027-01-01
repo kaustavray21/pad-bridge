@@ -9,11 +9,12 @@ enum class Channel(val id: Int, val maxPayload: Int) {
     INPUT(1, 16_384),
     VIDEO(2, 65_536),
     AUDIO(3, 16_384), // protocol 1.1, only after audio.output is granted
+    CAMERA(5, 65_536), // protocol 1.10, client -> host, only after video.camera is granted
     MIRROR(4, 65_536), // protocol 1.3, client -> host, only after video.mirror is granted
     ;
 
     /** Carries FIRST/LAST chunk flags (PROTOCOL.md §7.1). */
-    val chunked: Boolean get() = this == VIDEO || this == MIRROR
+    val chunked: Boolean get() = this == VIDEO || this == MIRROR || this == CAMERA
 
     companion object {
         fun fromId(id: Int): Channel? = entries.firstOrNull { it.id == id }

@@ -52,6 +52,8 @@ sealed interface ConnectionState {
         val displays: List<DisplayInfo> = emptyList(),
         /** The PC's mirror viewer, while a mirror runs or just ended. */
         val mirror: MirrorStatus? = null,
+        /** The PC's virtual camera (§7.10), once this device's camera was switched on. */
+        val camera: MirrorStatus? = null,
         /** The PC's sound outputs (protocol 1.4, audio.outputs). */
         val soundOutputs: List<SoundOutput> = emptyList(),
         /** The second screen on a PC display (protocol 1.5), while it runs or just ended. */
@@ -96,9 +98,13 @@ class HostConnection(
     private val audio: AudioSink? = null,
     /** The host asks the mirror encoder for a keyframe (§7.5); called on the connection thread. */
     private val onMirrorKeyframeRequest: () -> Unit = {},
+    /** The same for the camera (§7.10). */
+    private val onCameraKeyframeRequest: () -> Unit = {},
 ) {
     private val mirrorOut = MirrorQueue()
     private var mirrorThread: Thread? = null
+    private val cameraOut = MirrorQueue()
+    private var cameraThread: Thread? = null
     private val keyframeWanted = AtomicBoolean(false)
     private val outgoingControl = LinkedBlockingQueue<JSONObject>()
     private var pendingVolume: JSONObject? = null
@@ -177,10 +183,17 @@ class HostConnection(
 
     fun mirrorUnit(unit: AccessUnit): Boolean = currentIo != null && mirrorOut.offer(unit)
 
-    private fun mirrorLoop() {
+    /** The same for the camera (§7.10). */
+    fun cameraControl(message: JSONObject) {
+        if (currentIo != null) cameraOut.control(message)
+    }
+
+    fun cameraUnit(unit: AccessUnit): Boolean = currentIo != null && cameraOut.offer(unit)
+
+    private fun sendLoop(queue: MirrorQueue, channel: Channel) {
         while (true) {
             val item = try {
-                mirrorOut.take()
+                queue.take()
             } catch (e: InterruptedException) {
                 return
             }
@@ -189,7 +202,7 @@ class HostConnection(
                 when (item) {
                     is MirrorQueue.Item.Control -> io.send(item.message)
                     // One chunk at a time, so input and control frames can go in between (§2.1).
-                    is MirrorQueue.Item.Unit -> Chunker.chunk(item.unit).forEach(io::sendFrame)
+                    is MirrorQueue.Item.Unit -> Chunker.chunk(item.unit, channel).forEach(io::sendFrame)
                 }
             } catch (e: IOException) {
                 // The connection loop notices the broken socket and reconnects.
@@ -241,8 +254,14 @@ class HostConnection(
                 start()
             }
         }
+        if (cameraThread == null) {
+            cameraThread = Thread({ sendLoop(cameraOut, Channel.CAMERA) }, "padbridge-camera-out").apply {
+                isDaemon = true
+                start()
+            }
+        }
         if (mirrorThread == null) {
-            mirrorThread = Thread(::mirrorLoop, "padbridge-mirror-out").apply {
+            mirrorThread = Thread({ sendLoop(mirrorOut, Channel.MIRROR) }, "padbridge-mirror-out").apply {
                 isDaemon = true
                 start()
             }
@@ -386,7 +405,7 @@ class HostConnection(
         takeVolume()
         outgoingInput.clear()
         outgoingControl.clear()
-        mirrorOut.clear()
+        mirrorOut.clear(); cameraOut.clear()
         inputSeq.set(0)
         currentIo = io
         currentSocket = socket.takeIf { address != null }
@@ -400,7 +419,7 @@ class HostConnection(
             currentIo = null
             currentSocket = null
             outgoingInput.clear()
-            mirrorOut.clear()
+            mirrorOut.clear(); cameraOut.clear()
         }
     }
 
@@ -540,6 +559,11 @@ class HostConnection(
                         connected = connected.copy(mirror = MirrorStatus.fromMessage(message))
                         listener(connected)
                     }
+                    "camera_state" -> {
+                        connected = connected.copy(camera = MirrorStatus.fromMessage(message))
+                        listener(connected)
+                    }
+                    "camera_keyframe_request" -> onCameraKeyframeRequest()
                     "mirror_keyframe_request" -> onMirrorKeyframeRequest()
                     "second_screen_state" -> {
                         val next = SecondScreenStatus.fromMessage(message)

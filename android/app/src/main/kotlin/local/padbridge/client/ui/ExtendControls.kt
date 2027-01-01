@@ -155,6 +155,7 @@ fun ControlsSheet(ui: AppUi, actions: UiActions, close: () -> Unit) {
             Text("Show connection details", Modifier.weight(1f))
             Switch(checked = ui.keepStats, onCheckedChange = null)
         }
+        if (ui.can("video.camera")) CameraChooser(ui, actions)
         if (ui.can("input.text_focus")) KeyboardSwitch(ui.keyboard, actions)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
             FilledTonalButton(onClick = { close(); actions.goHome() }) {
@@ -170,6 +171,21 @@ fun ControlsSheet(ui: AppUi, actions: UiActions, close: () -> Unit) {
             }
         }
     }
+}
+
+/** This device's camera as a camera of the PC. */
+@Composable
+fun CameraChooser(ui: AppUi, actions: UiActions) = Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+    SectionTitle("Camera for the PC")
+    Choice(CameraUse.entries.map { it to it.label }, ui.camera, actions::useCamera)
+    Text(
+        when {
+            ui.camera == CameraUse.OFF -> "Meeting apps on the PC can use this device's camera."
+            ui.connected?.camera?.state == "showing" -> "On. Choose “PadBridge Camera” on the PC. It stops when you leave this app."
+            else -> "Starting…"
+        },
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable

@@ -69,6 +69,7 @@ data class AppUi(
     val keyboardScale: Float = 1f,
     /** Set while the small keyboard listens. */
     val voice: Voice? = null,
+    val camera: CameraUse = CameraUse.OFF,
     /** Where the PC picture is in the window, and where it was last touched, in pixels. */
     val picture: Box? = null,
     val tapX: Int = 0,
@@ -122,6 +123,7 @@ interface UiActions {
     /** Starts voice typing, or ends the phrase. */
     fun toggleVoice()
     fun cancelVoice()
+    fun useCamera(use: CameraUse)
     fun openOnPc(url: String)
     fun chooseTabletSound(id: String)
     fun openOnTv(packageName: String)
@@ -145,3 +147,6 @@ interface UiActions {
     fun backToApps()
     fun disconnect()
 }
+
+/** Which of this device's cameras the PC gets. */
+enum class CameraUse(val label: String) { OFF("Off"), FRONT("Front"), BACK("Back") }

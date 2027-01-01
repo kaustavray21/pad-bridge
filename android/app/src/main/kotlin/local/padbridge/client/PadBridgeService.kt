@@ -1,5 +1,6 @@
 package local.padbridge.client
 
+import local.padbridge.client.camera.CameraSession
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -96,6 +97,9 @@ class PadBridgeService : Service() {
     private var choosingPc = false
     var pairingState: PairingState? = null
         private set
+    /** The camera while the PC uses it; the activity owns it, as it only runs while the app is on screen. */
+    @Volatile var camera: CameraSession? = null
+
     /** The running mirror of this tablet's screen to a PC display (PROTOCOL.md §7.5). */
     var mirror: MirrorSession? = null
         private set
@@ -153,6 +157,7 @@ class PadBridgeService : Service() {
             video = decoder,
             audio = speaker,
             onMirrorKeyframeRequest = { mirror?.requestKeyframe() },
+            onCameraKeyframeRequest = { camera?.requestKeyframe() },
         )
         connection.start()
         network.start()
@@ -479,6 +484,7 @@ class PadBridgeService : Service() {
         val CAPABILITIES = listOf(
             "video.h264", "input.touch", "input.pointer", "input.keyboard", "input.text", "audio.output", "control.volume",
             "video.mirror", "audio.outputs", "control.open_url", "display.second_screen", "audio.tablet_capture", "input.text_focus",
+            "video.camera",
         )
         const val ACTION_DISCONNECT = "local.padbridge.client.DISCONNECT"
         const val ACTION_STOP_MIRROR = "local.padbridge.client.STOP_MIRROR"

@@ -64,6 +64,7 @@ fun HomeScreen(ui: AppUi, actions: UiActions) {
                 }
             }
         }
+        if (ui.can("video.camera")) Panel { CameraChooser(ui, actions) }
     }
 }
 
