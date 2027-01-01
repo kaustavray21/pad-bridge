@@ -131,3 +131,14 @@ ALLOW = r"v2.10|Action=Allow|Active=TRUE|Dir=In|Protocol=6|Profile=Public|App=C:
 )
 def test_the_firewall_must_allow_the_network_in_use(rules, networks, allowed):
     assert setup.rules_allow(rules, r"c:\PY.exe", networks) is allowed
+
+
+def test_the_installed_window_and_host_are_one_program_for_the_firewall(tmp_path, monkeypatch):
+    python = tmp_path / "python" / "pythonw.exe"
+    python.parent.mkdir()
+    monkeypatch.setattr(sys, "executable", str(python))
+    monkeypatch.setattr(sys, "_base_executable", str(python))
+    assert platform.self_command("run")[0].endswith("python.exe")  # from the source
+    (tmp_path / "PadBridge.exe").touch()
+    assert platform.self_command("run")[0] == str(python)
+    assert setup.firewall_program().lower() == str(python.resolve()).lower()

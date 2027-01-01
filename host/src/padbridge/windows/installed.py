@@ -24,8 +24,8 @@ def default_folder() -> Path:
 
 def launcher() -> Path | None:
     """PadBridge.exe, when this is the packaged app and not a copy of the source."""
-    path = Path(sys.executable).parent.parent / "PadBridge.exe"
-    return path if path.exists() else None
+    program = Path(sys.executable).parent.parent / "PadBridge.exe"
+    return program if platform.packaged() else None
 
 
 def shortcut() -> Path:

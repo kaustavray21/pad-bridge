@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -85,6 +86,21 @@ class Hero(w.Card):
         self._start.setVisible(stopped)
 
 
+def with_wireless(parent: QWidget, window: Window, then: Callable[[], object]) -> None:
+    """Turns Wireless on and lets devices through the firewall, then goes on."""
+    WirelessSwitch().set(True)
+    window.poll()
+    if setup.firewall_allowed():
+        then()
+        return
+    text = (
+        "Windows Firewall keeps devices on your network away from PadBridge. Windows may ask "
+        "for your permission. Only devices that you pair can use this PC."
+    )
+    if w.ask(parent, "Let devices reach this PC?", text, "Allow", "primary"):
+        window.background(setup.allow_firewall, "Devices on your network can connect", then)
+
+
 class DevicesPage(w.Page):
     def __init__(self, window: Window) -> None:
         super().__init__("Devices")
@@ -149,7 +165,7 @@ class DevicesPage(w.Page):
         elif device.state == CONNECTED:
             actions.append(w.button("Disconnect", lambda: self._run("disconnect", device)))
         elif device.state == AVAILABLE:
-            actions.append(w.button("Connect", lambda: self._run("connect", device), "primary"))
+            actions.append(w.button("Connect", lambda: self._connect(device), "primary"))
         elif device.state == NEW:
             actions.append(w.button("Pair", lambda: self._pair(device), "primary"))
         if device.key_id:
@@ -162,6 +178,11 @@ class DevicesPage(w.Page):
             actions.append(forget)
         color = "good" if device.state == CONNECTED else "accent"
         return w.Row(device.name, "", *actions, icon=w.Badge(w.TABLET, 40, color))
+
+    def _connect(self, device: Listed) -> None:
+        text = "Connecting from here goes over Wi-Fi. With a cable, connect on the device instead."
+        if self._state.wireless or w.ask(self, "Turn on Wireless?", text, "Turn on", "primary"):
+            with_wireless(self, self._window, lambda: self._run("connect", device))
 
     def _run(self, command: str, device: Listed) -> None:
         target = device.device_id if command == "connect" else device.key_id
@@ -184,8 +205,9 @@ class DevicesPage(w.Page):
             self._run("forget", device)
 
     def _pair(self, device: Listed | None) -> None:
-        WirelessSwitch().set(True)
-        self._window.poll()
+        with_wireless(self, self._window, lambda: self._open_pairing(device))
+
+    def _open_pairing(self, device: Listed | None) -> None:
         only = (device.device_id, device.name) if device else (None, "")
         dialog = PairDialog(self, self._window.notify_user, *only)
         dialog.start()
@@ -462,7 +484,7 @@ class SettingsPage(w.Page):
         self._firewall.setVisible(not allowed)
         self._firewall_row.set_detail(
             "Devices on your network can reach PadBridge" if allowed
-            else "Must let devices on your network reach PadBridge"
+            else "Blocks devices on your network. Allow PadBridge to connect without a cable"
         )  # fmt: skip
         self._driver.refresh()
         self._remove.setVisible(bool(self._driver.installed))
@@ -486,7 +508,10 @@ class SettingsPage(w.Page):
         self._window.background(work, "Starts with Windows" if on else "Does not start by itself")
 
     def _on_wireless(self, on: bool) -> None:
-        WirelessSwitch().set(on)
+        if on:
+            with_wireless(self, self._window, lambda: None)
+            return
+        WirelessSwitch().set(False)
         self._window.poll()
 
     def _on_firewall(self) -> None:

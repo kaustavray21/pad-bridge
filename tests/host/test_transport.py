@@ -503,7 +503,7 @@ async def volume_tablet(port):
 
 async def test_tablet_controls_pc_volume():
     volume = FakeVolume()
-    srv = HostServer(KEYS.get, port=0, heartbeat_ms=100, volume=volume)
+    srv = HostServer(KEYS.get, port=0, volume=volume)  # this tablet answers no heartbeat
     await srv.start()
     try:
         tablet, session = await volume_tablet(srv.port)
