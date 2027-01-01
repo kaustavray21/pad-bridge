@@ -23,7 +23,7 @@ from padbridge.config import ConfigError, save_settings
 from padbridge.gui.state import HostState, read_state
 from padbridge.gui.text import restart_needed
 from padbridge.windows import service
-from padbridge.windows.gui import theme
+from padbridge.windows.gui import frame, theme
 from padbridge.windows.gui import widgets as w
 from padbridge.windows.gui.pages import (
     DevicesPage,
@@ -49,6 +49,7 @@ class Window(QMainWindow):
         super().__init__()
         self.setWindowTitle("PadBridge")
         self.setWindowIcon(QIcon(str(theme.ICON)))
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.resize(980, 700)
         self.setMinimumSize(480, 420)
         self.quitting = False
@@ -57,7 +58,7 @@ class Window(QMainWindow):
 
         self._side = QFrame(objectName="side")
         side = QVBoxLayout(self._side)
-        side.setContentsMargins(12, 18, 12, 14)
+        side.setContentsMargins(8, 8, 8, 12)
         side.setSpacing(4)
         head = QHBoxLayout(spacing=12)
         head.setContentsMargins(6, 0, 0, 14)
@@ -102,7 +103,7 @@ class Window(QMainWindow):
         self._banner.hide()
         column.addLayout(holder)
         column.addWidget(self._stack, 1)
-        whole = QWidget()
+        whole = QWidget(objectName="whole")
         row = QHBoxLayout(whole)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
@@ -115,8 +116,15 @@ class Window(QMainWindow):
         self._fit()
         content.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         content.setFocus()
+        theme.current().changed.connect(self._dress)
+        self._dress()
         self._poller = Poller(self.show_state, read)
         self._poller.start()
+
+    def _dress(self) -> None:
+        look = theme.current()
+        if not frame.dress(int(self.winId()), look.dark, look.mica) and look.mica:
+            look.without_mica()
 
     def _nav(self, index: int, title: str, glyph: str) -> QPushButton:
         made = QPushButton(objectName="nav", checkable=True)

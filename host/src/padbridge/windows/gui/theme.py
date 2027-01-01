@@ -10,6 +10,8 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QPalette
 from PySide6.QtWidgets import QApplication
 
+from padbridge.windows.gui import frame
+
 ICON = Path(__file__).with_name("icon.svg")
 GLYPH_FONTS = ["Segoe Fluent Icons", "Segoe MDL2 Assets"]
 
@@ -30,25 +32,34 @@ class Colors:
     warn: str
     bad: str
     track: str
+    layer: str  # over Mica
+    edge: str
 
 
 DARK = Colors(
     window="#1B1C1F", side="#232428", card="#292A2F", hover="#34363C", line="#383A41",
     text="#F1F2F4", dim="#A9ADB6", accent="#8AB4F8", on_accent="#0B1F3F", accent_soft="#2B3A55",
     good="#81C995", warn="#FDD663", bad="#F28B82", track="#5D616B",
+    layer="rgba(58, 58, 58, 77)", edge="rgba(0, 0, 0, 45)",
 )  # fmt: skip
 LIGHT = Colors(
     window="#F6F7F9", side="#EBEDF1", card="#FFFFFF", hover="#F0F2F6", line="#DFE2E8",
     text="#1B1D22", dim="#5A606C", accent="#1A5FB4", on_accent="#FFFFFF", accent_soft="#DCE8F8",
     good="#1E8E3E", warn="#B65C00", bad="#D93025", track="#868C98",
+    layer="rgba(255, 255, 255, 128)", edge="rgba(0, 0, 0, 18)",
 )  # fmt: skip
 
 
-def style(c: Colors) -> str:
+def style(c: Colors, mica: bool = False) -> str:
+    behind = "transparent" if mica else c.side
+    layer = c.layer if mica else c.window
     return f"""
     * {{ font-family: "Segoe UI Variable Text", "Segoe UI"; font-size: 14px; color: {c.text}; }}
-    QMainWindow, QDialog, #content, #page {{ background: {c.window}; }}
-    #side {{ background: {c.side}; }}
+    QDialog {{ background: {c.window}; }}
+    QMainWindow, #whole, #side {{ background: {behind}; }}
+    #content {{ background: {layer}; border: 1px solid {c.edge}; border-right: none;
+        border-bottom: none; border-top-left-radius: 8px; }}
+    #page {{ background: transparent; }}
     #brand {{ font-size: 17px; font-weight: 600; }}
     QLabel {{ background: transparent; }}
     QLabel#title {{ font-family: "Segoe UI Variable Display", "Segoe UI";
@@ -136,11 +147,13 @@ class Theme(QObject):
         super().__init__(app)
         self._app = app
         self.colors = LIGHT
+        self.dark = self.mica = False
         QGuiApplication.styleHints().colorSchemeChanged.connect(lambda *_: self.apply())
         self.apply()
 
     def apply(self) -> None:
-        dark = QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
+        dark = self.dark = QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
+        self.mica = frame.mica_wanted()
         c = self.colors = DARK if dark else LIGHT
         palette = QPalette()
         role = QPalette.ColorRole
@@ -150,8 +163,13 @@ class Theme(QObject):
         ):  # fmt: skip
             palette.setColor(target, QColor(value))
         self._app.setPalette(palette)
-        self._app.setStyleSheet(style(c))
+        self._app.setStyleSheet(style(c, self.mica))
         self.changed.emit()
+
+    def without_mica(self) -> None:
+        """Windows refused it, and a see-through window without it would be black."""
+        self.mica = False
+        self._app.setStyleSheet(style(self.colors))
 
 
 _theme: Theme | None = None
