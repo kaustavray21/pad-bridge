@@ -122,8 +122,8 @@ Ubuntu, tablet on USB, 2027-01-02:
 | Check | Result |
 |---|---|
 | Voice typing | One spoken sentence was typed in a test window |
-| Front camera in Chrome | Listed as "PadBridge Camera", 1280x720, upright, **about 17 frames per second** instead of 30, none dropped on the way. Not explained; asking the camera for a steady 30 did not help |
-| GNOME's Camera app | **Does not list it.** It looks for cameras in PipeWire, which skips the v4l2loopback device. A first try with `pipewiresink mode=provide` broke when an app connected |
+| Front camera in Chrome | Listed as "PadBridge Camera", 1280x720, upright, **about 17 frames per second** instead of 30, none dropped on the way; see below |
+| GNOME's Camera app | **Did not list it**; see below |
 | Moving a window to the tablet | Does not change its camera: each app chooses its own |
 | Back camera, turning the tablet, Wi-Fi, long calls | Not tested |
 
@@ -146,5 +146,20 @@ Ubuntu, after the restart, tablet on USB, 2027-01-02:
 | Over Wi-Fi | An app on the tablet's screen got the tablet's camera at about 21 pictures per second, read once over 5 s |
 | The laptop's camera is in use by another app or tab | "PadBridge Camera" is black on the laptop's side |
 
-Open: long calls over Wi-Fi, the back camera, turning the tablet, the frame rate (17 to 21 per second),
-and GNOME's Camera app, which still needs the PipeWire way.
+**The frame rate.** It is the light. The tablet's automatic exposure ignores the 30-30 range that the
+app asks for: read in a dim room, it exposed each picture for 100 ms at ISO 4979, which gives 10
+pictures per second. The encoder, the cable, Wi-Fi and the PC lose none of them. The laptop's own camera
+gave about 9 in the same room. A fixed 33 ms is possible on the front camera, but only up to ISO 3200: about a
+fifth of the light. Not checked yet: whether a bright room gives 30.
+
+**The back camera.** Changing from Front or Automatic to Back closed it again after 0.1 s: the PC's
+answer to the old camera's `camera_stop` was taken for the new one. Both messages now say which
+camera they are about (`stream_epoch`), and one camera is closed before the next is opened. Tested
+without the tablet; **not yet on it**.
+
+**GNOME's Camera app.** PipeWire looks at the devices once, at login, before PadBridge writes to them,
+and so does not take them for cameras. `padbridge camera` now adds them itself. Tested on Ubuntu
+with "PadBridge Camera": listed, pictures arrive, and the app that reads it is found, so it can follow
+the window. **Not yet tested** in the Camera app itself.
+
+Open: the three checks above, long calls over Wi-Fi, and turning the tablet.
