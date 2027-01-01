@@ -1,4 +1,4 @@
-"""What needs an administrator: the firewall rule and the display driver."""
+"""What needs an administrator: the firewall rule, the display driver and the cameras."""
 
 from __future__ import annotations
 
@@ -141,3 +141,17 @@ def remove_driver() -> str:
 def _driver(*args: str) -> str:
     code = run_as_administrator(platform.self_command("driver", *args))
     return "" if code == 0 else f"the driver setup failed; see {driver.log_path()}"
+
+
+def install_camera() -> str:
+    """Blocking: "" or what went wrong."""
+    return _camera("install")
+
+
+def remove_camera() -> str:
+    return _camera("remove")
+
+
+def _camera(action: str) -> str:
+    code = run_as_administrator(platform.self_command("camera-setup", action))
+    return "" if code == 0 else f"the camera setup failed (code {code})"

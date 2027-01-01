@@ -6,14 +6,13 @@ import asyncio
 import contextlib
 import logging
 import os
-import sys
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__, camera, platform
+from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__, platform
 from padbridge.backends import (
     Announcer,
     Ask,
@@ -23,13 +22,15 @@ from padbridge.backends import (
     SystemVolume,
     TextFinder,
     TouchInjector,
+    camera_app_on,
+    camera_problem,
     desktop_warning,
     physical_outputs,
     play_command,
     prepare_process,
     touch_detail,
 )
-from padbridge.camera_hub import CameraHub, users, window_is_on
+from padbridge.camera_hub import CameraHub
 from padbridge.capture.feed import VideoFeed
 from padbridge.capture.service import VideoService
 from padbridge.config import Config
@@ -260,16 +261,12 @@ async def run_host(
         return Rect(*place) if place is not None else None
 
     relay = MirrorRelay() if use_display else None
-    linux = sys.platform == "linux"
 
     def camera_app_on_tablet() -> bool | None:
-        device = camera.devices().get("auto")
         connector = video.connector() if video is not None else None
-        if device is None or connector is None:
-            return None
-        return window_is_on(connector, users(device))
+        return camera_app_on(connector) if connector is not None else None
 
-    webcam = CameraHub(on_tablet=camera_app_on_tablet) if linux else None
+    webcam = CameraHub(ready=lambda: camera_problem() is None, on_tablet=camera_app_on_tablet)
     supervisor_ref: list[ReverseSupervisor | None] = [None]
 
     wifi_adb = WifiAdb()
@@ -312,7 +309,7 @@ async def run_host(
         volume=SystemVolume(),
         mirror=relay,
         camera=webcam,
-        camera_problem=camera.problem,
+        camera_problem=camera_problem,
         mirror_choice=MirrorChoice(default_mirror_choice_path()),
         sound=SoundOutputs(),
         open_url=open_in_browser,
@@ -335,8 +332,7 @@ async def run_host(
     )
     try:
         await server.start()
-        if webcam is not None:
-            webcam.open()
+        webcam.open()
     except OSError:
         forget_signals()
         raise
@@ -614,8 +610,7 @@ async def run_host(
             await asyncio.to_thread(supervisor.remove)
         await lan.stop()
         await server.close()
-        if webcam is not None:
-            await webcam.close()
+        await webcam.close()
         await asyncio.to_thread(wifi_adb.close)
         forget_signals()
     return 0

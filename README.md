@@ -193,11 +193,12 @@ make display-server   # once, for Second screen
 git clone https://github.com/kaustavray21/pad-bridge.git
 cd pad-bridge
 py -3.13 -m venv .venv
-.venv\Scripts\python -m pip install -r requirements-dev.txt -e "host[windows]"
+.venv\Scripts\python -m pip install -r requirements-dev.txt ziglang -e "host[windows]"
 .venv\Scripts\python packaging\windows\build.py --install
 ```
 
-Then open PadBridge from the Start menu and install the extra monitor under Settings. More in
+Then open PadBridge from the Start menu and install the extra monitor and the
+camera under Settings. More in
 [host/README.md](host/README.md#windows).
 
 </details>

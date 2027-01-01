@@ -78,6 +78,12 @@ def window_is_on(connector: str, pids: list[int]) -> bool | None:  # pragma: no 
     return None
 
 
+def app_is_on(connector: str) -> bool | None:
+    """Whether the app that uses "PadBridge Camera" is on that monitor. None without an answer."""
+    device = camera.devices().get("auto")
+    return window_is_on(connector, users(device)) if device is not None else None
+
+
 class CameraHub:
     def __init__(
         self,
@@ -139,7 +145,7 @@ class CameraHub:
     async def _run(self) -> None:
         proc = await asyncio.create_subprocess_exec(
             *self._command(), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL, creationflags=platform.NO_WINDOW,
         )  # fmt: skip
         self._proc, self._need_key = proc, True
         self._control({"auto": self.auto})

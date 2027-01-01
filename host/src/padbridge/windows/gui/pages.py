@@ -35,7 +35,7 @@ from padbridge.search import FINISHED, SEARCHING
 from padbridge.transport.discovery import host_name
 from padbridge.transport.lan import WirelessSwitch
 from padbridge.volume import VolumeState
-from padbridge.windows import driver, service, setup
+from padbridge.windows import camera_setup, driver, service, setup
 from padbridge.windows.gui import widgets as w
 from padbridge.windows.gui.hero import Hero, view
 from padbridge.windows.gui.pairing import PairDialog
@@ -288,6 +288,41 @@ class DriverRow(w.Row):
             )  # fmt: skip
 
 
+class CameraRow(w.Row):
+    """The cameras that other apps on this PC see."""
+
+    def __init__(self, window: Window) -> None:
+        self._install = w.button("Install", self._on_install)
+        super().__init__("Camera of the device", "", self._install, icon=w.Glyph(w.CAMERA))
+        self._remove = w.button("Remove", self._on_remove)
+        self.layout().addWidget(self._remove)
+        self._window = window
+
+    def refresh(self) -> None:
+        there, newest = camera_setup.installed(), camera_setup.up_to_date()
+        possible = camera_setup.supported() and camera_setup.DLL.exists()
+        self._install.setText("Update" if there else "Install")
+        self._install.setVisible(possible and not (there and newest))
+        self._remove.setVisible(there)
+        if not camera_setup.supported():
+            self.set_detail("Needs Windows 11")
+        elif there:
+            self.set_detail(
+                "Apps list it as PadBridge Tablet. PadBridge Camera changes to it while the app's "
+                "window is on the device"
+            )
+        else:
+            self.set_detail("Lets meeting apps on this PC use the device's camera")
+
+    def _on_install(self) -> None:
+        self._window.background(setup.install_camera, "Camera installed")
+
+    def _on_remove(self) -> None:
+        text = "Apps on this PC can no longer use the device's camera."
+        if w.ask(self, "Remove the camera?", text, "Remove"):
+            self._window.background(setup.remove_camera, "Camera removed")
+
+
 @dataclass(frozen=True)
 class Sound:
     outputs: tuple[SoundOutput, ...] = ()
@@ -452,9 +487,11 @@ class SettingsPage(w.Page):
         self._driver = DriverRow(window)
         self._remove = w.button("Remove", self._on_remove_driver)
         self._driver.layout().addWidget(self._remove)
+        self._camera = CameraRow(window)
         self.group("Parts", w.Card(
             w.Row("PadBridge for Android", note, install, icon=w.Glyph(w.PHONE)),
             self._driver,
+            self._camera,
         ))  # fmt: skip
 
     def show_state(self, state: HostState) -> None:
@@ -470,6 +507,7 @@ class SettingsPage(w.Page):
             in_background(setup.firewall_allowed, self._show_firewall)
         self._driver.refresh()
         self._remove.setVisible(bool(self._driver.installed))
+        self._camera.refresh()
         name = host_name(state.config.name)
         if name != self._name and not self._rename.hasFocus():
             self._name = name

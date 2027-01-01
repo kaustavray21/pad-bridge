@@ -18,6 +18,8 @@ if WINDOWS:
         TextFinder,
         TouchInjector,
         VirtualDisplay,
+        camera_app_on,
+        camera_problem,
         capture_detail,
         desktop_warning,
         make_pipeline,
@@ -30,6 +32,8 @@ if WINDOWS:
 else:
     from padbridge.audio import AudioOutput
     from padbridge.audio_outputs import SoundOutputs
+    from padbridge.camera import problem as camera_problem
+    from padbridge.camera_hub import app_is_on as camera_app_on
     from padbridge.capture.pipeline import make_pipeline, virtual_descriptions
     from padbridge.display.conflicts import desktop_warning
     from padbridge.display.layout import LayoutMemory
@@ -59,6 +63,8 @@ __all__ = [
     "TextFinder",
     "TouchInjector",
     "VirtualDisplay",
+    "camera_app_on",
+    "camera_problem",
     "capture_detail",
     "desktop_warning",
     "make_pipeline",

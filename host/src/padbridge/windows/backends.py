@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from padbridge.windows.camera_setup import problem as camera_problem
+from padbridge.windows.camera_users import app_is_on as camera_app_on
 from padbridge.windows.capture import make_pipeline, virtual_descriptions
 from padbridge.windows.display import VirtualDisplay, physical_outputs
 from padbridge.windows.network import Announcer, Ask, NearbyBrowser
@@ -37,6 +39,8 @@ __all__ = [
     "TextFinder",
     "TouchInjector",
     "VirtualDisplay",
+    "camera_app_on",
+    "camera_problem",
     "capture_detail",
     "desktop_warning",
     "make_pipeline",

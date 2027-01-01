@@ -11,6 +11,7 @@ import logging
 import time
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from padbridge import platform
@@ -89,6 +90,11 @@ class VirtualDisplay:
         self._consumer: Any = None
         self.device: str | None = None
         self._touch: WindowsTouch | None = None
+
+    @property
+    def monitor(self) -> SimpleNamespace | None:
+        """With the name of the display, as on Linux."""
+        return SimpleNamespace(connector=self.device) if self.device else None
 
     def _own(self) -> Screen | None:
         own = [s for s in self._api.screens() if s.virtual]

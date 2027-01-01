@@ -132,7 +132,7 @@ def _ask(text: str) -> bool:
 
 def uninstall() -> int:
     """What Windows' Settings run. Pairings stay, for a later installation."""
-    from padbridge.windows import driver, service, setup
+    from padbridge.windows import camera_setup, driver, service, setup
 
     program = launcher()
     if program is None or not _ask("Remove PadBridge from this PC?"):
@@ -142,6 +142,9 @@ def uninstall() -> int:
     if driver.folder().exists() and _ask("Also remove the extra monitor driver?"):
         with contextlib.suppress(OSError):
             setup.remove_driver()
+    if camera_setup.installed() and _ask("Also remove PadBridge's cameras?"):
+        with contextlib.suppress(OSError):
+            setup.remove_camera()
     shortcut().unlink(missing_ok=True)
     with contextlib.suppress(FileNotFoundError):
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY)

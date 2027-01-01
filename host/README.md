@@ -173,7 +173,7 @@ Needs Windows 11, 64-bit, Python 3.13, and adb (Android platform-tools, or Andro
 
 ```powershell
 py -3.13 -m venv .venv
-.venv\Scripts\python -m pip install -r requirements-dev.txt -e "host[windows]"
+.venv\Scripts\python -m pip install -r requirements-dev.txt ziglang -e "host[windows]"
 .venv\Scripts\python -m padbridge gui                                # run from the source
 .venv\Scripts\python packaging\windows\build.py --install            # or install it as an app
 ```
@@ -184,9 +184,13 @@ The app has its own Python and appears in the Start menu. Windows' Settings, App
    [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) (MIT), one
    pinned release checked by SHA-256. Windows asks for permission, and a restore point is made
    first if System Restore is on. Mirror and Second screen work without it.
-2. **Pair** over USB, or over Wi-Fi with the code.
-3. **Wi-Fi.** Turn on Wireless in Settings, and allow PadBridge in Windows Firewall there.
-4. **New devices** appear after a click on Search, which ends after 30 seconds. Paired devices
+2. **Camera.** In Settings, install "Camera of the device" to use the tablet's camera in meeting
+   apps. Windows asks for permission once. "PadBridge Tablet" is always the tablet's camera;
+   "PadBridge Camera" shows it while the app's window is on the tablet, and the PC's own camera
+   otherwise. On the tablet, choose Automatic under "Camera for the PC".
+3. **Pair** over USB, or over Wi-Fi with the code.
+4. **Wi-Fi.** Turn on Wireless in Settings, and allow PadBridge in Windows Firewall there.
+5. **New devices** appear after a click on Search, which ends after 30 seconds. Paired devices
    connect without it.
 
 Keys, choices, and `host.log` are in `%LOCALAPPDATA%\PadBridge`, the configuration in

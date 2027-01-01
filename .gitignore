@@ -44,6 +44,7 @@ git.txt
 
 # Windows build
 /dist/
+/host/src/padbridge/windows/PadBridgeCamera.dll
 
 # Windows cache files that a program once wrote into the project folder
 /%SystemDrive%/

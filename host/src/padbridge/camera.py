@@ -68,8 +68,10 @@ def encode_control(message: dict[str, object]) -> bytes:
     return HEADER.pack(len(data) | CONTROL) + data
 
 
+# After a pause videorate would send the last picture again for all the time that is missing.
 END = (
-    f"videoconvert ! videoscale add-borders=true ! videorate ! {RAW} "
+    "videoconvert ! videoscale add-borders=true "
+    f"! videorate max-duplication-time=500000000 ! {RAW} "
     "! appsink name=end sync=false max-buffers=2 drop=true"
 )
 TABLET = (

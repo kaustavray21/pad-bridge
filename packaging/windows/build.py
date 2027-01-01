@@ -16,6 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "dist" / "PadBridge"
+CAMERA = ROOT / "host/src/padbridge/windows/PadBridgeCamera.dll"  # also for the source copy
 # Large parts that PadBridge never loads.
 UNUSED = (
     "gstreamer_cli*", "gstreamer_gtk*", "PySide6/qml", "PySide6/translations", "PySide6/*.exe",
@@ -44,6 +45,19 @@ def make_icon(target: Path) -> None:
         raise SystemExit("could not write the icon")
 
 
+def build_camera(target: Path) -> None:
+    """The DLL that Windows' camera service loads. Needs `pip install ziglang`, a C++ compiler."""
+    made = ROOT / "dist" / "camera" / target.name  # the compiler leaves more files beside it
+    made.parent.mkdir(parents=True, exist_ok=True)
+    run(
+        sys.executable, "-m", "ziglang", "cc", "-target", "x86_64-windows-gnu", "-shared", "-O2",
+        "-s", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-Wall",
+        "-Wno-inconsistent-missing-override", "-Wno-dll-attribute-on-redeclaration", "-o", made,
+        ROOT / "packaging/windows/camera/camera.cpp", "-lmfplat", "-lmfsensorgroup", "-lole32",
+    )  # fmt: skip
+    shutil.copy(made, target)
+
+
 def build() -> None:
     if DIST.exists():
         shutil.rmtree(DIST)
@@ -61,6 +75,8 @@ def build() -> None:
     for pattern in UNUSED:
         for path in list(packages.glob(pattern)):
             shutil.rmtree(path) if path.is_dir() else path.unlink(missing_ok=True)
+    build_camera(CAMERA)
+    shutil.copy(CAMERA, packages / "padbridge/windows")
     shutil.rmtree(python / "Scripts", ignore_errors=True)
     icon = DIST / "PadBridge.ico"
     make_icon(icon)
@@ -77,8 +93,12 @@ def build() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--install", action="store_true")
+    parser.add_argument("--camera", action="store_true", help="build only the camera's DLL")
     parser.add_argument("--only-install", action="store_true", help="install the last build")
     args = parser.parse_args()
+    if args.camera:
+        build_camera(CAMERA)
+        return
     if not args.only_install:
         build()
         size = sum(p.stat().st_size for p in DIST.rglob("*") if p.is_file())

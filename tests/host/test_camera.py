@@ -179,3 +179,34 @@ def test_the_setup_copies_the_extension(tmp_path):
     install_extension(tmp_path)  # again, for an update
     assert json.loads((target / "metadata.json").read_text())["uuid"] == target.name
     assert (target / "extension.js").exists()
+
+
+def test_a_camera_that_was_off_for_long_does_not_start_with_old_pictures():
+    """The pictures that were not there meanwhile are not made up for."""
+    gi = pytest.importorskip("gi")
+    gi.require_version("Gst", "1.0")
+    from gi.repository import Gst
+
+    Gst.init(None)
+    size = camera.WIDTH * camera.HEIGHT * 2
+    pipeline = Gst.parse_launch(f"appsrc name=src format=time caps={camera.RAW} ! {camera.END}")
+    seen = []
+    pipeline.get_by_name("end").set_property("wait-on-eos", False)
+
+    def count(_pad, _info):
+        seen.append(1)
+        return Gst.PadProbeReturn.OK
+
+    end = pipeline.get_by_name("end").get_static_pad("sink")
+    end.add_probe(Gst.PadProbeType.BUFFER, count)
+    pipeline.set_state(Gst.State.PLAYING)
+    for second in (0, 60, 60.1):
+        picture = Gst.Buffer.new_wrapped(bytes(size))
+        picture.pts = int(second * Gst.SECOND)
+        pipeline.get_by_name("src").emit("push-buffer", picture)
+    pipeline.get_by_name("src").emit("end-of-stream")
+    done = Gst.MessageType.EOS | Gst.MessageType.ERROR
+    message = pipeline.get_bus().timed_pop_filtered(20 * Gst.SECOND, done)
+    pipeline.set_state(Gst.State.NULL)
+    assert message is not None and message.type == Gst.MessageType.EOS
+    assert 3 <= len(seen) < 30

@@ -41,6 +41,7 @@ TABLET, SCREEN, SPEAKER, SETTINGS, PULSE = "\ue70a", "\ue7f4", "\ue767", "\ue713
 TRASH, BLUETOOTH, SOUND_CARD, USB, WIFI = "\ue74d", "\ue702", "\ue7f5", "\ue88e", "\ue701"
 LINK, PLAY, SHIELD, PHONE, DOWNLOAD = "\ue71b", "\ue768", "\ue83d", "\ue8ea", "\ue896"
 SEARCH, DOCUMENT, RENAME, POWER, CHECK = "\ue721", "\ue8a5", "\ue8ac", "\ue7e8", "\ue73e"
+CAMERA = "\ue722"
 MONITOR_ADD, MUTE, COPY, PRIMARY = "\ue78b", "\ue74f", "\ue8c8", "primary"
 
 

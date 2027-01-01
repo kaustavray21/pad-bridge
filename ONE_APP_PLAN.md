@@ -128,8 +128,8 @@ Ubuntu, tablet on USB, 2027-01-02:
 | Back camera, turning the tablet, Wi-Fi, long calls | Not tested |
 
 The Ubuntu PC needs v4l2loopback once, with `video_nr=10 card_label="PadBridge Camera"
-exclusive_caps=1`. **Windows:** voice typing needs nothing new there but is not tested. The camera
-is not built: it needs PadBridge's own virtual camera (Windows 11), and the app hides the switch.
+exclusive_caps=1`. **Windows** has its own camera: see
+"The camera on Windows" below.
 
 **Switching cameras (Ubuntu).** `padbridge camera-setup` installs the GNOME extension and prints
 the command for two cameras: "PadBridge Camera" follows the window, "PadBridge Tablet" is always
@@ -165,3 +165,33 @@ the window. The Camera app itself works, reported by
 the user.
 
 Open: a bright room, long calls over Wi-Fi, and turning the tablet.
+
+### The camera on Windows
+
+Windows 11 lets a program add cameras (`MFCreateVirtualCamera`). Windows' camera service then loads
+a DLL of that program: `packaging/windows/camera/camera.cpp`, 95 KB, built with the C++ compiler
+from the Python package `ziglang`. It only shows the pictures that `padbridge camera` sends through
+a pipe, which only this user and the camera service may open. The pipe is open exactly while an app
+uses the camera, so PadBridge knows without asking. The DLL has to be registered once, as
+administrator: Settings, "Camera of the device", or `padbridge camera-setup`. The cameras exist
+only while PadBridge runs.
+
+For the switching, Windows reports which program uses each camera (`IMFSensorActivityMonitor`).
+PadBridge looks for its window, also in the programs that started it, because browsers read the
+camera in a helper. Of several windows, the one used last counts.
+
+Windows 11, 2027-01-02:
+
+| Check | Result |
+|---|---|
+| A test video through "PadBridge Tablet", read by another program | 1280x720, right colours, 30 pictures per second |
+| Chrome | Lists both cameras, also while the tablet's is off |
+| The window of Chrome moved to the tablet and back, over Wi-Fi | PadBridge changed the camera within 0.5 to 1 s; the tablet's went on and off by itself; up to 28 pictures per second in a dim room |
+| The laptop's own camera | Opens only while it is shown, and needs about 4 s, as it does without PadBridge |
+| `padbridge camera` killed | The cameras disappear at once; an app that used one gets no more pictures |
+| Two apps use the same PadBridge camera | Only the first gets pictures |
+| The app on the tablet is not open | "PadBridge Camera" is black while the window is on the tablet |
+
+**Fixed on both PCs:** after a pause, the camera first repeated its first picture for all the time it
+had been off: 5 s frozen after a minute, and longer after more. `videorate` made up for the missing
+pictures; now it does not after a gap of more than half a second.
