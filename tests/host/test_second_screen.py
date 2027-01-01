@@ -206,11 +206,11 @@ START = {"type": "second_screen_start", "display": "HDMI-1", "quality": "balance
 
 async def test_a_slow_start_is_not_taken_for_a_silent_tablet(harness, monkeypatch):
     server, _, _ = harness
-    server.heartbeat_ms = 50  # silent after 0.25 s
+    server.heartbeat_ms = 100  # silent after 0.5 s
     start = FakeSession.start
 
     async def slowly(self):
-        await asyncio.sleep(0.8)
+        await asyncio.sleep(1.2)
         await start(self)
 
     monkeypatch.setattr(FakeSession, "start", slowly)
@@ -218,6 +218,13 @@ async def test_a_slow_start_is_not_taken_for_a_silent_tablet(harness, monkeypatc
     await server.set_displays([TV])
     try:
         tablet, _ = await connect(server)
+
+        async def alive():
+            while True:
+                await tablet.send({"type": "ping", "t_us": 0})
+                await asyncio.sleep(0.03)
+
+        pings = asyncio.create_task(alive())
         await tablet.send(START)
         await tablet.send(START)  # tapped twice: still one second screen
         await until(lambda: server.mirror.state == "showing")
@@ -225,6 +232,7 @@ async def test_a_slow_start_is_not_taken_for_a_silent_tablet(harness, monkeypatc
         await tablet.send({"type": "second_screen_stop"})
         await until(lambda: not server.mirroring)
         assert len(FakeSession.instances) == 1
+        pings.cancel()
         tablet.close()
     finally:
         await server.close()

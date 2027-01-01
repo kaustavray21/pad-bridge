@@ -583,10 +583,12 @@ async def run_host(
         await asyncio.to_thread(video.close)
         await control.close()
         await stop_asking()
+        if supervisor:
+            # Before the goodbye: a cable that connects to nobody looks broken to the tablet, which
+            # then stays on Wi-Fi for 10 minutes.
+            await asyncio.to_thread(supervisor.remove)
         await lan.stop()
         await server.close()
         await asyncio.to_thread(wifi_adb.close)
-        if supervisor:
-            await asyncio.to_thread(supervisor.remove)
         forget_signals()
     return 0
