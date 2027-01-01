@@ -150,7 +150,9 @@ class Window(QMainWindow):
     def show_page(self, title: str) -> None:
         index = [p[0] for p in PAGES].index(title)
         self._group.button(index).setChecked(True)
-        self._stack.setCurrentIndex(index)
+        if index != self._stack.currentIndex():
+            self._stack.setCurrentIndex(index)
+            self._pages[index].appear()
         for at, (icon, glyph) in enumerate(self._icons):
             icon.set(glyph, "accent" if at == index else "text")
         self._marker.go(self._group.button(index), slide=True)

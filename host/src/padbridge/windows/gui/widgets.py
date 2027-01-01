@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
     QFrame,
+    QGraphicsOpacityEffect,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -233,7 +234,7 @@ class Switch(QAbstractButton):
 
     def _slide(self, on: bool) -> None:
         self._move.stop()
-        if not self.isVisible():
+        if not self.isVisible() or not frame.animations():
             self._set_at(1.0 if on else 0.0)
             return
         self._move.setStartValue(self._at)
@@ -350,6 +351,26 @@ class Page(QScrollArea):
         self.setWidget(body)
         body.installEventFilter(self)
 
+    def appear(self) -> None:
+        """Fades in, as an answer to choosing the page."""
+        if not self.isVisible() or not frame.animations():
+            return
+        body = self.widget()
+        effect = QGraphicsOpacityEffect(body)
+        body.setGraphicsEffect(effect)
+        fade = QPropertyAnimation(effect, b"opacity", effect)
+        fade.setDuration(150)
+        fade.setStartValue(0.0)
+        fade.setEndValue(1.0)
+        fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+        def done() -> None:  # the effect costs time at every repaint
+            if body.graphicsEffect() is effect:
+                body.setGraphicsEffect(None)
+
+        fade.finished.connect(done, Qt.ConnectionType.QueuedConnection)
+        fade.start()
+
     def eventFilter(self, body: Any, event: Any) -> bool:
         if event.type() == QEvent.Type.LayoutRequest:
             self._make_room()
@@ -389,6 +410,60 @@ class Page(QScrollArea):
         return whole
 
 
+class ChoiceButton(QPushButton):
+    """A setting that can be chosen; the highlight glides in."""
+
+    def __init__(self) -> None:
+        super().__init__(objectName="choice", checkable=True)
+        self._lit = 0.0
+        self._glide = QPropertyAnimation(self, b"lit", self)
+        self._glide.setDuration(140)
+        self.toggled.connect(self._change)
+        theme.current().changed.connect(self.update)
+
+    def _change(self, on: bool) -> None:
+        self._glide.stop()
+        if not self.isVisible() or not frame.animations():
+            self._set_lit(float(on))
+            return
+        self._glide.setStartValue(self._lit)
+        self._glide.setEndValue(float(on))
+        self._glide.start()
+
+    def _get_lit(self) -> float:
+        return self._lit
+
+    def _set_lit(self, value: float) -> None:
+        self._lit = value
+        self.update()
+
+    lit = Property(float, _get_lit, _set_lit)
+
+    def enterEvent(self, event: Any) -> None:
+        super().enterEvent(event)
+        self.update()
+
+    def paintEvent(self, _event: Any) -> None:
+        c = theme.current().colors
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setOpacity(1.0 if self.isEnabled() else 0.5)
+        box = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        painter.setPen(Qt.PenStyle.NoPen)
+        over = self.underMouse() and self.isEnabled()
+        painter.setBrush(QColor(theme.mix(c.line if over else c.hover, c.accent_soft, self._lit)))
+        painter.drawRoundedRect(box, 6, 6)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        if self._lit:
+            line = QColor(c.accent)
+            line.setAlphaF(self._lit)
+            painter.setPen(QPen(line, 2))
+            painter.drawRoundedRect(box, 6, 6)
+        if self.hasFocus():
+            painter.setPen(QPen(QColor(c.text), 2))
+            painter.drawRoundedRect(box, 6, 6)
+
+
 class Choices(QWidget):
     """One of a few settings, all visible with their explanations."""
 
@@ -411,7 +486,7 @@ class Choices(QWidget):
                 self._grid.removeWidget(old)
                 old.deleteLater()
             for index, (name, detail) in enumerate(choices):
-                made = QPushButton(objectName="choice", checkable=True)
+                made = ChoiceButton()
                 made.setAccessibleName(f"{name}. {detail}")
                 made.setFocusPolicy(Qt.FocusPolicy.TabFocus)
                 made.setCursor(Qt.CursorShape.PointingHandCursor)

@@ -285,3 +285,23 @@ def test_a_search_that_cannot_work_says_why(searching):
     settle()
     assert page._search.state == "finished" and page._spinner.isHidden()
     assert "not connected to a network" in page._search.error
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_things_move_only_if_windows_animates(window, app, monkeypatch, on):
+    from PySide6.QtTest import QTest
+
+    monkeypatch.setattr(frame, "animations", lambda: on)
+    window.show_state(state())
+    window.show()
+    app.processEvents()
+    window.show_page("Display")
+    body = window._pages[1].widget()
+    assert (body.graphicsEffect() is not None) is on
+    choice = next(b for b in window._pages[1]._size._group.buttons() if not b.isChecked())
+    choice.setChecked(True)
+    assert (choice._lit == 1.0) is not on
+    QTest.qWait(300)
+    assert body.graphicsEffect() is None and choice._lit == 1.0
+    assert window._marker.y() > window._group.button(0).y() + 20
+    window.hide()

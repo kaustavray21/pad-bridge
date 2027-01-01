@@ -74,9 +74,9 @@ def with_accent(c: Colors, shades: list[str], dark: bool) -> Colors:
     for _ in range(20):
         if min(contrast(accent, x) for x in (c.card, c.window)) >= READABLE:
             break
-        accent = _mix(accent, c.text, 0.1)
+        accent = mix(accent, c.text, 0.1)
     for percent in range(22 if dark else 12, 0, -2):  # a tint that text is readable on
-        soft = _mix(c.card, accent, percent / 100)
+        soft = mix(c.card, accent, percent / 100)
         if min(contrast(x, soft) for x in (accent, c.dim)) >= READABLE:
             break
     else:
@@ -122,7 +122,7 @@ def style(c: Colors, mica: bool = False) -> str:
     QPushButton:focus {{ border: 2px solid {c.accent}; padding: 5px 15px; }}
     QPushButton#primary {{ background: {c.accent}; border: 1px solid {c.accent};
         color: {c.on_accent}; font-weight: 600; }}
-    QPushButton#primary:hover {{ background: {_mix(c.accent, c.text, 0.14)}; }}
+    QPushButton#primary:hover {{ background: {mix(c.accent, c.text, 0.14)}; }}
     QPushButton#primary:focus {{ border: 2px solid {c.text}; }}
     QPushButton#primary:disabled {{ background: {c.line}; border-color: {c.line};
         color: {c.dim}; }}
@@ -135,11 +135,6 @@ def style(c: Colors, mica: bool = False) -> str:
         border-radius: 4px; padding: 0; }}
     QPushButton#nav:hover, QPushButton#nav:checked {{ background: {c.glide}; }}
     QPushButton#nav:focus {{ border: 2px solid {c.accent}; }}
-    QPushButton#choice {{ text-align: left; background: {c.hover};
-        border: 1px solid transparent; border-radius: 6px; padding: 0; }}
-    QPushButton#choice:hover {{ background: {c.line}; }}
-    QPushButton#choice:checked {{ background: {c.accent_soft}; border: 2px solid {c.accent}; }}
-    QPushButton#choice:focus {{ border: 2px solid {c.text}; }}
     QLineEdit {{ background: {c.window}; border: 1px solid {c.line}; border-radius: 4px;
         padding: 7px 10px; selection-background-color: {c.accent};
         selection-color: {c.on_accent}; }}
@@ -172,7 +167,7 @@ def style(c: Colors, mica: bool = False) -> str:
     """
 
 
-def _mix(a: str, b: str, share: float) -> str:
+def mix(a: str, b: str, share: float) -> str:
     one, two = QColor(a), QColor(b)
     parts = zip(one.getRgb()[:3], two.getRgb()[:3], strict=True)
     return QColor(*(round(x * (1 - share) + y * share) for x, y in parts)).name()
