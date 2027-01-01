@@ -87,6 +87,19 @@ fun keyboardSpot(field: Box, width: Int, height: Int, windowW: Int, windowH: Int
     return Spot(x, y)
 }
 
+/** How large the keyboard may be, as a factor of its normal size. */
+const val MIN_KEYBOARD = 0.75f
+const val MAX_KEYBOARD = 1.8f
+
+/**
+ * The size after a drag of the top-left corner by [dx], [dy]: outwards is larger. It keeps its
+ * shape, and [width] and [height] are those of the normal size. It always fits the window.
+ */
+fun resized(scale: Float, dx: Float, dy: Float, width: Int, height: Int, windowW: Int, windowH: Int): Float {
+    val most = minOf(MAX_KEYBOARD, windowW.toFloat() / width, windowH.toFloat() / height)
+    return (scale - (dx / width + dy / height) / 2).coerceIn(minOf(MIN_KEYBOARD, most), most)
+}
+
 /** Moved by the user, but never out of reach. */
 fun Spot.movedBy(dx: Float, dy: Float, width: Int, height: Int, windowW: Int, windowH: Int) =
     Spot((x + dx.toInt()).coerceIn(0, maxOf(0, windowW - width)), (y + dy.toInt()).coerceIn(0, maxOf(0, windowH - height)))

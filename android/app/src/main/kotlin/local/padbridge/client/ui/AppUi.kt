@@ -65,6 +65,7 @@ data class AppUi(
     val keepStats: Boolean = false,
     /** Offer the small keyboard when a text box on the PC picture is tapped. */
     val keyboard: Boolean = true,
+    val keyboardScale: Float = 1f,
     /** Where the PC picture is in the window, and where it was last touched, in pixels. */
     val picture: Box? = null,
     val tapX: Int = 0,
@@ -112,6 +113,7 @@ interface UiActions {
     fun toggleMute()
     fun setKeepStats(keep: Boolean)
     fun setKeyboard(on: Boolean)
+    fun setKeyboardScale(scale: Float)
     fun typeText(text: String)
     fun typeKey(keysym: Int)
     fun openOnPc(url: String)

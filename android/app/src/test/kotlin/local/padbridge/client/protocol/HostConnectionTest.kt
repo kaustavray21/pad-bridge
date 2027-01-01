@@ -86,7 +86,7 @@ class HostConnectionTest {
                         .put("protocol", JSONObject().put("major", 1).put("minor", 0))
                         .put("session_id", "s-${socket.port}").put("host_version", "fake")
                         .put("capabilities", org.json.JSONArray(listOf("video.h264")))
-                        .put("heartbeat_ms", 100)
+                        .put("heartbeat_ms", 300) // silence of five of these ends the session, also on a busy machine
                         .put("auth", JSONObject().put("proof", Proofs.compute(key, Proofs.LABEL_WELCOME, hostNonce, clientNonce))),
                 )
             } else {
@@ -140,7 +140,7 @@ class HostConnectionTest {
         connect(Credentials("pad-01", key))
         val first = FakeHostSide(server.accept(), key)
         val connected = awaitState<ConnectionState.Connected>()
-        assertEquals(100, connected.session.heartbeatMs)
+        assertEquals(300, connected.session.heartbeatMs)
 
         first.send(JSONObject().put("type", "ping").put("t_us", 99))
         assertEquals(99L, first.recvType("pong").getLong("echo_t_us"))

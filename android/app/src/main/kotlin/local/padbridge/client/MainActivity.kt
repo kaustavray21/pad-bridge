@@ -171,6 +171,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
             tvRecents = local.padbridge.client.tv.TvApps.recents(this),
             keepStats = prefs.getBoolean("keep_stats", false),
             keyboard = settings.keyboard,
+            keyboardScale = settings.keyboardScale,
             quality = prefs.getString("quality", null)?.let { q -> MirrorQuality.entries.firstOrNull { it.name == q } }
                 ?: MirrorQuality.BALANCED,
         )
@@ -437,6 +438,11 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     override fun setKeyboard(on: Boolean) {
         settings.keyboard = on
         ui = ui.copy(keyboard = on)
+    }
+
+    override fun setKeyboardScale(scale: Float) {
+        settings.keyboardScale = scale
+        ui = ui.copy(keyboardScale = scale)
     }
 
     override fun typeText(text: String) {

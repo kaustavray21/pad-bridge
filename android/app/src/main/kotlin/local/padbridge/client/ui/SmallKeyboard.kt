@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
@@ -37,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,7 +66,7 @@ import local.padbridge.client.ui.icons.KeyIcons
 /**
  * A keyboard for one hand, next to the PC's text box that was tapped. It types on the PC and not
  * in the app, so Android's own keyboard, which fills the bottom of the screen, is not involved.
- * The PC's keyboard works all the while. Its top edge moves it, and its cross closes it until the
+ * The PC's keyboard works all the while. Its top-left corner resizes it, its top edge moves it, and its cross closes it until the
  * next tap on a text box.
  */
 @Composable
@@ -77,13 +79,16 @@ fun SmallKeyboard(ui: AppUi, actions: UiActions) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val focus = last ?: return@BoxWithConstraints
         val picture = ui.picture ?: return@BoxWithConstraints
-        val width = with(LocalDensity.current) { WIDTH.roundToPx() }
-        val height = with(LocalDensity.current) { HEIGHT.roundToPx() }
+        val (fullW, fullH) = with(LocalDensity.current) { WIDTH.roundToPx() to HEIGHT.roundToPx() }
         val gap = with(LocalDensity.current) { Space.l.roundToPx() }
         val (w, h) = constraints.maxWidth to constraints.maxHeight
+        var size by remember { mutableFloatStateOf(ui.keyboardScale) }
+        val scale = resized(size, 0f, 0f, fullW, fullH, w, h) // a phone held sideways is low
+        val (width, height) = (fullW * scale).toInt() to (fullH * scale).toInt()
         var spot by remember(focus.tap, w, h) { mutableStateOf<Spot?>(null) }
         var moved by remember(focus.tap, w, h) { mutableStateOf(false) }
-        val at = spot.takeIf { moved } ?: keyboardSpot(focus.inWindow(picture), width, height, w, h, ui.tapX, gap, spot)
+        var resizing by remember { mutableStateOf(false) }
+        val at = spot.takeIf { moved || resizing } ?: keyboardSpot(focus.inWindow(picture), width, height, w, h, ui.tapX, gap, spot)
         LaunchedEffect(at) { spot = at }
         AnimatedVisibility(
             visible = wanted != null,
@@ -93,6 +98,20 @@ fun SmallKeyboard(ui: AppUi, actions: UiActions) {
         ) {
             Keyboard(
                 actions,
+                scale,
+                onResize = { dx, dy ->
+                    val next = resized(scale, dx, dy, fullW, fullH, w, h)
+                    // The corner under the finger moves; the opposite one stays.
+                    val from = spot ?: at
+                    resizing = true
+                    size = next
+                    spot = from.movedBy(width - fullW * next, height - fullH * next, (fullW * next).toInt(), (fullH * next).toInt(), w, h)
+                },
+                onResized = {
+                    actions.setKeyboardScale(size)
+                    resizing = false
+                    if (!moved) spot = null // back beside the text box
+                },
                 onMove = { dx, dy ->
                     moved = true
                     spot = (spot ?: at).movedBy(dx, dy, width, height, w, h)
@@ -104,7 +123,9 @@ fun SmallKeyboard(ui: AppUi, actions: UiActions) {
 }
 
 @Composable
-private fun Keyboard(actions: UiActions, onMove: (Float, Float) -> Unit, onClose: () -> Unit) {
+private fun Keyboard(
+    actions: UiActions, scale: Float, onResize: (Float, Float) -> Unit, onResized: () -> Unit, onMove: (Float, Float) -> Unit, onClose: () -> Unit,
+) {
     var page by remember { mutableStateOf(KeyPage.LETTERS) }
     var shift by remember { mutableStateOf(ShiftState.OFF) }
     var shiftedAt by remember { mutableLongStateOf(0L) }
@@ -128,18 +149,18 @@ private fun Keyboard(actions: UiActions, onMove: (Float, Float) -> Unit, onClose
     }
     Surface(
         // A finger between two keys must not reach the PC.
-        Modifier.size(WIDTH, HEIGHT).pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } },
+        Modifier.size(WIDTH * scale, HEIGHT * scale).pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } },
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = 8.dp,
     ) {
-        Column(Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp)) {
-            TopEdge(onMove, onClose)
+        Column(Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp * scale)) {
+            TopEdge(scale, onResize, onResized, onMove, onClose)
             for (row in keyRows(page)) {
-                Row(Modifier.fillMaxWidth().height(KEY_HEIGHT), horizontalArrangement = Arrangement.Center) {
+                Row(Modifier.fillMaxWidth().height(KEY_HEIGHT * scale), horizontalArrangement = Arrangement.Center) {
                     val side = (ROW_KEYS - row.sumOf { it.weight.toDouble() }).toFloat() / 2
                     if (side > 0.01f) Spacer(Modifier.weight(side))
-                    for (key in row) KeyCap(key, shift, Modifier.weight(key.weight)) { press(key) }
+                    for (key in row) KeyCap(key, shift, scale, Modifier.weight(key.weight)) { press(key) }
                     if (side > 0.01f) Spacer(Modifier.weight(side))
                 }
             }
@@ -148,10 +169,14 @@ private fun Keyboard(actions: UiActions, onMove: (Float, Float) -> Unit, onClose
 }
 
 @Composable
-private fun TopEdge(onMove: (Float, Float) -> Unit, onClose: () -> Unit) {
+private fun TopEdge(
+    scale: Float, onResize: (Float, Float) -> Unit, onResized: () -> Unit, onMove: (Float, Float) -> Unit, onClose: () -> Unit,
+) {
     val move by rememberUpdatedState(onMove)
+    val resize by rememberUpdatedState(onResize)
+    val done by rememberUpdatedState(onResized)
     Box(
-        Modifier.fillMaxWidth().height(EDGE).pointerInput(Unit) {
+        Modifier.fillMaxWidth().height(EDGE * scale).pointerInput(Unit) {
             detectDragGestures { change, by ->
                 change.consume()
                 move(by.x, by.y)
@@ -159,7 +184,16 @@ private fun TopEdge(onMove: (Float, Float) -> Unit, onClose: () -> Unit) {
         },
     ) {
         Box(Modifier.align(Alignment.Center).size(32.dp, 4.dp).background(MaterialTheme.colorScheme.outline, CircleShape))
-        IconButton(onClick = onClose, Modifier.align(Alignment.CenterEnd).size(44.dp, EDGE)) {
+        Box(
+            Modifier.align(Alignment.CenterStart).size(44.dp, EDGE * scale).systemGestureExclusion().pointerInput(Unit) {
+                detectDragGestures(onDragEnd = { done() }, onDragCancel = { done() }) { change, by ->
+                    change.consume()
+                    resize(by.x, by.y)
+                }
+            },
+            contentAlignment = Alignment.Center,
+        ) { Icon(KeyIcons.Resize, "Drag to resize the keyboard", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        IconButton(onClick = onClose, Modifier.align(Alignment.CenterEnd).size(44.dp, EDGE * scale)) {
             Icon(Icons.Rounded.Close, "Close keyboard", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -167,7 +201,7 @@ private fun TopEdge(onMove: (Float, Float) -> Unit, onClose: () -> Unit) {
 
 /** Types when it is touched, not when it is let go, so quick typing keeps its order. */
 @Composable
-private fun KeyCap(key: Key, shift: ShiftState, modifier: Modifier, onPress: () -> Unit) {
+private fun KeyCap(key: Key, shift: ShiftState, scale: Float, modifier: Modifier, onPress: () -> Unit) {
     val view = LocalView.current
     val press by rememberUpdatedState(onPress)
     var down by remember(key) { mutableStateOf(false) }
@@ -222,10 +256,10 @@ private fun KeyCap(key: Key, shift: ShiftState, modifier: Modifier, onPress: () 
         contentAlignment = Alignment.Center,
     ) {
         when {
-            enter -> Icon(KeyIcons.Enter, null, Modifier.size(20.dp), tint = ink)
-            key is Key.Named && key.keysym == Keysym.BACKSPACE -> Icon(KeyIcons.Backspace, null, Modifier.size(20.dp), tint = ink)
-            key is Key.Shift -> Icon(if (shift == ShiftState.LOCKED) KeyIcons.CapsLock else KeyIcons.Shift, null, Modifier.size(20.dp), tint = ink)
-            else -> Text(label(key, shift), color = ink, fontSize = if (key is Key.Char) 19.sp else 14.sp, fontWeight = FontWeight.Normal, maxLines = 1)
+            enter -> Icon(KeyIcons.Enter, null, Modifier.size(20.dp * scale), tint = ink)
+            key is Key.Named && key.keysym == Keysym.BACKSPACE -> Icon(KeyIcons.Backspace, null, Modifier.size(20.dp * scale), tint = ink)
+            key is Key.Shift -> Icon(if (shift == ShiftState.LOCKED) KeyIcons.CapsLock else KeyIcons.Shift, null, Modifier.size(20.dp * scale), tint = ink)
+            else -> Text(label(key, shift), color = ink, fontSize = (if (key is Key.Char) 19.sp else 14.sp) * scale, fontWeight = FontWeight.Normal, maxLines = 1)
         }
     }
 }

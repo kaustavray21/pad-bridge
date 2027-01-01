@@ -61,6 +61,16 @@ class KeyboardLayoutTest {
     }
 
     @Test
+    fun draggingItsCornerOutwardsMakesItLargerWithinTheWindow() {
+        fun size(dx: Float, dy: Float, scale: Float = 1f) = resized(scale, dx, dy, 300, 200, 1000, 300)
+        assertEquals(1.2f, size(-60f, -40f), 0.001f)
+        assertEquals(0.9f, size(30f, 20f), 0.001f)
+        assertEquals(MIN_KEYBOARD, size(900f, 900f), 0.001f)
+        assertEquals(1.5f, size(-900f, -900f), 0.001f) // as high as the window
+        assertEquals(1.5f, size(0f, 0f, scale = 1.8f), 0.001f) // remembered from a larger one
+    }
+
+    @Test
     fun theTextBoxIsPlacedInsideTheLetterboxedPicture() {
         assertEquals(Box(600, 120, 100, 50), TextFocus(0.5, 0.02, 0.1, 0.05, 1).inWindow(Box(100, 100, 1000, 1000)))
     }

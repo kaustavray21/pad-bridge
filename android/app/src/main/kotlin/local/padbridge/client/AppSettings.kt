@@ -27,7 +27,13 @@ class AppSettings(private val context: Context) {
         get() = prefs.getBoolean(KEYBOARD, true)
         set(value) = prefs.edit().putBoolean(KEYBOARD, value).apply()
 
+    /** The small keyboard's size, as a factor of its normal one. */
+    var keyboardScale: Float
+        get() = prefs.getFloat(KEYBOARD_SCALE, 1f)
+        set(value) = prefs.edit().putFloat(KEYBOARD_SCALE, value).apply()
+
     private companion object {
+        const val KEYBOARD_SCALE = "keyboard_scale"
         const val KEYBOARD = "keyboard"
         const val THEME = "theme"
     }
