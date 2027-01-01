@@ -135,3 +135,9 @@ def test_report_lists_paired_devices():
     text = format_report(SNAPSHOT | {"devices": devices}, running=True, offline={})
     assert "Tablet · last seen now" in text
     assert "? · last seen never" in text
+
+
+def test_a_host_without_a_first_report_is_starting():
+    from padbridge.diagnostics.report import format_report
+
+    assert "starting" in format_report(None, running=True, offline={})

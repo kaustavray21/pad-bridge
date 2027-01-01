@@ -36,7 +36,9 @@ def format_report(
     snapshot: dict[str, Any] | None, *, running: bool, offline: dict[str, Any]
 ) -> str:
     header = f"PadBridge host {__version__} (protocol {PROTOCOL_MAJOR}.{PROTOCOL_MINOR})"
-    if not running or snapshot is None:
+    if running and snapshot is None:
+        return f"{header} — starting"
+    if snapshot is None or not running:
         lines = [f"{header} — not running"]
         lines.append(_row("paired", str(offline.get("paired_tablets", 0)), "tablet key(s)"))
         lines.append(_row("adb", offline.get("adb", "unknown")))

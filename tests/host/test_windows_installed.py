@@ -1,0 +1,44 @@
+import subprocess
+import sys
+
+import pytest
+
+if sys.platform != "win32":
+    pytest.skip("Windows only", allow_module_level=True)
+
+from pathlib import Path
+
+from padbridge.windows import installed
+
+
+@pytest.fixture
+def window(tmp_path, monkeypatch):
+    """A process that holds the window's lock."""
+    monkeypatch.setattr(installed.platform, "state_dir", lambda: tmp_path)
+    python = Path(getattr(sys, "_base_executable", sys.executable)).resolve()
+    process = subprocess.Popen([python, "-I", "-c", "input()"], stdin=subprocess.PIPE)
+    (tmp_path / "window.lock").write_text(f"{process.pid}\nPadBridge\nPC\n")
+    yield process, python.parent
+    process.kill()
+    process.wait()
+
+
+def test_the_window_of_the_installed_copy_is_closed(window):
+    process, folder = window
+    installed.close_window(folder)
+    assert process.wait(5) == 0
+
+
+def test_another_program_with_that_number_is_left_alone(window, tmp_path):
+    process, _ = window
+    installed.close_window(tmp_path / "elsewhere")
+    assert process.poll() is None
+
+
+def test_something_else_in_the_folder_is_not_replaced(tmp_path):
+    target = tmp_path / "PadBridge"
+    target.mkdir()
+    (target / "mine.txt").write_text("x")
+    with pytest.raises(OSError, match="something else"):
+        installed.install(tmp_path, target)
+    assert (target / "mine.txt").exists()

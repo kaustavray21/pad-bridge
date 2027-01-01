@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import winreg
+from ctypes import wintypes
 from pathlib import Path
 
 from padbridge import __version__, platform
@@ -41,6 +42,29 @@ def _make_shortcut(program: Path) -> None:
     link.Save()
 
 
+def close_window(folder: Path) -> None:
+    """Ends the window and tray icon that run from this folder; its files are in use till then."""
+    try:
+        process_id = int((platform.state_dir() / "window.lock").read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    query, terminate, wait = 0x1000, 0x1, 0x100000
+    process = kernel32.OpenProcess(query | terminate | wait, False, process_id)
+    if not process:
+        return
+    handle = wintypes.HANDLE(process)
+    try:
+        path, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size))
+        if Path(path.value).is_relative_to(folder):  # the number may belong to another by now
+            kernel32.TerminateProcess(handle, 0)
+            kernel32.WaitForSingleObject(handle, 5000)
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 def install(source: Path, target: Path | None = None) -> Path:
     """Replaces an older copy, and keeps it if the new one cannot be put in place."""
     from padbridge.windows import service
@@ -48,6 +72,7 @@ def install(source: Path, target: Path | None = None) -> Path:
     target = target or default_folder()
     if target.exists() and not (target / "PadBridge.exe").exists():
         raise OSError(f"{target} holds something else")
+    close_window(target)
     service.stop()
     new, old = target.with_name("PadBridge.new"), target.with_name("PadBridge.old")
     for left in (new, old):
@@ -55,7 +80,7 @@ def install(source: Path, target: Path | None = None) -> Path:
             shutil.rmtree(left)
     shutil.copytree(source, new)
     if target.exists():
-        target.rename(old)  # fails while its window is open, before anything is changed
+        target.rename(old)  # fails while it is in use, before anything is changed
     new.rename(target)
     shutil.rmtree(old, ignore_errors=True)
     program = target / "PadBridge.exe"
@@ -84,6 +109,7 @@ def uninstall() -> int:
     program = launcher()
     if program is None or not _ask("Remove PadBridge from this PC?"):
         return 1
+    close_window(program.parent)
     service.uninstall()
     if driver.folder().exists() and _ask("Also remove the extra monitor driver?"):
         with contextlib.suppress(OSError):
