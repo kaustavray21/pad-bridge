@@ -263,8 +263,8 @@ class DriverRow(w.Row):
         self._button.setVisible(not self.installed)
         self.set_detail(
             "Installed" if self.installed
-            else "Windows needs it to use a device as a second screen. "
-            "Everything else works without it"
+            else "Windows needs it to extend the desktop onto a device. "
+            "Mirror and Second screen work without it"
         )  # fmt: skip
 
     def _install(self) -> None:

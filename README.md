@@ -139,15 +139,24 @@ The same pages in the style of Windows 11, with an icon in the notification area
   </picture>
 </p>
 
-<!-- WINDOWS-PICTURES: a table like the one for Ubuntu goes here; file names are in ONE_APP_PLAN.md §3 -->
+<table>
+  <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/windows-display-dark.png"><img src="docs/images/readme/windows-display-light.png" alt="Display page on Windows"></picture><br><b>Display.</b> Size, movement, and quality of the tablet's picture.</td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/windows-sound-dark.png"><img src="docs/images/readme/windows-sound-light.png" alt="Sound page on Windows"></picture><br><b>Sound.</b> Play the PC's sound on the tablet or on the PC.</td>
+  </tr>
+  <tr>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/windows-settings-dark.png"><img src="docs/images/readme/windows-settings-light.png" alt="Settings page on Windows"></picture><br><b>Settings.</b> Start with Windows, name, Wi-Fi, the firewall, and the extra monitor.</td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/windows-diagnostics-dark.png"><img src="docs/images/readme/windows-diagnostics-light.png" alt="Diagnostics page on Windows"></picture><br><b>Diagnostics.</b> What runs now, and the log.</td>
+  </tr>
+</table>
 
-| Page | What it is for |
-|---|---|
-| **Devices** | The connected tablet with its delay and frame rate, your other devices, and Search |
-| **Display** | Size, movement, and quality of the tablet's picture |
-| **Sound** | Play the PC's sound on the tablet or on the PC |
-| **Settings** | The extra monitor, start at login, name, Wi-Fi, and the firewall permission |
-| **Diagnostics** | What runs now, and the log |
+**How it works for you**
+
+1. **Open PadBridge** from the Start menu. Closing the window leaves it running next to the clock.
+2. **Install the extra monitor** once under Settings, for Extend.
+3. **Pair the tablet** on the Devices page, by cable or over Wi-Fi.
+4. **Choose what to do on the tablet.** The large card on the Devices page shows what is going on, how
+   the tablet is connected, and the delay.
 
 **Behind it:** Extend needs an extra monitor, which comes from the free
 [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver). PadBridge installs
