@@ -233,7 +233,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
     override fun onDisconnect() = finish()
 
-    override fun onPcsFound(pcs: List<FoundPc>) = showPcs()
+    override fun onSearch() = showPcs()
 
     override fun onNetwork(connected: Boolean) = showPcs()
 
@@ -241,8 +241,8 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     private fun showPcs() {
         val s = service ?: return
         if (screen != Screen.DEVICES) return
-        val pcs = pcList(s.pcs(), s.finder.found, state, s.awaited?.keyId, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
-        ui = ui.copy(pcs = pcs, wifi = s.onNetwork, pairing = s.pairingState)
+        val pcs = pcList(s.pcs(), s.search.results, state, s.awaited?.keyId, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
+        ui = ui.copy(pcs = pcs, wifi = s.onNetwork, search = s.search.state, pairing = s.pairingState)
     }
 
     override fun onPairing(state: PairingState) = showPcs()
@@ -293,11 +293,12 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     }
 
     override fun closePairing() {
-        service?.run {
-            choosePc(false)
-            choosePc(true) // keep searching
-        }
+        service?.endPairing()
         showPcs()
+    }
+
+    override fun searchPcs() {
+        service?.search?.search()
     }
 
     override fun connectTo(keyId: String) {

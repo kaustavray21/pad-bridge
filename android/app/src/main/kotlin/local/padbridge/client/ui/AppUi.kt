@@ -2,6 +2,7 @@ package local.padbridge.client.ui
 
 import androidx.compose.ui.graphics.ImageBitmap
 import local.padbridge.client.PcAsk
+import local.padbridge.client.SearchState
 import local.padbridge.client.mirror.MirrorQuality
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.protocol.DisplayInfo
@@ -64,6 +65,7 @@ data class AppUi(
     val pcs: List<PcEntry> = emptyList(),
     /** On a local network, so that PCs can be found. */
     val wifi: Boolean = true,
+    val search: SearchState = SearchState.IDLE,
     /** Android's Wireless debugging is off; the second screen needs it on Wi-Fi. */
     val wirelessDebuggingOff: Boolean = false,
     /** What PCs call this device. */
@@ -113,6 +115,7 @@ interface UiActions {
     fun selectTheme(theme: ThemeChoice)
     fun openDevices()
     fun openWirelessDebugging()
+    fun searchPcs()
     fun closePairing()
     fun connectTo(keyId: String)
     fun forgetPc(keyId: String)

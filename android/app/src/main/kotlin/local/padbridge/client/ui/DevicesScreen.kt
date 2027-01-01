@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import local.padbridge.client.SearchState
 import local.padbridge.client.protocol.HostAddress
 import local.padbridge.client.protocol.PairingState
 import local.padbridge.client.ui.icons.Computer
@@ -51,17 +53,24 @@ fun DevicesScreen(ui: AppUi, actions: UiActions) {
     var opened by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { opened = true } // what is listed from the start does not move in
     Page(maxWidth = 820.dp) {
-        PageHeader("Devices") { if (ui.wifi) Searching() }
+        PageHeader("Devices")
         val (new, paired) = ui.pcs.partition { it.state == PcState.NEW }
         SectionTitle("Your PCs")
         Panel {
             for (pc in paired) key(pc.keyId) { Arriving(opened) { PcRow(pc, actions) { forgetting = pc } } }
             if (paired.isEmpty()) Hint("No PC yet", "Pair one below, or plug in a USB cable and click Pair over USB on the PC.")
         }
-        SectionTitle("Nearby")
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            SectionTitle("Nearby")
+            when {
+                !ui.wifi -> Unit
+                ui.search == SearchState.SEARCHING -> Searching()
+                else -> FilledTonalButton(onClick = actions::searchPcs) { Text(if (ui.search == SearchState.IDLE) "Search" else "Search again") }
+            }
+        }
         Panel {
             for (pc in new) key(pc.address) { Arriving(opened) { PcRow(pc, actions) {} } }
-            if (new.isEmpty()) searchHint(ui.wifi).let { (title, advice) -> Hint(title, advice, offline = !ui.wifi) }
+            if (new.isEmpty()) searchHint(ui.wifi, ui.search).let { (title, advice) -> Hint(title, advice, offline = !ui.wifi) }
         }
         SectionTitle("Not listed?")
         Panel { TypedAddress(actions) }
@@ -79,7 +88,7 @@ fun DevicesScreen(ui: AppUi, actions: UiActions) {
 }
 
 @Composable
-private fun Searching() = Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
+private fun Searching() = Row(Modifier.heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
     Text("Searching", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

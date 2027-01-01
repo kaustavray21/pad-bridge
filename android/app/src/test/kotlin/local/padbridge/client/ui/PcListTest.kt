@@ -4,6 +4,7 @@ import java.time.LocalDateTime
 import java.time.ZoneOffset
 import local.padbridge.client.FoundPc
 import local.padbridge.client.Pc
+import local.padbridge.client.SearchState
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.protocol.Credentials
 import local.padbridge.client.protocol.HostAddress
@@ -39,6 +40,13 @@ class PcListTest {
         assertEquals("laptop" to PcState.CONNECTING, list(ConnectionState.Connecting, "key-laptop").first().let { it.name to it.state })
         val refused = list(ConnectionState.AuthFailed("no", "key-laptop"), "key-laptop").first()
         assertEquals("laptop" to PcState.REJECTED, refused.name to refused.state)
+    }
+
+    @Test
+    fun theHintFollowsTheSearch() {
+        val hints = SearchState.entries.map { searchHint(wifi = true, it) }
+        assertTrue("tap Search" in hints[0].second && hints[1].first == "Searching…" && "same network" in hints[2].second)
+        assertTrue(SearchState.entries.all { searchHint(wifi = false, it).first == "No Wi-Fi" })
     }
 
     @Test
