@@ -23,27 +23,55 @@ Seen and left alone: a black line of 4 pixels above and below the second screen,
 encoder rounds 1080 lines to 1072 and the viewer does not stretch. OnePlus' Calculator draws itself
 cut off on that screen; Clock and Settings do not.
 
-## 2. Windows: open
+## 2. Windows, with the tablet on USB and over Wi-Fi: done
 
-On the Windows PC: `git fetch`, `git switch feat/one-app`, install PadBridge, and build or copy the
-app with the same signing key. Then, with the tablet on USB and once over Wi-Fi:
+Checked on 2027-01-01 with the installed app, except where a row says otherwise.
 
-1. The app updates over the old one and keeps its pairings.
-2. Extend: picture, frame rate, touch in all corners.
-3. Second screen: start, search, open an app, type, Home, scroll, stop.
-4. Mirror: start, move, stop.
-5. Sound in both directions, and the volume keys.
-6. The open checks of `ONE_PC_PLAN.md` §6 with both PCs on.
+| Check | Result |
+|---|---|
+| Android app | The tablet already had the newest app, installed from Ubuntu with its pairings kept. Not installed from Windows: the signing key is not there |
+| Extend | USB: 30 fps at 1792x1280. Wi-Fi: 21 to 27 fps with a test window that redraws about 30 times a second. Touch within 1.2 pixels on both, drag works. See the edges below |
+| Second screen | USB: window after 2.4 s, picture after 3.5 s. Search, opening an app, typing, Home, scrolling (26 fps, 0 dropped, Balanced), and stopping (0.2 s) work. Wi-Fi: works, 14 fps, 123 dropped |
+| Mirror | USB: 58 fps while swiping, 0 dropped. Wi-Fi: 63 fps, 20 dropped at the start and none while swiping. The picture comes about 6 s after allowing it |
+| Sound | PC to tablet: the tablet's player started. The volume keys change the PC's volume. Tablet to PC: the player started and stopped; no sound was played through it. Nobody listened |
+| Tests | All pass on Windows |
 
-Fixes for Windows go into `feat/one-app`. A change in `android/` or in shared code needs the checks
-of §1 on Ubuntu again.
+Checks of `ONE_PC_PLAN.md` §6, with this PC and the Ubuntu PC on:
 
-## 3. README: pictures still needed from Windows
+| Check | Result |
+|---|---|
+| This PC chosen, PadBridge restarted here | 30 or more restarts in several rounds: the tablet came back here every time, 1 to 9 s after the start |
+| Ubuntu PC chosen, cable in the Windows PC, PadBridge restarted here | 3 times: nothing came here, the tablet stayed with the Ubuntu PC |
+| Connect clicked here while the Ubuntu PC is chosen | The question appears after 4 to 6 s. No keeps the Ubuntu PC; Yes brings the tablet here in under 7 s |
+| Search in the Windows app | Finds the tablet after 6 to 8 s, stops after 30 s |
+| Not checked | Restarting the tablet, logging in again, a PC that is off for 5 minutes, a new address, the 5-minute network recording |
 
-Sample names only: no real PC name, address, Wi-Fi name, or notification. Save them in
-`docs/images/readme/`, then replace the `WINDOWS-PICTURES` comment in `README.md`, and fill in the
-Windows column under "Tested".
+Connect and Search were run through the app's own code, not by clicking in the window.
 
-- `windows-display-light.png`, `-dark.png`, and the same for `sound`, `settings`, `diagnostics`
-- `windows-extend.gif`: a PC window on the tablet, used by touch, about 6 s, under 3 MB
-- New `windows-devices-*.png` only if that page changes
+Fixed here:
+
+- PadBridge took 17 to 31 s to start, because GStreamer's plugin list was built anew. It has a list of
+  its own now, and starts in under a second.
+- The second screen's window shows at once, before the picture.
+- **Shared code:** a slow start of the second screen was taken for a silent tablet, and the host ended
+  a healthy connection (`server.py`, `session.py`).
+- **Shared code:** the host now removes the cable's route before it says goodbye (`app.py`). The tablet
+  tried the cable while nobody listened, took it for broken, and stayed on Wi-Fi for 10 minutes.
+
+Not fixed here:
+
+- OxygenOS ignores taps that start within about 54 pixels (24 dp) of the right and bottom edge. They
+  never reach the app. Touches sent straight into Windows work there. Tried with test taps, not with a
+  finger.
+- `HostConnection.kt` still counts a cable as broken when the PC's program crashed instead of stopping.
+  Suggested for the Android app: count it only if the PC answered and the handshake then failed.
+
+**Open for Ubuntu:** the checks of §1 again, because `app.py`, `server.py`, `session.py`, `platform.py`,
+and `cli.py` changed.
+
+## 3. README pictures from Windows: done
+
+In `docs/images/readme/`, with sample names: `windows-display`, `-sound`, `-settings`, and
+`-diagnostics`, each light and dark, and `windows-extend.gif`. The GIF shows Paint on the extra
+monitor, drawn on through the tablet by touch. It was recorded on the PC, as the tablet's own screen
+recorder crashes, and the tablet's frame was added. The Devices page did not change.

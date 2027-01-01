@@ -158,6 +158,8 @@ The same pages in the style of Windows 11, with an icon in the notification area
 4. **Choose what to do on the tablet.** The large card on the Devices page shows what is going on, how
    the tablet is connected, and the delay.
 
+<p align="center"><img src="docs/images/readme/windows-extend.gif" alt="Drawing in Paint on the tablet by touch" width="588"></p>
+
 **Behind it:** Extend needs an extra monitor, which comes from the free
 [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver). PadBridge installs
 it after asking you. Mirror and Second screen work without it.
@@ -255,9 +257,10 @@ On a OnePlus Pad Go:
 
 | | Ubuntu 25.10 | Windows 11 |
 |---|---|---|
-| Extend | 30 pictures per second at 1792×1280, touch within 0.1 % of the target (USB) | see [WINDOWS_PLAN.md](WINDOWS_PLAN.md) |
-| Second screen | 60 pictures per second while scrolling, none dropped (USB) | see [WINDOWS_PLAN.md](WINDOWS_PLAN.md) |
-| Sound in both directions | ✅ | see [WINDOWS_PLAN.md](WINDOWS_PLAN.md) |
+| Extend | 30 pictures per second at 1792×1280, touch within 0.1 % of the target (USB) | 30 pictures per second at 1792×1280, touch within 0.1 % of the target (USB); 21–27 over Wi-Fi |
+| Second screen | 60 pictures per second while scrolling, none dropped (USB) | 26 pictures per second while scrolling at the Balanced quality (at most 30), none dropped (USB); 14 over Wi-Fi |
+| Mirror | works (USB) | 58 pictures per second while swiping (USB), 63 over Wi-Fi |
+| Sound in both directions | ✅ | PC to tablet and the volume keys ✅; tablet to PC starts and stops, not listened to in the last round |
 
 GitHub runs the PC tests on Ubuntu and Windows after every push.
 
@@ -269,6 +272,8 @@ GitHub runs the PC tests on Ubuntu and Windows after every push.
   sharing. The app can open Netflix, Hotstar, and Prime Video in the PC's browser instead.
 - **Slow Wi-Fi stutters.** Second screen in particular falls behind on 2.4 GHz. Use 5 GHz or the cable.
 - **Ubuntu needs GNOME on Wayland.** Other desktops have no virtual monitor that PadBridge can use.
+- **Taps at the very edge can get lost.** On the OnePlus Pad Go, Android ignores taps that start within
+  about 4 mm of the right or bottom edge, so the Windows taskbar is hard to reach there.
 - **On Windows,** the lock screen and administrator prompts do not show on the tablet.
 - **This is an early version** (0.1), tested on one tablet and two laptops. There is no download yet;
   you build it yourself.
