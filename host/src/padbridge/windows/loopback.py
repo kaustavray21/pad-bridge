@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import array
 import contextlib
+import math
 import os
 import sys
 import time
@@ -17,7 +18,7 @@ from typing import Any
 PCM = "audio/x-raw,format=S16LE,rate=48000,channels=2"
 NOISE = 3 / 32768  # what an idle 16-bit driver adds
 METER_SECONDS = 0.25
-HEADROOM = 1.3
+AGREEING = 8  # blocks
 READ = 4096
 
 
@@ -25,26 +26,44 @@ class Leveler:
     """Undoes the PC output's volume in what was captured from it.
 
     Most drivers apply the volume before the capture, some after it. Windows' meter always
-    shows the level before the volume, so nothing is ever made louder than the meter says.
+    shows the level before the volume, which tells the two apart. The meter is late by a few
+    blocks, so it only decides between them, over many blocks: a gain that followed
+    it would jump with every beat of music.
     """
 
     def __init__(self, clock: Any = time.monotonic) -> None:
         self._clock = clock
-        self._peaks: deque[tuple[float, float]] = deque()
+        self._peaks: deque[tuple[float, float, float]] = deque()
+        self._lowered = False  # the captured sound already has the volume in it
+        self._against = 0  # blocks in a row that say otherwise
+        self._gain = 1.0
 
-    def convert(self, samples: array.array, volume_db: float, meter: float) -> bytes:
+    def _observe(self, peak: float, volume: float, meter: float) -> None:
         now = self._clock()
-        self._peaks.append((now, meter))
+        self._peaks.append((now, peak, meter))
         while now - self._peaks[0][0] > METER_SECONDS:
             self._peaks.popleft()
+        captured = max(p for _, p, _ in self._peaks)
+        real = max(m for _, _, m in self._peaks)
+        if captured <= NOISE or real <= NOISE:
+            return
+        lowered = captured / real < math.sqrt(volume)  # nearer to the volume than to 1
+        self._against = self._against + 1 if lowered != self._lowered else 0
+        if self._against >= AGREEING:
+            self._lowered, self._against = lowered, 0
+
+    def convert(self, samples: array.array, volume_db: float, meter: float) -> bytes:
         peak = max(max(samples, default=0.0), -min(samples, default=0.0))
-        real = max(value for _, value in self._peaks)
-        if peak <= NOISE or real <= 0:
+        volume = 10 ** (min(volume_db, 0.0) / 20)
+        self._observe(peak, volume, meter)
+        before, self._gain = self._gain, 1 / volume if self._lowered else 1.0
+        if peak <= NOISE * volume:
             return bytes(2 * len(samples))
-        gain = min(10 ** (-volume_db / 20), real * HEADROOM / peak)
-        gain = min(max(gain, 1.0), 1 / peak) if peak < 1 else 1.0
-        factor = gain * 32767
-        return array.array("h", [int(min(max(s, -1.0), 1.0) * factor) for s in samples]).tobytes()
+        step = (self._gain - before) / max(1, len(samples))  # a change glides, without a click
+        return array.array("h", [
+            int(min(max(s * (before + step * i), -1.0), 1.0) * 32767)
+            for i, s in enumerate(samples)
+        ]).tobytes()  # fmt: skip
 
 
 def _gst() -> Any:

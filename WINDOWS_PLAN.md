@@ -113,3 +113,33 @@ asks once to allow USB debugging from the new PC, and is paired with it separate
 - A second computer, Windows 10, and Intel graphics.
 - One setup file for a clean PC (W10).
 - Linux after the merge: GitHub's tests have to pass, and the host has to run once on the Ubuntu PC.
+- Second screen over Wi-Fi alone, which needs the tablet's Wireless debugging.
+- The window's questions about Wireless and the firewall, clicked through by a person.
+- Mirror with fast content over Wi-Fi: 4.9 pictures a second were measured while the tablet
+  showed a page that hardly moved, so the real rate is unknown (A2).
+
+## 11. Next: from a working app to a finished one
+
+In this order: first what gets in the way every day, then what other PCs need. One commit per
+row, with tests.
+
+| Step | What | Done when |
+|---|---|---|
+| A1 | **Wi-Fi that connects by itself.** The window says why a tablet is not connected: Wireless off, firewall closed, or no answer. Connecting is tried again after sleep and a change of network | 10 of 10 reconnects after a restart, sleep, and a network change, with no other PC on; each of the three causes shows its own text |
+| A2 | **Mirror over Wi-Fi.** Measure USB against Wi-Fi with a video that really moves, then fix what is slow | The rate is known for both; over Wi-Fi at least 30 pictures a second at 1080p, or the limit is explained in the window |
+| A3 | **Sound.** Listen to music and speech on the tablet for 10 minutes; offer "keep the PC audible" for those who want no levelling | No jumps or noise by ear; the PC's volume always returns, also after a crash |
+| A4 | **First start.** A short guide: cable or Wi-Fi, pair, install the monitor driver, try it | A person who never saw PadBridge gets a picture without help |
+| A5 | **One setup file** (W10). Inno Setup around today's app folder, for one user; the driver stays a separate question, as it alone needs an administrator | Installs, updates, and uninstalls on a clean Windows 11 without leftovers; the folder is smaller than today's 478 MB |
+| A6 | **Real-world tests.** A TV or second monitor, lock screen, sleep, administrator programs, Intel graphics, Windows 10 | Each has a result in §10 or a fix |
+| A7 | **Releases.** GitHub builds the setup file and the Android app for each version; the window says when a newer one exists | A tag gives both files; needs the Android signing key as a GitHub secret |
+
+**Two PCs (A1).** A tablet paired with two PCs joins the one that is ready first and stays there,
+so restarting one PC hands the tablet to the other. An app already connected also ignores
+Connect from a second PC (PROTOCOL.md §1.2). Today's answer is to choose the PC on the tablet
+under Devices. A "preferred PC" would solve it, but is a change to the Android app.
+
+**Decisions for the owner**
+
+1. Preferred PC in the Android app: yes or no. Default: no, the app stays as it is.
+2. A paid signing certificate, so that Windows does not warn at setup. Default: no.
+3. Windows 10: default is to test it in A6 and support it only if nothing has to change.

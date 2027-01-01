@@ -162,6 +162,8 @@ class Connection:
     async def send(self, message: dict[str, Any]) -> None:
         data = encode_frame(encode_message(message))
         async with self._write_lock:
+            if self.writer.is_closing():  # asyncio's TLS would fail with an AttributeError
+                raise ConnectionResetError("closed")
             self.writer.write(data)
             await self.writer.drain()
 

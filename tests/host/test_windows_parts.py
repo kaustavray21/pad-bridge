@@ -1,4 +1,5 @@
 import array
+import math
 import sys
 import time
 
@@ -56,23 +57,42 @@ def test_a_refused_touch_ends_all_fingers():
     made.close()
 
 
-def peak(data):
-    return max(array.array("h", data), default=0) / 32767
+def leveled(blocks, volume_db, late=1, captured=1.0):
+    """Blocks of real sound as they come out, with the meter some blocks late."""
+    now = [0.0]
+    leveler = loopback.Leveler(lambda: now[0])
+    meters = [max(map(abs, block)) for block in blocks]
+    made = []
+    for n, block in enumerate(blocks):
+        now[0] = n * 0.01
+        samples = array.array("f", [s * captured for s in block])
+        out = leveler.convert(samples, volume_db, meters[max(0, n - late)])
+        made.append([s / 32767 for s in array.array("h", out)])
+    return made
 
 
-def test_the_turned_down_level_is_brought_back():
-    quiet = array.array("f", [0.005, -0.005] * 50)
-    assert peak(loopback.Leveler().convert(quiet, -40.0, 0.5)) == pytest.approx(0.5, abs=0.01)
+def music(count=200):
+    """Quiet chords with a loud beat every half second."""
+    loud = [0.6 if n % 50 == 10 else 0.05 + 0.03 * math.sin(n / 9) for n in range(count)]
+    return [[a * math.sin(i / 7) for i in range(480)] for a in loud]
+
+
+@pytest.mark.parametrize("late", [0, 1, 4])
+def test_music_comes_back_at_its_own_level_without_jumps(late):
+    blocks = music()
+    made = leveled(blocks, -40.0, late, captured=0.01)
+    for real, out in list(zip(blocks, made, strict=True))[20:]:
+        assert max(abs(a - b) for a, b in zip(real, out, strict=True)) < 0.005
 
 
 def test_sound_captured_before_the_volume_is_not_made_louder():
-    full = array.array("f", [0.5, -0.5] * 50)
-    made = peak(loopback.Leveler().convert(full, -40.0, 0.5))
-    assert made <= 0.5 * loopback.HEADROOM + 0.01
+    blocks = music()
+    made = leveled(blocks, -40.0)
+    assert max(map(max, made)) == pytest.approx(0.6, abs=0.01)
 
 
-def test_noise_stays_silent():
-    assert peak(loopback.Leveler().convert(array.array("f", [0.3] * 9), -40.0, 0.0)) == 0
+def test_silence_stays_silent():
+    assert leveled([[0.0] * 480] * 30, -40.0)[-1] == [0.0] * 480
 
 
 def test_the_tablets_own_volume():
