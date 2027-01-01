@@ -7,7 +7,7 @@ name = "padbridge"
 dynamic = ["version"]
 description = "Host for using an Android device as a touch display of an Ubuntu or Windows PC"
 readme = "README.md"
-license = "MIT"
+license = "LicenseRef-Proprietary"
 requires-python = ">=3.12"
 # PyGObject and GStreamer come from Ubuntu packages (python3-gi, gir1.2-gst-*).
 dependencies = [

@@ -34,4 +34,4 @@ make fmt      # apply formatting
 
 ## License
 
-PadBridge is under the [MIT License](LICENSE). The Material icons in `android/app/src/main/kotlin/local/padbridge/client/ui/icons/MoreIcons.kt` and the Gradle wrapper are under the Apache License 2.0.
+Copyright (c) 2026-2027 Kaustav Kumar Sinha Ray. All rights reserved; see [LICENSE](LICENSE). The Material icons in `android/app/src/main/kotlin/local/padbridge/client/ui/icons/MoreIcons.kt` and the Gradle wrapper are under the Apache License 2.0.
