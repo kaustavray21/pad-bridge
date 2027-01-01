@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
@@ -26,10 +27,14 @@ class Tray(QSystemTrayIcon):
         self._starts: list[float] = []
         self._told = False
         self._menu = QMenu()
+        # Round corners show what is behind the menu.
+        self._menu.setWindowFlag(Qt.WindowType.FramelessWindowHint)
+        self._menu.setWindowFlag(Qt.WindowType.NoDropShadowWindowHint)
+        self._menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self._status = self._menu.addAction("PadBridge")
         self._status.setEnabled(False)
         self._menu.addSeparator()
-        self._menu.addAction("Open", self.open)
+        self._menu.addAction("Open PadBridge", self.open)
         self._switch = self._menu.addAction("Stop", self._start_stop)
         self._menu.addSeparator()
         self._menu.addAction("Quit", self.quit)

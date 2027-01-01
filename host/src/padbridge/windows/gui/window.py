@@ -9,6 +9,7 @@ from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QFrame,
     QHBoxLayout,
@@ -118,10 +119,17 @@ class Window(QMainWindow):
         self._fit()
         content.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         content.setFocus()
+        QApplication.instance().focusChanged.connect(self._follow_focus)
         theme.current().changed.connect(self._dress)
         self._dress()
         self._poller = Poller(self.show_state, read)
         self._poller.start()
+
+    def _follow_focus(self, _old: QWidget | None, now: QWidget | None) -> None:
+        """The keyboard must not move to something below the edge of the page."""
+        page = self._stack.currentWidget()
+        if now is not None and page.widget().isAncestorOf(now):
+            page.ensureWidgetVisible(now, 0, 40)
 
     def _dress(self) -> None:
         look = theme.current()

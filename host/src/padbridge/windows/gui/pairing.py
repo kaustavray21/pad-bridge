@@ -7,7 +7,7 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QWidget
 
 from padbridge.control import PairingClient
 from padbridge.gui.text import spaced_code
@@ -15,24 +15,21 @@ from padbridge.windows.gui import widgets as w
 from padbridge.windows.gui.work import on_main
 
 
-class PairDialog(QDialog):
+class PairDialog(w.Dialog):
     """For the device with ``device_id``, which is asked over the network, or for any."""
 
     def __init__(
         self, parent: QWidget, notify: Callable[[str], object], device_id: str | None = None,
         name: str = "",
     ) -> None:  # fmt: skip
-        super().__init__(parent)
-        self.setWindowTitle("Pair a device")
-        self.setFixedSize(430, 380)
+        super().__init__(parent, "Pair a device")
+        self.setFixedSize(448, 400)
         self._report, self._device_id = notify, device_id
         self._client: PairingClient | None = None
         self._over = False
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setFocus()
-        box = QVBoxLayout(self)
-        box.setContentsMargins(32, 30, 32, 26)
-        box.setSpacing(14)
+        box = self.body
         middle = Qt.AlignmentFlag.AlignHCenter
         self._icon = w.Badge(w.TABLET, 72)
         self._title, self._text = w.label("", "hero", wrap=True), w.label("", "dim", wrap=True)
@@ -48,12 +45,12 @@ class PairDialog(QDialog):
         self._answers = QWidget()
         line = QHBoxLayout(self._answers)
         line.setContentsMargins(0, 0, 0, 0)
-        line.setSpacing(12)
-        line.addWidget(w.button("Different", lambda: self._answer(False)))
+        line.setSpacing(8)
         line.addWidget(w.button("Same code", lambda: self._answer(True), "primary"))
-        box.addWidget(self._answers)
+        line.addWidget(w.button("Different", lambda: self._answer(False)))
+        self.buttons.addWidget(self._answers, 2)
         self._close = w.button("Cancel", self.close)
-        box.addWidget(self._close)
+        self.buttons.addWidget(self._close, 1)
         self._code.hide()
         self._answers.hide()
         if device_id:

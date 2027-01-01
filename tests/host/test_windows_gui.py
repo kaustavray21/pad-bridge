@@ -305,3 +305,55 @@ def test_things_move_only_if_windows_animates(window, app, monkeypatch, on):
     assert body.graphicsEffect() is None and choice._lit == 1.0
     assert window._marker.y() > window._group.button(0).y() + 20
     window.hide()
+
+
+def test_the_thin_scroll_bar_scrolls_and_rests(window, app):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    window.resize(500, 420)
+    window.show_state(connected())
+    window.show()
+    app.processEvents()
+    page = window._pages[0]
+    bar, thin = page.verticalScrollBar(), page._thin
+    assert bar.maximum() > 0 and thin.isVisible()
+    QTest.mousePress(thin, Qt.MouseButton.LeftButton, pos=QPoint(8, thin.height() - 2))
+    QTest.mouseRelease(thin, Qt.MouseButton.LeftButton, pos=QPoint(8, thin.height() - 2))
+    assert bar.value() == bar.maximum()
+    window.show_page("Display")
+    window.show_page("Devices")
+    window.hide()
+
+
+def test_the_keyboard_brings_what_it_reaches_into_view(window, app):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    window.resize(500, 420)
+    window.show_state(connected())
+    window.show()
+    window.activateWindow()
+    app.processEvents()
+    page, seen = window._pages[0], set()
+    for _ in range(25):
+        QTest.keyClick(app.focusWidget() or window, Qt.Key.Key_Tab)
+        app.processEvents()
+        focus = app.focusWidget()
+        if focus is None or not page.widget().isAncestorOf(focus):
+            continue
+        seen.add(focus.accessibleName() or focus.text())
+        top = focus.mapTo(page.viewport(), focus.rect().topLeft()).y()
+        assert 0 <= top <= page.viewport().height() - focus.height()
+    assert {"Disconnect", "Forget Pad", "Pair"} <= seen
+    window.hide()
+
+
+def test_the_pairing_dialog_shows_only_what_can_be_done(window):
+    from padbridge.windows.gui.pairing import PairDialog
+
+    dialog = PairDialog(window, print)
+    assert texts(dialog) == ["Cancel"]
+    dialog.on_event({"event": "code", "code": "482915", "device": "Pad"})
+    assert sorted(texts(dialog)) == ["Cancel", "Different", "Same code"]
+    dialog.close()

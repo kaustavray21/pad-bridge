@@ -11,6 +11,7 @@ from PySide6.QtCore import (
     QEvent,
     QPoint,
     QPropertyAnimation,
+    QRect,
     QRectF,
     QSize,
     Qt,
@@ -325,12 +326,101 @@ class Card(QFrame):
             self._box.addWidget(row)
 
 
+class ThinBar(QWidget):
+    """A scroll bar over the page: a thin line that shows while it is used and can be dragged."""
+
+    def __init__(self, area: QScrollArea) -> None:
+        super().__init__(area)
+        self._bar = area.verticalScrollBar()
+        self._grip: float | None = None
+        self._alpha = 0.0
+        self._fade = QPropertyAnimation(self, b"alpha", self)
+        self._fade.setDuration(160)
+        self._rest = QTimer(self, singleShot=True, interval=1100)
+        self._rest.timeout.connect(self._hide_line)
+        self._bar.valueChanged.connect(self.wake)
+        self._bar.rangeChanged.connect(lambda *_: self.setVisible(self._bar.maximum() > 0))
+        self.hide()
+
+    def place(self, area: QRect) -> None:
+        self.setGeometry(area.right() - 11, area.top() + 4, 10, area.height() - 8)
+        self.raise_()
+
+    def _line(self) -> QRectF:
+        whole = self._bar.maximum() + self._bar.pageStep()
+        high = max(32.0, self.height() * self._bar.pageStep() / max(1, whole))
+        room = self.height() - high
+        return QRectF(0, room * self._bar.value() / max(1, self._bar.maximum()), 10, high)
+
+    def wake(self, *_args: object) -> None:
+        self._set_target(1.0)
+        self._rest.start()
+        self.update()
+
+    def _hide_line(self) -> None:
+        if self._grip is None and not self.underMouse():
+            self._set_target(0.0)
+
+    def _set_target(self, alpha: float) -> None:
+        if self._fade.endValue() == alpha and self._alpha == alpha:
+            return
+        self._fade.stop()
+        if not frame.animations():
+            self._set_alpha(alpha)
+            return
+        self._fade.setStartValue(self._alpha)
+        self._fade.setEndValue(alpha)
+        self._fade.start()
+
+    def _get_alpha(self) -> float:
+        return self._alpha
+
+    def _set_alpha(self, value: float) -> None:
+        self._alpha = value
+        self.update()
+
+    alpha = Property(float, _get_alpha, _set_alpha)
+
+    def enterEvent(self, _event: Any) -> None:
+        self.wake()
+
+    def leaveEvent(self, _event: Any) -> None:
+        self.wake()
+
+    def mousePressEvent(self, event: Any) -> None:
+        line, at = self._line(), event.position().y()
+        self._grip = at - line.y() if line.y() <= at <= line.bottom() else line.height() / 2
+        self.mouseMoveEvent(event)
+
+    def mouseMoveEvent(self, event: Any) -> None:
+        if self._grip is not None:
+            room = max(1.0, self.height() - self._line().height())
+            share = (event.position().y() - self._grip) / room
+            self._bar.setValue(round(share * self._bar.maximum()))
+
+    def mouseReleaseEvent(self, _event: Any) -> None:
+        self._grip = None
+        self.wake()
+
+    def paintEvent(self, _event: Any) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setOpacity(self._alpha)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(theme.current().colors.track))
+        wide = 6 if self.underMouse() or self._grip is not None else 3
+        line = self._line()
+        painter.drawRoundedRect(QRectF(10 - wide, line.y(), wide, line.height()), 1.5, 1.5)
+
+
 class Page(QScrollArea):
     """A scrolling page; its groups stay readable on wide windows."""
 
     def __init__(self, title: str) -> None:
         super().__init__(widgetResizable=True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._thin = ThinBar(self)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         body = QWidget(objectName="page")
         outer = QHBoxLayout(body)
@@ -379,6 +469,7 @@ class Page(QScrollArea):
     def resizeEvent(self, event: Any) -> None:
         super().resizeEvent(event)
         self._make_room()
+        self._thin.place(self.rect())
 
     def _make_room(self) -> None:
         """A scroll area does not ask how high wrapped texts get at its width."""
@@ -533,21 +624,39 @@ class Toast(QFrame):
         self.move(left, parent.height() - self.height() - 24)
 
 
+class Dialog(QDialog):
+    """What it says above, and the buttons on a strip of their own below, as in Windows."""
+
+    def __init__(self, parent: QWidget, title: str, width: int = 448) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setMinimumWidth(width)
+        whole = QVBoxLayout(self)
+        whole.setContentsMargins(0, 0, 0, 0)
+        whole.setSpacing(0)
+        self.body = QVBoxLayout()
+        self.body.setContentsMargins(24, 24, 24, 24)
+        self.body.setSpacing(12)
+        whole.addLayout(self.body, 1)
+        strip = QFrame(objectName="strip")
+        self.buttons = QHBoxLayout(strip)
+        self.buttons.setContentsMargins(24, 24, 24, 24)
+        self.buttons.setSpacing(8)
+        whole.addWidget(strip)
+        look = theme.current()
+        look.changed.connect(self._dress)
+        self._dress()
+
+    def _dress(self) -> None:
+        frame.dress(int(self.winId()), theme.current().dark, False)
+
+
 def ask(parent: QWidget, title: str, text: str, action: str, kind: str = "danger") -> bool:
-    dialog = QDialog(parent)
-    dialog.setWindowTitle(title)
-    dialog.setMinimumWidth(400)
-    box = QVBoxLayout(dialog)
-    box.setContentsMargins(24, 24, 24, 24)
-    box.setSpacing(12)
-    box.addWidget(label(title, "hero", wrap=True))
-    box.addWidget(label(text, wrap=True))
-    box.addSpacing(10)
-    line = QHBoxLayout(spacing=10)
-    line.addStretch(1)
+    dialog = Dialog(parent, "PadBridge")
+    dialog.body.addWidget(label(title, "hero", wrap=True))
+    dialog.body.addWidget(label(text, wrap=True))
     cancel = button("Cancel", dialog.reject)
-    line.addWidget(cancel)
-    line.addWidget(button(action, dialog.accept, kind))
-    box.addLayout(line)
+    dialog.buttons.addWidget(button(action, dialog.accept, kind), 1)
+    dialog.buttons.addWidget(cancel, 1)
     cancel.setFocus()
     return dialog.exec() == QDialog.DialogCode.Accepted

@@ -12,13 +12,10 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QButtonGroup,
-    QDialog,
-    QHBoxLayout,
     QLineEdit,
     QPlainTextEdit,
     QRadioButton,
     QSlider,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -546,18 +543,13 @@ class DiagnosticsPage(w.Page):
         in_background(service.recent_log, self._show_logs)
 
     def _show_logs(self, text: str) -> None:
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Logs")
-        dialog.resize(900, 560)
+        dialog = w.Dialog(self, "Logs")
+        dialog.resize(900, 600)
         view = QPlainTextEdit(text or "No logs yet.", readOnly=True)
         copy = w.button("Copy", lambda: QGuiApplication.clipboard().setText(text))
-        box = QVBoxLayout(dialog)
-        box.setContentsMargins(16, 16, 16, 16)
-        box.addWidget(view)
-        line = QHBoxLayout()
-        line.addStretch(1)
-        line.addWidget(copy)
-        line.addWidget(w.button("Close", dialog.accept, "primary"))
-        box.addLayout(line)
+        dialog.body.addWidget(view)
+        dialog.buttons.addStretch(1)
+        dialog.buttons.addWidget(copy)
+        dialog.buttons.addWidget(w.button("Close", dialog.accept, "primary"))
         view.verticalScrollBar().setValue(view.verticalScrollBar().maximum())
         dialog.exec()

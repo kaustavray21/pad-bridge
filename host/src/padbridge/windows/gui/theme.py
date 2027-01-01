@@ -91,6 +91,7 @@ def style(c: Colors, mica: bool = False) -> str:
     return f"""
     * {{ font-family: "Segoe UI Variable Text", "Segoe UI"; font-size: 14px; color: {c.text}; }}
     QDialog {{ background: {c.window}; }}
+    #strip {{ background: {c.side}; border-top: 1px solid {c.line}; }}
     QMainWindow, #whole, #side {{ background: {behind}; }}
     #content {{ background: {layer}; border: 1px solid {c.edge}; border-right: none;
         border-bottom: none; border-top-left-radius: 8px; }}
@@ -159,9 +160,12 @@ def style(c: Colors, mica: bool = False) -> str:
     QScrollBar::handle:vertical {{ background: {c.track}; border-radius: 3px; min-height: 36px; }}
     QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{
         height: 0; background: transparent; }}
-    QToolTip {{ background: {c.card}; color: {c.text}; border: 1px solid {c.line}; padding: 5px; }}
-    QMenu {{ background: {c.card}; border: 1px solid {c.line}; padding: 5px; }}
-    QMenu::item {{ padding: 7px 26px 7px 14px; border-radius: 5px; }}
+    QToolTip {{ background: {c.card}; color: {c.text}; border: 1px solid {c.line}; padding: 6px 8px;
+        font-size: 12px; }}
+    QMenu {{ background: {c.card}; border: 1px solid {c.line}; border-radius: 8px;
+        padding: 4px; }}
+    QMenu::separator {{ height: 1px; background: {c.line}; margin: 4px 0; }}
+    QMenu::item {{ padding: 8px 24px 8px 12px; border-radius: 4px; }}
     QMenu::item:selected {{ background: {c.hover}; }}
     QMenu::item:disabled {{ color: {c.dim}; }}
     """
