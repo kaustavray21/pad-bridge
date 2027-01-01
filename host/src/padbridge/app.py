@@ -29,6 +29,7 @@ from padbridge.backends import (
     prepare_process,
     touch_detail,
 )
+from padbridge.camera_hub import CameraHub, users, window_is_on
 from padbridge.capture.feed import VideoFeed
 from padbridge.capture.service import VideoService
 from padbridge.config import Config
@@ -40,7 +41,6 @@ from padbridge.known_devices import KnownDevice, KnownDevices
 from padbridge.mirror.relay import MirrorChoice, MirrorRelay
 from padbridge.pairing import KeyStore, default_state_dir
 from padbridge.platform import try_lock
-from padbridge.protocol.framing import Channel
 from padbridge.second_screen import server_jar
 from padbridge.second_screen.session import SecondScreen, TabletSound
 from padbridge.transport.adb import Adb, AdbError
@@ -261,7 +261,15 @@ async def run_host(
 
     relay = MirrorRelay() if use_display else None
     linux = sys.platform == "linux"
-    webcam = MirrorRelay(command=camera.command, channel=Channel.CAMERA) if linux else None
+
+    def camera_app_on_tablet() -> bool | None:
+        device = camera.devices().get("auto")
+        connector = video.connector() if video is not None else None
+        if device is None or connector is None:
+            return None
+        return window_is_on(connector, users(device))
+
+    webcam = CameraHub(on_tablet=camera_app_on_tablet) if linux else None
     supervisor_ref: list[ReverseSupervisor | None] = [None]
 
     wifi_adb = WifiAdb()
@@ -327,6 +335,8 @@ async def run_host(
     )
     try:
         await server.start()
+        if webcam is not None:
+            webcam.open()
     except OSError:
         forget_signals()
         raise
@@ -604,6 +614,8 @@ async def run_host(
             await asyncio.to_thread(supervisor.remove)
         await lan.stop()
         await server.close()
+        if webcam is not None:
+            await webcam.close()
         await asyncio.to_thread(wifi_adb.close)
         forget_signals()
     return 0

@@ -181,7 +181,8 @@ fun CameraChooser(ui: AppUi, actions: UiActions) = Column(verticalArrangement = 
     Text(
         when {
             ui.camera == CameraUse.OFF -> "Meeting apps on the PC can use this device's camera."
-            ui.connected?.camera?.state == "showing" -> "On. Choose “PadBridge Camera” on the PC. It stops when you leave this app."
+            ui.camera == CameraUse.AUTO && ui.connected?.cameraWanted != true -> "The front camera turns on when an app on the PC uses it."
+            ui.connected?.camera?.state == "showing" -> "On. The PC lists it as “PadBridge Tablet”. It stops when you leave this app."
             else -> "Starting…"
         },
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

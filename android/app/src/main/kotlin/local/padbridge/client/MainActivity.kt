@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     }
     private var wantedCamera = CameraUse.OFF
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if (allowed) startCamera(wantedCamera) else say("The PC can only use the camera if you allow it in Android's settings.")
+        if (allowed) chooseCamera(wantedCamera) else say("The PC can only use the camera if you allow it in Android's settings.")
     }
 
     /** The PC's camera state when this camera was switched on; only a newer one counts. */
@@ -188,6 +188,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
             keepStats = prefs.getBoolean("keep_stats", false),
             keyboard = settings.keyboard,
             keyboardScale = settings.keyboardScale,
+            camera = if (settings.cameraAutomatic) CameraUse.AUTO else CameraUse.OFF,
             quality = prefs.getString("quality", null)?.let { q -> MirrorQuality.entries.firstOrNull { it.name == q } }
                 ?: MirrorQuality.BALANCED,
         )
@@ -484,10 +485,17 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     override fun useCamera(use: CameraUse) {
         wantedCamera = use
         when {
-            use == CameraUse.OFF -> stopCamera()
-            checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED -> startCamera(use)
+            use == CameraUse.OFF -> chooseCamera(use)
+            checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED -> chooseCamera(use)
             else -> cameraPermission.launch(android.Manifest.permission.CAMERA)
         }
+    }
+
+    private fun chooseCamera(use: CameraUse) {
+        settings.cameraAutomatic = use == CameraUse.AUTO
+        stopCamera()
+        ui = ui.copy(camera = use)
+        if (use == CameraUse.AUTO) followCamera(state as? ConnectionState.Connected) else if (use != CameraUse.OFF) startCamera(use)
     }
 
     private fun startCamera(use: CameraUse) {
@@ -496,12 +504,12 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         cameraBaseline = (state as? ConnectionState.Connected)?.camera
         lateinit var session: CameraSession
         session = CameraSession(
-            this, front = use == CameraUse.FRONT, control = s.connection::cameraControl, sink = s.connection::cameraUnit,
+            this, front = use != CameraUse.BACK, control = s.connection::cameraControl, sink = s.connection::cameraUnit,
             onEnded = { reason ->
                 root.post {
                     if (s.camera !== session) return@post
                     s.camera = null
-                    ui = ui.copy(camera = CameraUse.OFF)
+                    ui = ui.copy(camera = restingCamera())
                     if (reason != null) say(reason)
                 }
             },
@@ -511,11 +519,14 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         session.start(turnedBy())
     }
 
+    /** What stays chosen when the camera is off. */
+    private fun restingCamera() = if (settings.cameraAutomatic) CameraUse.AUTO else CameraUse.OFF
+
     private fun stopCamera() {
         val s = service ?: return
         s.camera?.stop()
         s.camera = null
-        ui = ui.copy(camera = CameraUse.OFF)
+        ui = ui.copy(camera = restingCamera())
     }
 
     /** Also hears of half a turn, which changes nothing else for an app. */
@@ -533,7 +544,15 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
     /** The PC ended the camera, or is gone. */
     private fun followCamera(connected: ConnectionState.Connected?) {
-        if (service?.camera == null) return
+        val automatic = settings.cameraAutomatic
+        if (service?.camera == null) {
+            val allowed = checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (automatic && allowed && connected?.cameraWanted == true && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                startCamera(CameraUse.AUTO)
+            }
+            return
+        }
+        if (automatic && connected?.cameraWanted == false) return stopCamera()
         val host = connected?.camera
         val over = host != null && host !== cameraBaseline && host.ended
         if (connected == null || over) stopCamera()

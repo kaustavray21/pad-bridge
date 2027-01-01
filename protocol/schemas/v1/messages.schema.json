@@ -29,6 +29,7 @@
       "camera_stop",
       "camera_state",
       "camera_keyframe_request",
+      "camera_wanted",
       "audio_outputs",
       "audio_output",
       "open_url",
@@ -189,6 +190,9 @@
     },
     {
       "$ref": "#/$defs/camera_keyframe_request"
+    },
+    {
+      "$ref": "#/$defs/camera_wanted"
     }
   ],
   "$defs": {
@@ -1886,6 +1890,22 @@
         },
         "stream_epoch": {
           "$ref": "#/$defs/uint32"
+        }
+      }
+    },
+    "camera_wanted": {
+      "type": "object",
+      "required": [
+        "type",
+        "wanted"
+      ],
+      "description": "Protocol 1.3, video.mirror: the host asks the client for a keyframe",
+      "properties": {
+        "type": {
+          "const": "camera_wanted"
+        },
+        "wanted": {
+          "type": "boolean"
         }
       }
     }

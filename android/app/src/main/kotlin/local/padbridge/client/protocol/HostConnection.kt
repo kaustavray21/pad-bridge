@@ -54,6 +54,8 @@ sealed interface ConnectionState {
         val mirror: MirrorStatus? = null,
         /** The PC's virtual camera (§7.10), once this device's camera was switched on. */
         val camera: MirrorStatus? = null,
+        /** An app on the PC looks at this device's camera now (§7.10). */
+        val cameraWanted: Boolean = false,
         /** The PC's sound outputs (protocol 1.4, audio.outputs). */
         val soundOutputs: List<SoundOutput> = emptyList(),
         /** The second screen on a PC display (protocol 1.5), while it runs or just ended. */
@@ -561,6 +563,10 @@ class HostConnection(
                     }
                     "camera_state" -> {
                         connected = connected.copy(camera = MirrorStatus.fromMessage(message))
+                        listener(connected)
+                    }
+                    "camera_wanted" -> {
+                        connected = connected.copy(cameraWanted = message.optBoolean("wanted"))
                         listener(connected)
                     }
                     "camera_keyframe_request" -> onCameraKeyframeRequest()

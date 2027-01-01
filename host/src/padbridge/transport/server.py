@@ -15,6 +15,7 @@ from typing import Any
 
 from padbridge.audio import AudioBacklog
 from padbridge.audio_outputs import SoundOutput, SoundOutputs, outputs_message
+from padbridge.camera_hub import CameraHub
 from padbridge.capture.bitrate import SAMPLE_SECONDS, BitrateControl
 from padbridge.capture.feed import VideoFeed
 from padbridge.diagnostics.status import Component, status_message
@@ -231,7 +232,7 @@ class HostServer:
         volume: SystemVolume | None = None,
         mirror: MirrorRelay | None = None,
         mirror_choice: MirrorChoice | None = None,
-        camera: MirrorRelay | None = None,
+        camera: CameraHub | None = None,
         camera_problem: Callable[[], str | None] = lambda: None,
         sound: SoundOutputs | None = None,
         open_url: Callable[[str], Awaitable[None]] | None = None,
@@ -452,6 +453,7 @@ class HostServer:
             conn.volume_task = asyncio.create_task(self._watch_volume(conn))
         if "video.camera" in session.capabilities and self.camera is not None:
             conn.camera_sink = self.camera.push
+            await self.camera.attach(conn.send)
         if "video.mirror" in session.capabilities and self.mirror is not None:
             conn.mirror_sink = self.mirror.push
             await conn.send(self._displays_message())
@@ -645,7 +647,7 @@ class HostServer:
         if problem := self._camera_problem():
             await conn.send({"type": "camera_state", "state": "failed", "detail": problem})
             return
-        await self.camera.start(conn.send, str(rotation), epoch, kind="camera")
+        await self.camera.start(epoch, rotation)
         self._on_change()
 
     async def _on_mirror_start(self, conn: Connection, message: dict[str, Any]) -> None:
@@ -697,7 +699,7 @@ class HostServer:
             if conn.camera_sink is not None and self.camera is not None:
                 conn.camera_sink = None
                 if self.active in (None, conn):
-                    await self.camera.stop(None)
+                    await self.camera.detach()
             if conn.mirror_sink is not None and self.mirror is not None:
                 conn.mirror_sink = None
                 if self.active in (None, conn):

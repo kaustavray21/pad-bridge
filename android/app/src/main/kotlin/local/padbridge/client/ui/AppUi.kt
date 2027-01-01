@@ -149,4 +149,4 @@ interface UiActions {
 }
 
 /** Which of this device's cameras the PC gets. */
-enum class CameraUse(val label: String) { OFF("Off"), FRONT("Front"), BACK("Back") }
+enum class CameraUse(val label: String) { OFF("Off"), AUTO("Automatic"), FRONT("Front"), BACK("Back") }

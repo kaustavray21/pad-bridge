@@ -32,7 +32,13 @@ class AppSettings(private val context: Context) {
         get() = prefs.getFloat(KEYBOARD_SCALE, 1f)
         set(value) = prefs.edit().putFloat(KEYBOARD_SCALE, value).apply()
 
+    /** The camera turns on by itself when an app on the PC uses it; the user chose that. */
+    var cameraAutomatic: Boolean
+        get() = prefs.getBoolean(CAMERA_AUTOMATIC, false)
+        set(value) = prefs.edit().putBoolean(CAMERA_AUTOMATIC, value).apply()
+
     private companion object {
+        const val CAMERA_AUTOMATIC = "camera_automatic"
         const val KEYBOARD_SCALE = "keyboard_scale"
         const val KEYBOARD = "keyboard"
         const val THEME = "theme"

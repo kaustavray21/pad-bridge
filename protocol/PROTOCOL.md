@@ -97,6 +97,7 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 | `camera_stop` | control | client → host | 1.10: the camera is off (§7.10) |
 | `camera_state` | control | host → client | 1.10: state of the host's virtual camera (§7.10) |
 | `camera_keyframe_request` | control | host → client | 1.10: ask the client for a camera keyframe (§7.10) |
+| `camera_wanted` | control | host → client | 1.10: whether an app on the host wants the client's camera now (§7.10) |
 | `audio_outputs` | control | host → client | 1.4: the PC's sound outputs (§7.6) |
 | `audio_output` | control | client → host | 1.4: choose the PC's sound output (§7.6) |
 | `open_url` | control | client → host | 1.4: open an https link in the PC's browser (§7.7) |
@@ -386,7 +387,9 @@ video, the mirror and the second screen.
 - Channel 5 frames use the chunk format of §7.1 and the queue rules of §7.5; the host sends
   `camera_keyframe_request` when its decoder (re)starts or loses frames.
 - The client sends `camera_stop` when the user turns the camera off. The end of the connection
-  also ends it. The host can never turn the camera on.
+  also ends it.
+- `camera_wanted` tells whether an app on the host is looking at the client's camera right now.
+  The client may turn its camera on and off with it, but only if its user chose that.
 
 ## 8. Input channel
 

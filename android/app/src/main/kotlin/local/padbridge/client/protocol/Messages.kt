@@ -12,7 +12,7 @@ object Messages {
         "challenge", "hello", "welcome", "geometry", "geometry_ack", "stream_config",
         "keyframe_request", "mode", "status", "ping", "pong", "error", "bye",
         "volume", "volume_state",
-        "camera_start", "camera_stop", "camera_state", "camera_keyframe_request",
+        "camera_start", "camera_stop", "camera_state", "camera_wanted", "camera_keyframe_request",
         "displays", "mirror_start", "mirror_stop", "mirror_state", "mirror_keyframe_request",
         "audio_outputs", "audio_output", "open_url",
         "second_screen_start", "second_screen_state", "second_screen_stop", "second_screen_app",
