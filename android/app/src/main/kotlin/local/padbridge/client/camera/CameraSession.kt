@@ -94,7 +94,7 @@ class CameraSession(
         sensor = about.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
         rotation = uprightRotation(sensor, displayRotation, front)
         val rates = about.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES).orEmpty()
-        val rate = rates.filter { it.upper == FPS }.minByOrNull { it.lower } // may slow down in the dark
+        val rate = rates.filter { it.upper == FPS }.maxByOrNull { it.lower } // smooth in a dim room too
         val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         codec = encoder
         encoder.setCallback(Output(), handler)
