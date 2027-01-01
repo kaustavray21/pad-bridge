@@ -135,5 +135,15 @@ is not built: it needs PadBridge's own virtual camera (Windows 11), and the app 
 the command for two cameras: "PadBridge Camera" follows the window, "PadBridge Tablet" is always
 the tablet's. Tested: the extension with two monitors in a GNOME session without a screen; the
 switching with a test picture and the laptop's own camera; the rest with a stand-in camera.
-Open, after a restart of the PC: Google Meet, moving its window, USB and Wi-Fi, the frame rate,
+
+Ubuntu, after the restart, tablet on USB, 2027-01-02:
+
+| Check | Result |
+|---|---|
+| A test window moved to the tablet and back | The camera followed in 1.2 s and 0.6 s; the tablet's turned on and off by itself |
+| Chrome | Lists both cameras, also while the tablet's is off |
+| Google Meet | Works, reported by the user |
+| The laptop's camera is in use by another app or tab | "PadBridge Camera" is black on the laptop's side |
+
+Open: the same over Wi-Fi, the back camera, turning the tablet, the frame rate (about 17 per second),
 and GNOME's Camera app, which still needs the PipeWire way.
