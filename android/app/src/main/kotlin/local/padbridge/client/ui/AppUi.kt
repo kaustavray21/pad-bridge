@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import local.padbridge.client.PcAsk
 import local.padbridge.client.SearchState
 import local.padbridge.client.mirror.MirrorQuality
+import local.padbridge.client.protocol.Box
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.protocol.DisplayInfo
 import local.padbridge.client.protocol.HostAddress
@@ -12,6 +13,7 @@ import local.padbridge.client.protocol.PairingState
 import local.padbridge.client.protocol.SecondScreenStatus
 import local.padbridge.client.protocol.SoundOutput
 import local.padbridge.client.protocol.TabletAudioStatus
+import local.padbridge.client.protocol.TextFocus
 import local.padbridge.client.protocol.VolumeState
 
 /** What the user wants PadBridge to do (MODES_SECOND_SCREEN_PLAN.md §3). */
@@ -61,6 +63,11 @@ data class AppUi(
     val pcVisible: Boolean = false,
     /** Keep the stats line on screen instead of hiding it after connecting. */
     val keepStats: Boolean = false,
+    /** Offer the small keyboard when a text box on the PC picture is tapped. */
+    val keyboard: Boolean = true,
+    /** Where the PC picture is in the window, and where it was last touched, in pixels. */
+    val picture: Box? = null,
+    val tapX: Int = 0,
     /** Paired and nearby PCs, for the Devices page. */
     val pcs: List<PcEntry> = emptyList(),
     /** On a local network, so that PCs can be found. */
@@ -84,6 +91,7 @@ data class AppUi(
     val connected: ConnectionState.Connected? get() = state as? ConnectionState.Connected
     val displays: List<DisplayInfo> get() = connected?.displays.orEmpty()
     val soundOutputs: List<SoundOutput> get() = connected?.soundOutputs.orEmpty()
+    val textFocus: TextFocus? get() = connected?.textFocus
     val volume: VolumeState? get() = connected?.volume
     fun can(capability: String) = connected?.session?.capabilities?.contains(capability) == true
 
@@ -103,6 +111,9 @@ interface UiActions {
     fun setVolume(level: Double)
     fun toggleMute()
     fun setKeepStats(keep: Boolean)
+    fun setKeyboard(on: Boolean)
+    fun typeText(text: String)
+    fun typeKey(keysym: Int)
     fun openOnPc(url: String)
     fun chooseTabletSound(id: String)
     fun openOnTv(packageName: String)

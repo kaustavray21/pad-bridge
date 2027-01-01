@@ -90,6 +90,7 @@ fun ExtendControls(ui: AppUi, actions: UiActions) {
         }
     }
     val shown = buttonOut || !canHide
+    SmallKeyboard(ui, actions)
     Box(Modifier.fillMaxSize()) {
         ui.waitingFor?.let { WaitingFor(it, actions::openDevices, Modifier.align(Alignment.Center)) }
         AnimatedVisibility(
@@ -154,6 +155,7 @@ fun ControlsSheet(ui: AppUi, actions: UiActions, close: () -> Unit) {
             Text("Show connection details", Modifier.weight(1f))
             Switch(checked = ui.keepStats, onCheckedChange = null)
         }
+        if (ui.can("input.text_focus")) KeyboardSwitch(ui.keyboard, actions)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
             FilledTonalButton(onClick = { close(); actions.goHome() }) {
                 Icon(Icons.Rounded.Home, null)
@@ -168,6 +170,15 @@ fun ControlsSheet(ui: AppUi, actions: UiActions, close: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+fun KeyboardSwitch(on: Boolean, actions: UiActions) = Row(
+    Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = actions::setKeyboard),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text("Keyboard when a text box is tapped", Modifier.weight(1f))
+    Switch(checked = on, onCheckedChange = null)
 }
 
 /**

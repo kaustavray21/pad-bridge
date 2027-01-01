@@ -170,6 +170,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
             tvSize = prefs.getString("tv_size", null) ?: "compact",
             tvRecents = local.padbridge.client.tv.TvApps.recents(this),
             keepStats = prefs.getBoolean("keep_stats", false),
+            keyboard = settings.keyboard,
             quality = prefs.getString("quality", null)?.let { q -> MirrorQuality.entries.firstOrNull { it.name == q } }
                 ?: MirrorQuality.BALANCED,
         )
@@ -433,6 +434,19 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         render()
     }
 
+    override fun setKeyboard(on: Boolean) {
+        settings.keyboard = on
+        ui = ui.copy(keyboard = on)
+    }
+
+    override fun typeText(text: String) {
+        service?.connection?.typeText(text)
+    }
+
+    override fun typeKey(keysym: Int) {
+        service?.connection?.typeKey(keysym)
+    }
+
     override fun openOnPc(url: String) {
         service?.connection?.openOnPc(url)
         android.widget.Toast.makeText(this, "Opening on the PC…", android.widget.Toast.LENGTH_SHORT).show()
@@ -556,6 +570,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
             leftMargin = box.x
             topMargin = box.y
         }
+        ui = ui.copy(picture = box)
         @Suppress("DEPRECATION")
         val rotation = (if (Build.VERSION.SDK_INT >= 30) display?.rotation else windowManager.defaultDisplay.rotation) ?: 0
         val next = Geometry(w, h, box, rotation * 90, resources.displayMetrics.densityDpi)
@@ -653,6 +668,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         if (screen != Screen.EXTEND) return true // only the PC picture sends touch to the PC
         val g = geometry ?: return true
         if (state !is ConnectionState.Connected) return true
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) ui = ui.copy(tapX = event.x.toInt())
         val action = when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> TouchAction.DOWN
             MotionEvent.ACTION_POINTER_DOWN -> TouchAction.POINTER_DOWN

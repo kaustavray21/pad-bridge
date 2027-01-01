@@ -42,6 +42,14 @@ fun SettingsScreen(ui: AppUi, actions: UiActions) {
             )
         }
         Panel {
+            SectionTitle("Small keyboard")
+            KeyboardSwitch(ui.keyboard, actions)
+            Text(
+                "While extending the PC, a small keyboard appears next to a text box that you tap. The PC's own keyboard keeps working.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Panel {
             SectionTitle("Name of this device")
             DeviceName(ui.deviceName, actions::renameDevice)
         }

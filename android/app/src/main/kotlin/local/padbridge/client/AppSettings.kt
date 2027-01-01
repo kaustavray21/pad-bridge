@@ -22,7 +22,13 @@ class AppSettings(private val context: Context) {
             )
         }
 
+    /** Offer the small keyboard when a text box on the PC picture is tapped. */
+    var keyboard: Boolean
+        get() = prefs.getBoolean(KEYBOARD, true)
+        set(value) = prefs.edit().putBoolean(KEYBOARD, value).apply()
+
     private companion object {
+        const val KEYBOARD = "keyboard"
         const val THEME = "theme"
     }
 }
