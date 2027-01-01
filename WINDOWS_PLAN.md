@@ -1,6 +1,14 @@
 # Plan: PadBridge for Windows
 
-Status (2027-01-01): **plan only, nothing built.** Branch: `feat/windows`, from `main` at `da2816c`.
+Status (2027-01-01): **W1 is partly done; S1-S5 come next, on the Windows laptop.** Branch:
+`feat/windows`. GitHub runs the host tests on Linux and Windows at every push, and both pass. The
+protocol, handshake, pairing, TLS, control port, and host lock run on Windows. What differs is in
+`host/src/padbridge/platform.py`.
+
+Still open in W1: an interface for the monitor, capture, touch, sound, and network search, best
+shaped after S1-S5 show what Windows needs. Skipped on Windows: the tests that start the whole
+host (W2), and those for Linux file modes and `wpctl`. Only the tests have run on Windows; no
+tablet has been connected to it.
 
 ## 1. Goal
 
