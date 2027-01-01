@@ -63,8 +63,8 @@ Not fixed here:
 - OxygenOS ignores taps that start within about 54 pixels (24 dp) of the right and bottom edge. They
   never reach the app. Touches sent straight into Windows work there. Tried with test taps, not with a
   finger.
-- `HostConnection.kt` still counts a cable as broken when the PC's program crashed instead of stopping.
-  Suggested for the Android app: count it only if the PC answered and the handshake then failed.
+- `HostConnection.kt` counted a cable as broken when the PC's program crashed instead of stopping. Fixed
+  from Ubuntu since then, see §4.
 
 **Open for Ubuntu:** the checks of §1 again, because `app.py`, `server.py`, `session.py`, `platform.py`,
 and `cli.py` changed.
@@ -92,9 +92,25 @@ Ubuntu, tablet on USB, 2027-01-01, in a GTK 4 test window:
 | Chrome and the terminal | Work in a GNOME session without a screen, not tried on the tablet |
 | Once, 6 s after a restart of the host, a key went to the PC's window under the keyboard | Not explained. It did not come back in 10 later rounds, 4 of them right after a restart |
 
-Windows: the automatic tests find a real edit field and type into it. **Open, with the tablet:**
-Notepad, a browser's address bar and a web form, Word or another large editor, Windows Terminal,
-typing on the PC's keyboard at the same time, and a display scale other than 100 %.
+Windows, with the tablet on USB, 2027-01-02. The keys were tapped by a script, not by a finger:
+
+| Check | Result |
+|---|---|
+| Notepad: letters, shift, caps lock, symbols, backspace, held backspace, Enter | Right |
+| Place of the keyboard | Never over the tapped line in 7 places, at 100 % and 150 %. Once, in the first try, it was over it; not explained, and it did not come back |
+| Chrome and Edge: text, password, text area, rich text; in Edge also search and list with suggestions | Work. No keyboard for a button, checkbox, select, or read-only field |
+| Number and date fields | **Fixed here:** they got no keyboard. In a date, tap the day, month, or year itself |
+| Address bar of Chrome and Edge | Works |
+| VS Code | **Fixed here:** its text box tells Windows no size, so taps seemed to miss it. A tap on the tab bar opens nothing |
+| Windows Terminal and the old console | Work; a command typed on the tablet ran |
+| Word | Not tested: it has no licence on this PC and shows a dialog in front of the document |
+| PC's keyboard at the same time | 16 keys on the tablet and 9 on the PC: all arrived, each in order |
+| A tap on the desktop, the cross, Back | Close it; the tap on the desktop within 3 s |
+| First start after an installation | **Fixed here:** the log said "text boxes unknown", because the first answer takes longer |
+
+Not tested on Windows: the keyboard over Wi-Fi, moving and resizing it, and a program that runs as
+administrator while PadBridge does not (User Account Control is off on this PC).
 
 The app now counts a cable as broken only if the PC answered on it (§2, "Not fixed here").
-Tested automatically, not by crashing the host with the tablet connected.
+With the tablet on USB, PadBridge was ended by force on Windows
+twice: it started again by itself, and the tablet was back on the cable after 2.6 s.

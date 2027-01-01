@@ -261,7 +261,7 @@ On a OnePlus Pad Go:
 | | Ubuntu 25.10 | Windows 11 |
 |---|---|---|
 | Extend | 30 pictures per second at 1792×1280, touch within 0.1 % of the target (USB) | 30 pictures per second at 1792×1280, touch within 0.1 % of the target (USB); 21–27 over Wi-Fi |
-| Small keyboard | GTK 4 apps on the tablet over USB; Chrome and the terminal in a test session | Text box search and typing in an automatic test; not yet with the tablet |
+| Small keyboard | GTK 4 apps on the tablet over USB; Chrome and the terminal in a test session | Notepad, Chrome, Edge, VS Code, and the terminal on the tablet over USB, also at 150 % scaling; not Word |
 | Second screen | 60 pictures per second while scrolling, none dropped (USB) | 26 pictures per second while scrolling at the Balanced quality (at most 30), none dropped (USB); 14 over Wi-Fi |
 | Mirror | works (USB) | 58 pictures per second while swiping (USB), 63 over Wi-Fi |
 | Sound in both directions | ✅ | PC to tablet and the volume keys ✅; tablet to PC starts and stops, not listened to in the last round |

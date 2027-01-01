@@ -13,12 +13,15 @@ from padbridge.input.text_focus import Rect
 log = logging.getLogger("padbridge.input")
 
 EDIT, DOCUMENT = 50004, 50030
-WITH_VALUE = {EDIT, DOCUMENT, 50003, 50025, 50026}  # also combo box, custom, group: web editors
+# also combo box, custom, group: web editors; spinner: number and date fields of web forms
+WITH_VALUE = {EDIT, DOCUMENT, 50003, 50025, 50026, 50016}
 TERMINALS = {"TermControl", "ConsoleWindowClass"}
 TYPE, CLASS, ENABLED, HAS_VALUE, READ_ONLY = 30003, 30012, 30010, 30043, 30046
 TALL = 120  # pixels; the keyboard goes below the tapped line of a taller box
 LINE = 48
 ANSWER_SECONDS = 1.5  # a program that hangs does not answer
+FIRST_SECONDS = 8.0  # right after an installation, comtypes first writes its module
+AROUND = 4  # elements to look at around a text box without a size
 
 
 @dataclass(frozen=True)
@@ -66,13 +69,23 @@ class _Automation:
         item = self._api.GetFocusedElement()
         if not item:
             return None
-        box = item.CurrentBoundingRectangle
         get = item.GetCurrentPropertyValue
         return Element(
             int(get(TYPE)), str(get(CLASS) or ""), bool(get(ENABLED)), bool(get(HAS_VALUE)),
             bool(get(READ_ONLY)),
-            Rect(box.left, box.top, box.right - box.left, box.bottom - box.top),
+            self._place(item),
         )  # fmt: skip
+
+    def _place(self, item: Any) -> Rect:
+        """VS Code's text box has no size; the element around it has."""
+        for _ in range(AROUND):
+            box = item.CurrentBoundingRectangle
+            if box.right > box.left and box.bottom > box.top:
+                return Rect(box.left, box.top, box.right - box.left, box.bottom - box.top)
+            item = self._api.RawViewWalker.GetParentElement(item)
+            if not item:
+                break
+        return Rect(0, 0, 0, 0)
 
 
 class UiaTextFinder:
@@ -86,9 +99,9 @@ class UiaTextFinder:
     def open(self) -> None:
         if self._thread is None:
             self._thread = ThreadPoolExecutor(1, thread_name_prefix="text-focus")
-        self._ask()  # the first answer takes longest
+        self._ask(FIRST_SECONDS)
 
-    def _ask(self) -> Element | None:
+    def _ask(self, seconds: float = ANSWER_SECONDS) -> Element | None:
         if self._thread is None:
             return None
 
@@ -98,11 +111,11 @@ class UiaTextFinder:
             return self._automation.focused()
 
         try:
-            return self._thread.submit(read).result(ANSWER_SECONDS)
+            return self._thread.submit(read).result(seconds)
         except Exception as exc:  # COM's errors share no base class with others
             if self._automation is None and not self._complained:
                 self._complained = True
-                log.warning("text boxes unknown", extra={"fields": {"detail": str(exc)}})
+                log.warning("text boxes unknown", extra={"fields": {"detail": repr(exc)}})
             return None
 
     def mark(self) -> int:
