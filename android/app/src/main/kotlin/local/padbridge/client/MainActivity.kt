@@ -77,6 +77,12 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     private val settings by lazy { AppSettings(this) }
     /** Mirror the user chose, waiting for Android's screen-capture consent. */
     private var pendingMirror: Pair<DisplayInfo, MirrorQuality>? = null
+    private val voice by lazy {
+        VoiceTyping(this, onState = { ui = ui.copy(voice = it) }, onText = ::typeText, onProblem = ::say)
+    }
+    private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) voice.start() else say("Voice typing needs the microphone. You can allow it in Android's settings.")
+    }
     private val screenCapture = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val (display, quality) = pendingMirror ?: return@registerForActivityResult
         pendingMirror = null
@@ -217,6 +223,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     }
 
     override fun onStop() {
+        voice.cancel()
         root.removeCallbacks(refreshMirror)
         // The connection stays up in the service (audio, mirror); only the picture stops.
         service?.let {
@@ -452,6 +459,16 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     override fun typeKey(keysym: Int) {
         service?.connection?.typeKey(keysym)
     }
+
+    override fun toggleVoice() = when {
+        ui.voice != null -> voice.finish()
+        checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED -> voice.start()
+        else -> microphone.launch(android.Manifest.permission.RECORD_AUDIO)
+    }
+
+    override fun cancelVoice() = voice.cancel()
+
+    private fun say(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
 
     override fun openOnPc(url: String) {
         service?.connection?.openOnPc(url)

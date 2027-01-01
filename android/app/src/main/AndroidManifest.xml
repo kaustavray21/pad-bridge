@@ -18,11 +18,17 @@
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Voice typing on the small keyboard; asked for at the first tap on its microphone. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!-- The second screen's "open an app on the TV" list: apps with a launcher icon. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
 

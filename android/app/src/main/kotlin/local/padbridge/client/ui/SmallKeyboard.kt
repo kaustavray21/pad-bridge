@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import local.padbridge.client.Voice
 import local.padbridge.client.protocol.TextFocus
 import local.padbridge.client.ui.icons.KeyIcons
 
@@ -75,6 +76,8 @@ fun SmallKeyboard(ui: AppUi, actions: UiActions) {
     val wanted = ui.textFocus?.takeIf { ui.keyboard && ui.pcVisible && it.tap != closed }
     var last by remember { mutableStateOf<TextFocus?>(null) } // for as long as it fades out
     if (wanted != null) last = wanted
+    val typing = wanted != null
+    LaunchedEffect(typing) { if (!typing) actions.cancelVoice() }
     BackHandler(wanted != null) { closed = ui.textFocus?.tap ?: -1 }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val focus = last ?: return@BoxWithConstraints
@@ -98,6 +101,7 @@ fun SmallKeyboard(ui: AppUi, actions: UiActions) {
         ) {
             Keyboard(
                 actions,
+                ui.voice,
                 scale,
                 onResize = { dx, dy ->
                     val next = resized(scale, dx, dy, fullW, fullH, w, h)
@@ -124,7 +128,7 @@ fun SmallKeyboard(ui: AppUi, actions: UiActions) {
 
 @Composable
 private fun Keyboard(
-    actions: UiActions, scale: Float, onResize: (Float, Float) -> Unit, onResized: () -> Unit, onMove: (Float, Float) -> Unit, onClose: () -> Unit,
+    actions: UiActions, voice: Voice?, scale: Float, onResize: (Float, Float) -> Unit, onResized: () -> Unit, onMove: (Float, Float) -> Unit, onClose: () -> Unit,
 ) {
     var page by remember { mutableStateOf(KeyPage.LETTERS) }
     var shift by remember { mutableStateOf(ShiftState.OFF) }
@@ -155,7 +159,7 @@ private fun Keyboard(
         shadowElevation = 8.dp,
     ) {
         Column(Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp * scale)) {
-            TopEdge(scale, onResize, onResized, onMove, onClose)
+            TopEdge(voice, actions::toggleVoice, scale, onResize, onResized, onMove, onClose)
             for (row in keyRows(page)) {
                 Row(Modifier.fillMaxWidth().height(KEY_HEIGHT * scale), horizontalArrangement = Arrangement.Center) {
                     val side = (ROW_KEYS - row.sumOf { it.weight.toDouble() }).toFloat() / 2
@@ -170,7 +174,7 @@ private fun Keyboard(
 
 @Composable
 private fun TopEdge(
-    scale: Float, onResize: (Float, Float) -> Unit, onResized: () -> Unit, onMove: (Float, Float) -> Unit, onClose: () -> Unit,
+    voice: Voice?, onVoice: () -> Unit, scale: Float, onResize: (Float, Float) -> Unit, onResized: () -> Unit, onMove: (Float, Float) -> Unit, onClose: () -> Unit,
 ) {
     val move by rememberUpdatedState(onMove)
     val resize by rememberUpdatedState(onResize)
@@ -183,7 +187,12 @@ private fun TopEdge(
             }
         },
     ) {
-        Box(Modifier.align(Alignment.Center).size(32.dp, 4.dp).background(MaterialTheme.colorScheme.outline, CircleShape))
+        if (voice != null) {
+            Text(
+                voice.heard.ifEmpty { "Listening…" }.let { if (it.length > 24) "…" + it.takeLast(23) else it }, Modifier.align(Alignment.Center).padding(start = 44.dp, end = 88.dp),
+                color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, maxLines = 1,
+            )
+        } else Box(Modifier.align(Alignment.Center).size(32.dp, 4.dp).background(MaterialTheme.colorScheme.outline, CircleShape))
         Box(
             Modifier.align(Alignment.CenterStart).size(44.dp, EDGE * scale).systemGestureExclusion().pointerInput(Unit) {
                 detectDragGestures(onDragEnd = { done() }, onDragCancel = { done() }) { change, by ->
@@ -193,6 +202,10 @@ private fun TopEdge(
             },
             contentAlignment = Alignment.Center,
         ) { Icon(KeyIcons.Resize, "Drag to resize the keyboard", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        IconButton(onClick = onVoice, Modifier.align(Alignment.CenterEnd).padding(end = 44.dp).size(44.dp, EDGE * scale)) {
+            val tint = if (voice != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            Icon(KeyIcons.Mic, if (voice != null) "Stop listening" else "Voice typing", Modifier.size(20.dp), tint = tint)
+        }
         IconButton(onClick = onClose, Modifier.align(Alignment.CenterEnd).size(44.dp, EDGE * scale)) {
             Icon(Icons.Rounded.Close, "Close keyboard", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }

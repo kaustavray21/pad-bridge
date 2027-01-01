@@ -1,5 +1,6 @@
 package local.padbridge.client.ui
 
+import local.padbridge.client.Voice
 import androidx.compose.ui.graphics.ImageBitmap
 import local.padbridge.client.PcAsk
 import local.padbridge.client.SearchState
@@ -66,6 +67,8 @@ data class AppUi(
     /** Offer the small keyboard when a text box on the PC picture is tapped. */
     val keyboard: Boolean = true,
     val keyboardScale: Float = 1f,
+    /** Set while the small keyboard listens. */
+    val voice: Voice? = null,
     /** Where the PC picture is in the window, and where it was last touched, in pixels. */
     val picture: Box? = null,
     val tapX: Int = 0,
@@ -116,6 +119,9 @@ interface UiActions {
     fun setKeyboardScale(scale: Float)
     fun typeText(text: String)
     fun typeKey(keysym: Int)
+    /** Starts voice typing, or ends the phrase. */
+    fun toggleVoice()
+    fun cancelVoice()
     fun openOnPc(url: String)
     fun chooseTabletSound(id: String)
     fun openOnTv(packageName: String)
