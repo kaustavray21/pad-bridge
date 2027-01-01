@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -12,11 +13,19 @@ from padbridge.gui.pages import button, pair_over_usb, row, start_stop
 from padbridge.gui.pairing import PairDialog
 from padbridge.gui.source import HostState
 from padbridge.gui.text import device_subtitle, search_hint
-from padbridge.nearby import AVAILABLE, CONNECTED, NEW, Listed, NearbyBrowser, device_list
+from padbridge.nearby import CONNECTED, NEW, Listed, NearbyBrowser, device_list
+from padbridge.search import FINISHED, IDLE, SEARCHING, Search
 from padbridge.transport.lan import WirelessSwitch
 
 if TYPE_CHECKING:
     from padbridge.gui.window import Window
+
+SEARCH_LABELS = {IDLE: "Search", SEARCHING: "Stop", FINISHED: "Search again"}
+
+
+def call_later(seconds: float, call: Callable[[], None]) -> Callable[[], None]:
+    timer = GLib.timeout_add(int(seconds * 1000), lambda: (call(), GLib.SOURCE_REMOVE)[1])
+    return lambda: GLib.source_remove(timer)
 
 
 class DevicesPage(Adw.PreferencesPage):
@@ -28,7 +37,9 @@ class DevicesPage(Adw.PreferencesPage):
         self._shown: list[tuple[str, ...]] | None = None
         self._rows: list[tuple[Adw.PreferencesGroup, Gtk.Widget]] = []
         self._device_rows: list[Adw.ActionRow] = []
-        self._browser = NearbyBrowser(self._refresh)
+        self._search = Search(
+            NearbyBrowser(lambda: self._search.changed()), call_later, self._refresh
+        )
 
         self._stopped = Adw.PreferencesGroup(visible=False)
         start = button("Start", lambda: start_stop(window, True), "suggested-action")
@@ -40,7 +51,12 @@ class DevicesPage(Adw.PreferencesPage):
         searching.append(Adw.Spinner())
         searching.append(Gtk.Label(label="Searching"))
         self._searching = searching
-        self._nearby = Adw.PreferencesGroup(title="Nearby", header_suffix=searching)
+        # The same button all the time, so that the keyboard focus stays on it.
+        self._search_button = button("Search", self._search_or_stop)
+        suffix = Gtk.Box(spacing=12)
+        suffix.append(searching)
+        suffix.append(self._search_button)
+        self._nearby = Adw.PreferencesGroup(title="Nearby", header_suffix=suffix)
         self.add(self._nearby)
         other = Adw.PreferencesGroup(title="Not listed?")
         other.add(
@@ -52,16 +68,15 @@ class DevicesPage(Adw.PreferencesPage):
                 button("Pair", self._pair_usb))
         )  # fmt: skip
         self.add(other)
-        # Searching costs network traffic, so only while the page can be seen.
-        self.connect("map", lambda *_: self._search(True))
-        self.connect("unmap", lambda *_: self._search(False))
+        # Nothing searches by itself, and nothing goes on searching for a page nobody sees.
+        self.connect("map", lambda *_: self._refresh())
+        self.connect("unmap", lambda *_: self._search.clear())
 
-    def _search(self, on: bool) -> None:
-        if on:
-            self._browser.start()
-            self._refresh()
-        else:
-            self._browser.stop()
+    def _search_or_stop(self) -> None:
+        if self._search.state == SEARCHING:
+            self._search.finish()
+        elif self.get_mapped():  # GTK delivers a key press late, perhaps after leaving the page
+            self._search.start()
 
     def show_state(self, state: HostState) -> None:
         self._state = state
@@ -70,12 +85,14 @@ class DevicesPage(Adw.PreferencesPage):
     def _refresh(self) -> None:
         state = self._state
         session = (state.snapshot or {}).get("session")
-        self.show_devices(device_list(state.known, self._browser.found, session))
+        self.show_devices(device_list(state.known, self._search.found, session))
 
     def show_devices(self, devices: list[Listed]) -> None:
         self._stopped.set_visible(not self._state.active and self._state.snapshot is None)
-        self._searching.set_visible(not self._browser.error)
-        hint = search_hint(self._browser.error, self._state.wireless)
+        search = self._search
+        self._searching.set_visible(search.state == SEARCHING)
+        self._search_button.set_label(SEARCH_LABELS[search.state])
+        hint = search_hint(search.error, self._state.wireless, search.state)
         now = datetime.now().astimezone()
         shape = [(d.state, d.name, d.key_id or "", d.device_id or "") for d in devices]
         shape.append((*hint, *sorted(self._busy)))
@@ -106,7 +123,7 @@ class DevicesPage(Adw.PreferencesPage):
             made.add_suffix(Adw.Spinner(valign=Gtk.Align.CENTER))
         elif device.state == CONNECTED:
             made.add_suffix(button("Disconnect", lambda: self._run("disconnect", device)))
-        elif device.state == AVAILABLE:
+        elif device.can_ask:
             made.add_suffix(
                 button("Connect", lambda: self._run("connect", device), "suggested-action")
             )
@@ -122,6 +139,8 @@ class DevicesPage(Adw.PreferencesPage):
         return made
 
     def _run(self, command: str, device: Listed) -> None:
+        if command == "connect":
+            self._search.finish()
         target = device.device_id if command == "connect" else device.key_id
         busy = device.key_id or ""
         self._busy.add(busy)
@@ -156,6 +175,7 @@ class DevicesPage(Adw.PreferencesPage):
         self._open_pairing(PairDialog(self._window.notify_user))
 
     def _open_pairing(self, dialog: PairDialog) -> None:
+        self._search.finish()
         WirelessSwitch().set(True)
         self._window.poll()
         dialog.start()
