@@ -327,6 +327,28 @@ class HostConnectionTest {
     }
 
     @Test
+    fun aCableWaitsUntilTheSecondScreenEnds() {
+        val port = server.localPort.also { server.close() }
+        connect(Credentials("pad-01", key), listOf(UsbRoute(port), LanRoute(lanAddress, TestTls.fingerprint("pc"))))
+        val wifi = FakeHostSide(lanServer.accept(), key)
+        awaitState<ConnectionState.Connected>()
+        fun secondScreen(state: String) =
+            wifi.send(JSONObject().put("type", "second_screen_state").put("state", state).put("display", "HDMI-1"))
+        secondScreen("showing")
+        assertEquals(true, generateSequence { awaitState<ConnectionState.Connected>() }.first { it.secondScreen != null }.wireless)
+        ServerSocket(port, 5, InetAddress.getLoopbackAddress()).use { usb ->
+            val challenge = JSONObject().put("type", "challenge").put("host_nonce", Base64.getEncoder().encodeToString(ByteArray(32)))
+            usb.accept().use { it.getOutputStream().write(Framing.encode(Messages.encode(challenge))); it.getInputStream().read() }
+            Thread.sleep(200) // the cable is known by now
+            wifi.send(JSONObject().put("type", "ping").put("t_us", 7))
+            val answer = generateSequence { wifi.recv().getString("type") }.first { it == "pong" || it == "bye" }
+            assertEquals("pong", answer)
+            secondScreen("stopped")
+            assertEquals("restart", wifi.recvType("bye").getString("reason"))
+        }
+    }
+
+    @Test
     fun aCableTakesOverFromWifi() {
         val port = server.localPort.also { server.close() }
         connect(Credentials("pad-01", key), listOf(UsbRoute(port), LanRoute(lanAddress, TestTls.fingerprint("pc"))))

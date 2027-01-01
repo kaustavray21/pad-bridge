@@ -17,6 +17,8 @@ USB debugging, so no code was needed. A device that never had the cable is told 
 once; pairing with Android's own code is not built.
 On the Pad Go over 2.4 GHz, with constant scrolling: up to 60 fps, but pauses, a round trip of up
 to 0.3-0.4 s, and dropped frames, in Balanced as in Smooth. So D2 should cover the second screen too.
+**E2 is done:** while Wireless debugging is off, the start button opens Android's setting for it.
+A cable plugged in during a second screen waits until that ends (unit test only).
 Next: D2, D3, then F, G.
 Baseline on `main`: lint, 384 host tests,
 11 smoke tests, and the Android unit tests pass.

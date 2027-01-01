@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,10 +31,21 @@ fun HomeScreen(ui: AppUi, actions: UiActions) {
     Page(action = {
         StartRow(hint = { Text(action.hint, it, color = MaterialTheme.colorScheme.onSurfaceVariant) }) { modifier ->
             Button(
-                onClick = if (action.choosePc) actions::openDevices else actions::start, modifier, enabled = action.enabled,
+                onClick = when (action.leadsTo) {
+                    LeadsTo.MODE -> actions::start
+                    LeadsTo.DEVICES -> actions::openDevices
+                    LeadsTo.WIRELESS_DEBUGGING -> actions::openWirelessDebugging
+                }, modifier, enabled = action.enabled,
                 contentPadding = PaddingValues(horizontal = Space.xl, vertical = Space.l),
             ) {
-                Icon(if (action.choosePc) Icons.Rounded.Devices else Icons.Rounded.PlayArrow, null)
+                Icon(
+                    when (action.leadsTo) {
+                        LeadsTo.MODE -> Icons.Rounded.PlayArrow
+                        LeadsTo.DEVICES -> Icons.Rounded.Devices
+                        LeadsTo.WIRELESS_DEBUGGING -> Icons.Rounded.Settings
+                    },
+                    null,
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(action.label, style = MaterialTheme.typography.titleMedium)
             }
@@ -153,7 +165,9 @@ fun canStart(ui: AppUi): Boolean = ui.connected != null && when (ui.mode) {
 }
 
 /** The button that Home leads to. Without a PC it opens Devices instead of being dead. */
-data class HomeAction(val label: String, val hint: String, val enabled: Boolean = true, val choosePc: Boolean = false)
+data class HomeAction(val label: String, val hint: String, val enabled: Boolean = true, val leadsTo: LeadsTo = LeadsTo.MODE)
+
+enum class LeadsTo { MODE, DEVICES, WIRELESS_DEBUGGING }
 
 fun homeAction(ui: AppUi): HomeAction {
     if (ui.connected == null) {
@@ -163,11 +177,16 @@ fun homeAction(ui: AppUi): HomeAction {
             ConnectionState.Connecting, is ConnectionState.Disconnected -> "Looking for your PC. A USB cable also works."
             else -> "Connect a USB cable, or choose a PC."
         }
-        return HomeAction("Choose a PC", hint, choosePc = true)
+        return HomeAction("Choose a PC", hint, leadsTo = LeadsTo.DEVICES)
     }
     return when (ui.mode) {
         Mode.EXTEND -> HomeAction("Show the PC", "To come back, tap the small line at the bottom left.")
         Mode.MIRROR -> HomeAction("Start mirroring", "Android will ask to share your screen: tap \"Start now\".", canStart(ui))
-        Mode.SECOND_SCREEN -> HomeAction("Start second screen", "The display shows a desktop with an app drawer.", canStart(ui))
+        // Over the cable the PC has adb already; over Wi-Fi only Android can allow it.
+        Mode.SECOND_SCREEN -> if (ui.connected?.address != null && ui.wirelessDebuggingOff) HomeAction(
+            "Open Android's setting",
+            "Over Wi-Fi this needs Wireless debugging: switch it on, then come back. Use it only on networks you trust.",
+            leadsTo = LeadsTo.WIRELESS_DEBUGGING,
+        ) else HomeAction("Start second screen", "The display shows a desktop with an app drawer.", canStart(ui))
     }
 }

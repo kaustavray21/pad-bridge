@@ -200,7 +200,8 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     /** While mirroring, the page's frame count follows the encoder. */
     private val refreshMirror = object : Runnable {
         override fun run() {
-            if (service?.mirror != null) refresh()
+            // The quick settings can switch Wireless debugging while this page stays open.
+            if (service?.mirror != null || ui.wirelessDebuggingOff != wirelessDebuggingOff()) refresh()
             root.postDelayed(this, 1_000)
         }
     }
@@ -266,6 +267,28 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     override fun openDevices() {
         service?.choosePc(true)
         open(Screen.DEVICES)
+    }
+
+    override fun openWirelessDebugging() {
+        // The extras scroll to the switch on most devices; the others just open the page.
+        val row = "toggle_adb_wireless"
+        val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+            .putExtra(":settings:fragment_args_key", row)
+            .putExtra(":settings:show_fragment_args", Bundle().apply { putString(":settings:fragment_args_key", row) })
+        try {
+            startActivity(intent)
+        } catch (e: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(this, "Open Android's settings and search for Wireless debugging", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** False as well when Android does not say: the PC then finds out by trying. */
+    private fun wirelessDebuggingOff(): Boolean = try {
+        android.provider.Settings.Global.getInt(contentResolver, "adb_wifi_enabled") == 0
+    } catch (e: android.provider.Settings.SettingNotFoundException) {
+        false
+    } catch (e: SecurityException) {
+        false
     }
 
     override fun closePairing() {
@@ -339,6 +362,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
                     s.mirrorQuality, it.framesSent, connected?.mirror,
                 )
             },
+            wirelessDebuggingOff = wirelessDebuggingOff(),
             pcVisible = screen == Screen.EXTEND && stats?.streamDecoded?.let { it > 0 } == true,
         )
         showPcs()

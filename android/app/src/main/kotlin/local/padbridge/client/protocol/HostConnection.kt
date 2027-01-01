@@ -450,7 +450,8 @@ class HostConnection(
                 io.send(JSONObject().put("type", "bye").put("reason", "user"))
                 return "disconnected"
             }
-            if (usbReady) {
+            // Moving would close the apps on the second screen, so that waits until it ends.
+            if (usbReady && connected.secondScreen?.running != true) {
                 io.send(JSONObject().put("type", "bye").put("reason", "restart"))
                 return "moving to USB"
             }

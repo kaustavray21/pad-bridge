@@ -64,6 +64,8 @@ data class AppUi(
     val pcs: List<PcEntry> = emptyList(),
     /** On a local network, so that PCs can be found. */
     val wifi: Boolean = true,
+    /** Android's Wireless debugging is off; the second screen needs it on Wi-Fi. */
+    val wirelessDebuggingOff: Boolean = false,
     /** What PCs call this device. */
     val deviceName: String = "",
     val pairing: PairingState? = null,
@@ -107,6 +109,7 @@ interface UiActions {
     fun openSettings()
     fun selectTheme(theme: ThemeChoice)
     fun openDevices()
+    fun openWirelessDebugging()
     fun closePairing()
     fun connectTo(keyId: String)
     fun setAuto(keyId: String, on: Boolean)
