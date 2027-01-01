@@ -21,6 +21,18 @@ follows [CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md](CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.m
 The current build is not production-ready: pointer and keyboard input, recovery
 hardening, packaging, and TV relay remain planned milestones.
 
+## One chosen PC
+
+The tablet can be paired with several PCs, but belongs to one: the PC chosen on the tablet. If
+that PC restarts, sleeps, or is away, the tablet waits for it and never goes to another one.
+
+- **Change it:** in the app, open Devices and tap Connect next to the other PC. Pairing with a code
+  chooses the new PC too. Connect clicked on another PC only asks on the tablet.
+- **Search:** nothing searches all the time. Tap or click Search on the Devices page, in the app or
+  on the PC; it ends after 30 seconds. Paired devices can be connected without a search.
+
+Details: [ONE_PC_PLAN.md](ONE_PC_PLAN.md).
+
 ## Development
 
 Requires Ubuntu packages `python3-gi` and `gir1.2-gst-plugins-base-1.0`, plus `uv` (or `python3-venv`).
