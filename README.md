@@ -1,55 +1,285 @@
-# PadBridge
+<p align="center">
+  <img src="docs/images/readme/hero.jpg" alt="PadBridge: an Android tablet as a screen for Ubuntu and Windows" width="100%">
+</p>
 
-PadBridge is a planned Ubuntu GNOME/Wayland and Android application that turns a OnePlus Pad Go into a wired extended display with reliable touch input and optional TV relay output.
+<p align="center">
+  <img alt="Ubuntu, GNOME on Wayland" src="https://img.shields.io/badge/Ubuntu-GNOME%20%C2%B7%20Wayland-E95420?logo=ubuntu&logoColor=white">
+  <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11-0078D4">
+  <img alt="Android 12 or later" src="https://img.shields.io/badge/Android-12%2B-3DDC84?logo=android&logoColor=white">
+  <img alt="Tests" src="https://github.com/kaustavray21/pad-bridge/actions/workflows/tests.yml/badge.svg?branch=main">
+  <img alt="All rights reserved" src="https://img.shields.io/badge/license-all%20rights%20reserved-555">
+</p>
 
-Phase 1 (walking skeleton) is complete: the virtual monitor, H.264 streaming,
-tablet playback, and direct touch work end to end. Phase 2 (stable streaming)
-is next. Implementation work
-follows [CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md](CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md).
+<p align="center">
+  <b>Turn an Android tablet into a touch screen for your PC, over USB or Wi-Fi.</b><br>
+  One Android app for both systems, and a PadBridge app for Ubuntu and one for Windows.
+</p>
 
-## Current scope
+<p align="center">
+  <a href="#three-ways-to-use-it">What it does</a> ·
+  <a href="#the-android-app">Android app</a> ·
+  <a href="#padbridge-for-ubuntu">Ubuntu app</a> ·
+  <a href="#padbridge-for-windows">Windows app</a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#known-limits">Limits</a>
+</p>
 
-- ADB reverse transport over USB
-- GNOME/Mutter virtual monitor
-- PipeWire capture and H.264 streaming
-- Calibrated touch, pointer, precision, keyboard, and clipboard input
-- Mirror the tablet's own screen to a PC display, such as a TV on HDMI (protocol 1.3)
-- PC volume from the tablet's volume keys
-- Optional HDMI TV relay
-- Optional browser/WebRTC TV receiver
+---
 
-The current build is not production-ready: pointer and keyboard input, recovery
-hardening, packaging, and TV relay remain planned milestones.
+## Three ways to use it
 
-## Windows
+### 🖥️ Extend the PC
 
-The same Android app also works with a Windows 11 PC: extend with touch, mirror, second screen,
-sound, USB, and Wi-Fi. See [host/README.md](host/README.md#windows) for the setup and
-[WINDOWS_PLAN.md](WINDOWS_PLAN.md) for results and limits.
+The tablet becomes one more monitor. Drag windows onto it and use them with your fingers.
 
-## One chosen PC
+<p align="center"><img src="docs/images/readme/extend.gif" alt="Drawing with a finger on a PC window shown on the tablet" width="588"></p>
 
-The tablet can be paired with several PCs, but belongs to one: the PC chosen on the tablet. If
-that PC restarts, sleeps, or is away, the tablet waits for it and never goes to another one.
+### 📺 Mirror to a display
 
-- **Change it:** in the app, open Devices and tap Connect next to the other PC. Pairing with a code
-  chooses the new PC too. Connect clicked on another PC only asks on the tablet.
-- **Search:** nothing searches all the time. Tap or click Search on the Devices page, in the app or
-  on the PC; it ends after 30 seconds. Paired devices can be connected without a search.
+Everything on the tablet appears on a display of the PC, such as a TV on HDMI.
 
-Details: [ONE_PC_PLAN.md](ONE_PC_PLAN.md).
+<p align="center"><img src="docs/images/readme/mirror.gif" alt="The tablet's screen shown on a PC display" width="600"></p>
+
+### 🧩 Second screen
+
+A PC display gets an Android desktop of its own, used with the PC's mouse and keyboard. The tablet
+stays free for something else.
+
+<p align="center"><img src="docs/images/readme/second-screen.gif" alt="Searching for an app and opening it with the mouse on the second screen" width="680"></p>
+
+| | Extend | Mirror | Second screen |
+|---|:---:|:---:|:---:|
+| **Picture goes** | PC → tablet | tablet → PC display | tablet → PC display |
+| **You control it with** | touch on the tablet | touch on the tablet | the PC's mouse and keyboard |
+| **Sound** | PC sound on the tablet or a PC output | tablet sound on the tablet or a PC output | tablet sound on the tablet or a PC output |
+| **USB cable** | ✅ | ✅ | ✅ |
+| **Wi-Fi** | ✅ | ✅ | ✅ with Android's Wireless debugging on |
+
+---
+
+## The Android app
+
+Runs on tablets and phones with Android 12 or later. The same app works with Ubuntu and Windows.
+
+<p align="center"><img src="docs/images/readme/android-app.gif" alt="Moving through the Android app and switching to the dark theme" width="588"></p>
+
+**How it works for you**
+
+1. **Home:** choose Extend, Mirror, or Second screen, and tap the button at the bottom.
+2. **While the PC's picture shows:** tap the small line at the bottom left, then the button, for the
+   controls. The volume keys change the PC's volume.
+3. **Devices:** your PCs, with Connect and Disconnect. Search looks for new ones for 30 seconds.
+4. **Settings:** light, dark, or system theme, and the name that PCs show for this device.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/readme/android-devices.png" alt="Devices page with paired and nearby PCs"><br><b>Devices.</b> Paired PCs on top, new ones below.</td>
+    <td width="50%"><img src="docs/images/readme/android-pairing.png" alt="Pairing dialog with a six-digit code"><br><b>Pairing over Wi-Fi.</b> Compare six digits on both screens.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/readme/android-second-screen.png" alt="Second screen options in the dark theme"><br><b>Second screen.</b> Choose the display, quality, and size.</td>
+    <td><img src="docs/images/readme/android-home-dark.png" alt="Home in the dark theme"><br><b>Dark theme.</b> Follows Android, or your choice.</td>
+  </tr>
+</table>
+
+On phones, the side panel becomes a drawer:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/android-phone-dark.png">
+    <img src="docs/images/readme/android-phone-light.png" alt="Home, Second screen, and Devices on a phone" width="760">
+  </picture>
+</p>
+
+### One chosen PC
+
+The tablet can be paired with several PCs, but belongs to one: **the PC you chose on the tablet**. If
+that PC restarts or sleeps, the tablet waits for it and never moves to another one. Tap Connect next
+to another PC to change it. A PC can only ask; the answer is given on the tablet.
+
+---
+
+## PadBridge for Ubuntu
+
+A GNOME app for the pages you need now and then. The work is done by a background service that starts
+when you log in, so a paired tablet connects without opening anything.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/ubuntu-devices-dark.png">
+    <img src="docs/images/readme/ubuntu-devices-light.png" alt="PadBridge for Ubuntu, Devices page" width="820">
+  </picture>
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/ubuntu-display-dark.png"><img src="docs/images/readme/ubuntu-display-light.png" alt="Display page"></picture><br><b>Display.</b> Size, movement, and quality of the tablet's picture.</td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/ubuntu-sound-dark.png"><img src="docs/images/readme/ubuntu-sound-light.png" alt="Sound page"></picture><br><b>Sound.</b> Play the PC's sound on the tablet or on the PC.</td>
+  </tr>
+  <tr>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/ubuntu-settings-dark.png"><img src="docs/images/readme/ubuntu-settings-light.png" alt="Settings page"></picture><br><b>Settings.</b> Start at login, name, Wi-Fi, and installing the Android app.</td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/ubuntu-diagnostics-dark.png"><img src="docs/images/readme/ubuntu-diagnostics-light.png" alt="Diagnostics page"></picture><br><b>Diagnostics.</b> What runs now, and the log.</td>
+  </tr>
+</table>
+
+**Behind it:** GNOME creates a virtual monitor, which you arrange under Settings > Displays like a real
+one. PipeWire captures it, and the graphics chip encodes the video.
+
+---
+
+## PadBridge for Windows
+
+The same pages in the style of Windows 11, with an icon in the notification area.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/windows-devices-dark.png">
+    <img src="docs/images/windows-devices-light.png" alt="PadBridge for Windows, Devices page" width="820">
+  </picture>
+</p>
+
+<!-- WINDOWS-PICTURES: a table like the one for Ubuntu goes here; file names are in ONE_APP_PLAN.md §3 -->
+
+| Page | What it is for |
+|---|---|
+| **Devices** | The connected tablet with its delay and frame rate, your other devices, and Search |
+| **Display** | Size, movement, and quality of the tablet's picture |
+| **Sound** | Play the PC's sound on the tablet or on the PC |
+| **Settings** | The extra monitor, start at login, name, Wi-Fi, and the firewall permission |
+| **Diagnostics** | What runs now, and the log |
+
+**Behind it:** Extend needs an extra monitor, which comes from the free
+[Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver). PadBridge installs
+it after asking you. Mirror and Second screen work without it.
+
+---
+
+## Get started
+
+<details open>
+<summary><b>Ubuntu</b> (developed on 25.10 with GNOME 49, Wayland)</summary>
+
+```sh
+sudo apt install adb python3-venv python3-gi python3-cryptography pipewire-bin wireplumber \
+  gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gst-plugins-base-1.0 gstreamer1.0-gtk4 gstreamer1.0-pipewire \
+  gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav
+
+git clone https://github.com/kaustavray21/pad-bridge.git && cd pad-bridge
+make install          # adds PadBridge to your apps and starts it at login
+make display-server   # once, for Second screen
+```
+
+</details>
+
+<details>
+<summary><b>Windows 11</b> (64-bit, with Python 3.13 and adb)</summary>
+
+```powershell
+git clone https://github.com/kaustavray21/pad-bridge.git
+cd pad-bridge
+py -3.13 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-dev.txt -e "host[windows]"
+.venv\Scripts\python packaging\windows\build.py --install
+```
+
+Then open PadBridge from the Start menu and install the extra monitor under Settings. More in
+[host/README.md](host/README.md#windows).
+
+</details>
+
+<details>
+<summary><b>The Android app</b> (needs the Android SDK and JDK 21 on the PC)</summary>
+
+Turn on USB debugging on the tablet, connect the cable, and run on Ubuntu:
+
+```sh
+make android-install
+```
+
+On Windows, in the `android` folder: `.\gradlew.bat assembleOptimised`, then Settings > Android app >
+Install in PadBridge. Build it on both PCs with the same signing key; otherwise Android refuses the
+update.
+
+</details>
+
+**Pair once per PC**
+
+| Over USB | Over Wi-Fi |
+|---|---|
+| Connect the cable, and click **Pair over USB** in PadBridge on the PC. No code is needed. | Turn on **Wireless** in PadBridge on the PC. On the tablet, open Devices, tap **Search**, then **Pair**, and compare the code on both screens. |
+
+---
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph PC["PC: Ubuntu or Windows"]
+    M[Extra monitor] --> C[Capture] --> E[H.264 encoder]
+    T[Touch input]
+    S[Sound]
+    V[Viewer on a display or TV]
+  end
+  subgraph TAB["Android tablet or phone"]
+    D[Decoder] --> P[Picture]
+    F[Fingers]
+    A[Speakers]
+    R[Own screen or second desktop]
+  end
+  E -- video --> D
+  F -- touches --> T
+  S <-- sound --> A
+  R -- video --> V
+```
+
+- **One protocol for both systems.** It runs through the USB cable, or encrypted with TLS over Wi-Fi.
+  See [PROTOCOL.md](protocol/PROTOCOL.md).
+- **Only paired devices.** Each pairing has its own secret key, and both sides prove that they have it.
+  Over Wi-Fi the tablet also checks the PC's certificate.
+- **No cloud and no account.** The devices talk directly to each other.
+- **Quiet on the network.** Searching starts with a button and ends after 30 seconds.
+
+### Tested
+
+On a OnePlus Pad Go:
+
+| | Ubuntu 25.10 | Windows 11 |
+|---|---|---|
+| Extend | 30 pictures per second at 1792×1280, touch within 0.1 % of the target (USB) | see [WINDOWS_PLAN.md](WINDOWS_PLAN.md) |
+| Second screen | 60 pictures per second while scrolling, none dropped (USB) | see [WINDOWS_PLAN.md](WINDOWS_PLAN.md) |
+| Sound in both directions | ✅ | see [WINDOWS_PLAN.md](WINDOWS_PLAN.md) |
+
+GitHub runs the PC tests on Ubuntu and Windows after every push.
+
+---
+
+## Known limits
+
+- **Streaming and banking apps stay black** in Mirror and Second screen, because they block screen
+  sharing. The app can open Netflix, Hotstar, and Prime Video in the PC's browser instead.
+- **Slow Wi-Fi stutters.** Second screen in particular falls behind on 2.4 GHz. Use 5 GHz or the cable.
+- **Ubuntu needs GNOME on Wayland.** Other desktops have no virtual monitor that PadBridge can use.
+- **On Windows,** the lock screen and administrator prompts do not show on the tablet.
+- **This is an early version** (0.1), tested on one tablet and two laptops. There is no download yet;
+  you build it yourself.
 
 ## Development
 
-Requires Ubuntu packages `python3-gi` and `gir1.2-gst-plugins-base-1.0`, plus `uv` (or `python3-venv`).
-
 ```sh
-make help     # list commands
-make check    # format check, lint, unit tests, smoke tests, Android tests, git diff --check
-make doctor   # report ADB, GStreamer, and VA-API prerequisites
-make fmt      # apply formatting
+make check    # formatting, lint, PC tests, smoke tests, Android tests
+make help     # all commands
 ```
+
+| Folder | What is in it |
+|---|---|
+| [`android/`](android) | The Android app (Kotlin, Jetpack Compose) |
+| [`host/`](host) | The PC program (Python): shared code, the GTK window for Ubuntu, and [`windows/`](host/src/padbridge/windows) with the Qt window |
+| [`protocol/`](protocol) | The protocol between them |
+| [`tests/`](tests) | Tests for the PC program |
 
 ## License
 
-Copyright (c) 2026-2027 Kaustav Kumar Sinha Ray. All rights reserved; see [LICENSE](LICENSE). The Material icons in `android/app/src/main/kotlin/local/padbridge/client/ui/icons/MoreIcons.kt` and the Gradle wrapper are under the Apache License 2.0.
+Copyright (c) 2026-2027 Kaustav Kumar Sinha Ray. All rights reserved; see [LICENSE](LICENSE). The
+Material icons in `android/app/src/main/kotlin/local/padbridge/client/ui/icons/MoreIcons.kt` and the
+Gradle wrapper are under the Apache License 2.0.
