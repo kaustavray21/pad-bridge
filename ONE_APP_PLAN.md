@@ -75,3 +75,26 @@ In `docs/images/readme/`, with sample names: `windows-display`, `-sound`, `-sett
 `-diagnostics`, each light and dark, and `windows-extend.gif`. The GIF shows Paint on the extra
 monitor, drawn on through the tablet by touch. It was recorded on the PC, as the tablet's own screen
 recorder crashes, and the tablet's frame was added. The Devices page did not change.
+
+## 4. The small keyboard (protocol 1.9)
+
+After a tap in a text box while extending, the host sends where the box is and the app shows its
+keyboard there. Ubuntu asks IBus, Windows asks UI Automation.
+
+Ubuntu, tablet on USB, 2027-01-01, in a GTK 4 test window:
+
+| Check | Result |
+|---|---|
+| Opens below an entry, a password box, and a text area; closes after a tap elsewhere | Works |
+| Letters, shift, caps lock, symbols, backspace, held backspace | Right |
+| Keys from a second keyboard in between | Both arrive, in order |
+| Move, resize, close, Back | Work; the size is remembered |
+| Chrome and the terminal | Work in a GNOME session without a screen, not tried on the tablet |
+| Once, 6 s after a restart of the host, a key went to the PC's window under the keyboard | Not explained. It did not come back in 10 later rounds, 4 of them right after a restart |
+
+Windows: the automatic tests find a real edit field and type into it. **Open, with the tablet:**
+Notepad, a browser's address bar and a web form, Word or another large editor, Windows Terminal,
+typing on the PC's keyboard at the same time, and a display scale other than 100 %.
+
+The app now counts a cable as broken only if the PC answered on it (§2, "Not fixed here").
+Tested automatically, not by crashing the host with the tablet connected.

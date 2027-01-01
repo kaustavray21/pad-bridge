@@ -69,6 +69,9 @@ Runs on tablets and phones with Android 12 or later. The same app works with Ubu
 1. **Home:** choose Extend, Mirror, or Second screen, and tap the button at the bottom.
 2. **While the PC's picture shows:** tap the small line at the bottom left, then the button, for the
    controls. The volume keys change the PC's volume.
+   **Tap a text box** and a small keyboard for one hand appears next to it. Drag its top edge to
+   move it and its top-left corner to resize it. The PC's own keyboard keeps working. You can turn
+   it off in the controls or in Settings.
 3. **Devices:** your PCs, with Connect and Disconnect. Search looks for new ones for 30 seconds.
 4. **Settings:** light, dark, or system theme, and the name that PCs show for this device.
 
@@ -258,6 +261,7 @@ On a OnePlus Pad Go:
 | | Ubuntu 25.10 | Windows 11 |
 |---|---|---|
 | Extend | 30 pictures per second at 1792×1280, touch within 0.1 % of the target (USB) | 30 pictures per second at 1792×1280, touch within 0.1 % of the target (USB); 21–27 over Wi-Fi |
+| Small keyboard | GTK 4 apps on the tablet over USB; Chrome and the terminal in a test session | Text box search and typing in an automatic test; not yet with the tablet |
 | Second screen | 60 pictures per second while scrolling, none dropped (USB) | 26 pictures per second while scrolling at the Balanced quality (at most 30), none dropped (USB); 14 over Wi-Fi |
 | Mirror | works (USB) | 58 pictures per second while swiping (USB), 63 over Wi-Fi |
 | Sound in both directions | ✅ | PC to tablet and the volume keys ✅; tablet to PC starts and stops, not listened to in the last round |
@@ -268,6 +272,8 @@ GitHub runs the PC tests on Ubuntu and Windows after every push.
 
 ## Known limits
 
+- The small keyboard types the characters of a US keyboard, and only those that the PC's keyboard
+  layout has. On Ubuntu it needs IBus, which GNOME starts by itself.
 - **Streaming and banking apps stay black** in Mirror and Second screen, because they block screen
   sharing. The app can open Netflix, Hotstar, and Prime Video in the PC's browser instead.
 - **Slow Wi-Fi stutters.** Second screen in particular falls behind on 2.4 GHz. Use 5 GHz or the cable.
