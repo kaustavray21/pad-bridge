@@ -101,6 +101,7 @@ class VirtualDisplay:
             if own is None:
                 return Component("failed", NOT_INSTALLED)
             self.device = own.device
+            self._api.drop_virtual()  # Windows may have it as a duplicate of another display
             x, y = self._place.load() or beside_primary(found)
             self._api.attach(own.device, self.width, self.height, x, y)
             screen = self._wait_attached()
@@ -160,6 +161,6 @@ class VirtualDisplay:
             own = self._own()
             if own is not None and own.attached:
                 self._place.save(own.x, own.y)
-                self._api.detach(own.device)
+                self._api.drop_virtual()
         except (DisplayError, OSError) as exc:
             log.warning("could not remove the monitor", extra={"fields": {"detail": str(exc)}})

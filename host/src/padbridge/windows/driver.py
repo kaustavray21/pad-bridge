@@ -222,9 +222,8 @@ def detach_when_it_appears(seconds: float = APPEAR_SECONDS) -> None:
     """Windows adds a new monitor to the desktop; PadBridge wants it only with a tablet."""
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
-        own = next((s for s in screens.screens() if s.virtual), None)
-        if own is not None and own.attached:
-            screens.detach(own.device)
+        if screens.virtual_in_use():
+            screens.drop_virtual()
             return
         time.sleep(0.25)
     if not any(s.virtual for s in screens.screens()):

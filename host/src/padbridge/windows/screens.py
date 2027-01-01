@@ -9,11 +9,13 @@ from ctypes import wintypes
 from dataclasses import dataclass
 
 DRIVER_NAME = "Virtual Display Driver"
+DRIVER_MONITOR = "MTT1337"  # in the device path of its monitor
 ATTACHED, PRIMARY = 0x1, 0x4
 DM_POSITION, DM_WIDTH, DM_HEIGHT, DM_FREQUENCY = 0x20, 0x80000, 0x100000, 0x400000
 CDS_UPDATEREGISTRY, CDS_NORESET = 0x1, 0x10000000
 ENUM_CURRENT = 0xFFFFFFFF
 QDC_ONLY_ACTIVE_PATHS = 2
+SDC_USE_SUPPLIED, SDC_APPLY, SDC_SAVE, SDC_ALLOW_CHANGES = 0x20, 0x80, 0x200, 0x400
 PATH_SIZE, MODE_SIZE = 72, 64
 BUILTIN = {0x80000000, 6, 11, 13}  # internal, LVDS, embedded DisplayPort and UDI
 PER_MONITOR_AWARE_V2 = -4
@@ -74,29 +76,67 @@ def _current(device: str) -> _Mode | None:
     return mode if found else None
 
 
-def _labels() -> dict[str, tuple[str, bool]]:
-    """Device name -> (the monitor's own name, whether it is built in)."""
+def _paths() -> tuple[list[bytes], int, bytes]:
+    """Which display shows on which monitor now: (paths, number of modes, modes)."""
     paths, modes = wintypes.UINT(), wintypes.UINT()
     flags = QDC_ONLY_ACTIVE_PATHS
     if user32.GetDisplayConfigBufferSizes(flags, ctypes.byref(paths), ctypes.byref(modes)):
-        return {}
+        return [], 0, b""
     path_data = ctypes.create_string_buffer(PATH_SIZE * max(paths.value, 1))
     mode_data = ctypes.create_string_buffer(MODE_SIZE * max(modes.value, 1))
     if user32.QueryDisplayConfig(
         flags, ctypes.byref(paths), path_data, ctypes.byref(modes), mode_data, None
     ):
-        return {}
-    found = {}
-    for i in range(paths.value):
-        path = path_data.raw[i * PATH_SIZE : (i + 1) * PATH_SIZE]
+        return [], 0, b""
+    found = [path_data.raw[i * PATH_SIZE : (i + 1) * PATH_SIZE] for i in range(paths.value)]
+    return found, modes.value, mode_data.raw
+
+
+def _is_virtual(target: bytes) -> bool:
+    return DRIVER_MONITOR in _text(target[164:420])
+
+
+def _labels() -> dict[str, tuple[str, bool]]:
+    """Device name -> (the monitor's own name, whether it is built in)."""
+    found: dict[str, tuple[str, bool]] = {}
+    for path in _paths()[0]:
         source = _device_info(1, 84, path[0:8], path[8:12])
         target = _device_info(2, 420, path[20:28], path[28:32])
         if source is None or target is None:
             continue
+        device = _text(source[20:84])
+        if device in found and _is_virtual(target):
+            continue  # duplicated: the real monitor names it
         technology = struct.unpack_from("<I", target, 24)[0]
-        device, name = _text(source[20:84]), _text(target[36:164])
-        found[device] = (name, technology in BUILTIN)
+        found[device] = (_text(target[36:164]), technology in BUILTIN)
     return found
+
+
+def _without_virtual(paths: list[bytes]) -> list[bytes]:
+    targets = [(p, _device_info(2, 420, p[20:28], p[28:32])) for p in paths]
+    return [p for p, target in targets if target is None or not _is_virtual(target)]
+
+
+def virtual_in_use() -> bool:
+    """Whether Windows shows a picture on the driver's monitor, also as a duplicate."""
+    paths = _paths()[0]
+    return len(_without_virtual(paths)) < len(paths)
+
+
+def drop_virtual() -> None:
+    """Take the driver's monitor out of the desktop, whether it extends or duplicates it."""
+    paths, mode_count, modes = _paths()
+    kept = _without_virtual(paths)
+    if len(kept) == len(paths):
+        return
+    if not kept:
+        raise DisplayError("the virtual monitor is the only display in use")
+    result = user32.SetDisplayConfig(
+        len(kept), b"".join(kept), mode_count, modes,
+        SDC_APPLY | SDC_USE_SUPPLIED | SDC_SAVE | SDC_ALLOW_CHANGES,
+    )  # fmt: skip
+    if result:
+        raise DisplayError(f"Windows kept the virtual monitor (code {result})")
 
 
 def _device_info(kind: int, size: int, adapter: bytes, item: bytes) -> bytes | None:
@@ -157,12 +197,6 @@ def attach(device: str, width: int, height: int, x: int, y: int, refresh: int = 
         size=ctypes.sizeof(_Mode), fields=fields, x=x, y=y,
         width=width, height=height, frequency=refresh,
     ))  # fmt: skip
-
-
-def detach(device: str) -> None:
-    """Take a display out of the desktop. Windows moves its windows to the others."""
-    fields = DM_POSITION | DM_WIDTH | DM_HEIGHT
-    _change(device, _Mode(size=ctypes.sizeof(_Mode), fields=fields))
 
 
 def bring_to_front(window: int) -> None:
