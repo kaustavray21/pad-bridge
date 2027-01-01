@@ -57,7 +57,7 @@ def test_select_device_errors(listing, message):
 
 def test_select_device_uses_serial_flag_afterwards():
     fake = FakeAdb()
-    adb = Adb(runner=fake)
+    adb = Adb("adb", runner=fake)
     assert adb.select_device() == "SER1"
     adb.reverse(27200, 40000)
     assert fake.calls[-1] == ["adb", "-s", "SER1", "reverse", "tcp:27200", "tcp:40000"]

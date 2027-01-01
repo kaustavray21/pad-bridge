@@ -26,11 +26,11 @@ ALL = {"vah264enc": True, "x264enc": True, "openh264enc": True}
         ("vah264enc", {"vah264enc": False}, None),
     ],
 )
-def test_choose_encoder(pref, probed, expected):
+def test_choose_encoder(linux_encoders, pref, probed, expected):
     assert choose_encoder(pref, probed) == expected
 
 
-def test_probe_uses_injected_checker():
+def test_probe_uses_injected_checker(linux_encoders):
     assert probe_encoders(lambda name: name == "x264enc") == {
         "vah264enc": False,
         "x264enc": True,
@@ -38,7 +38,7 @@ def test_probe_uses_injected_checker():
     }
 
 
-def test_initial_components_are_honest_about_missing_pieces():
+def test_initial_components_are_honest_about_missing_pieces(linux_encoders):
     comps = initial_components("auto", ALL)
     assert {k: c.state for k, c in comps.items()} == {
         "display": "unavailable",

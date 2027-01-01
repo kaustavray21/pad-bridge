@@ -8,7 +8,7 @@ import os
 import secrets
 from pathlib import Path
 
-from padbridge.platform import is_private, state_dir
+from padbridge.platform import is_private, replace, state_dir
 
 KEY_SIZE = 32
 
@@ -75,4 +75,4 @@ class KeyStore:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as fh:
             json.dump({"version": 1, "keys": keys, "devices": devices or {}}, fh, indent=2)
-        os.replace(tmp, self.path)
+        replace(tmp, self.path)

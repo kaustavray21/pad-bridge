@@ -23,6 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from padbridge import platform
 from padbridge.protocol.video import AccessUnit
 from padbridge.second_screen.server_jar import VERSION
 from padbridge.transport.adb import Adb
@@ -181,8 +182,9 @@ class ScrcpySession:
                 "com.genymobile.scrcpy.Server", VERSION, *self.options.args(self._scid),
             )  # fmt: skip
             self._proc = await asyncio.create_subprocess_exec(
-                *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
-            )
+                *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+                creationflags=platform.NO_WINDOW,
+            )  # fmt: skip
             self._tasks.append(asyncio.create_task(self._follow_log()))
             await asyncio.wait_for(self._connect(), self._connect_timeout)
         except BaseException:

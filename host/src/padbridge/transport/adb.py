@@ -7,6 +7,8 @@ import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from padbridge import platform
+
 Runner = Callable[..., subprocess.CompletedProcess[str]]
 
 
@@ -27,9 +29,9 @@ def over_network(serial: str) -> bool:
 
 class Adb:
     def __init__(
-        self, adb: str = "adb", serial: str | None = None, runner: Runner = subprocess.run
+        self, adb: str | None = None, serial: str | None = None, runner: Runner = subprocess.run
     ) -> None:
-        self._adb = adb
+        self._adb = adb or platform.find_adb()
         self.serial = serial
         self._runner = runner
 
@@ -48,9 +50,12 @@ class Adb:
             cmd += ["-s", self.serial]
         cmd += list(args)
         try:
-            proc = self._runner(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+            proc = self._runner(
+                cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=timeout, check=False, creationflags=platform.NO_WINDOW,
+            )  # fmt: skip
         except FileNotFoundError:
-            raise AdbError(f"{self._adb} not found; install android-tools-adb") from None
+            raise AdbError(f"{self._adb} not found; install Android's platform tools") from None
         except subprocess.TimeoutExpired:
             raise AdbError(self._redact(f"timed out: {' '.join(args)}", secrets)) from None
         if proc.returncode != 0:

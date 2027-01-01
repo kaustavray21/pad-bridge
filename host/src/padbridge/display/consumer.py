@@ -8,7 +8,10 @@ replaces the fakesink with the encoder chain.
 
 from __future__ import annotations
 
+import os
 from typing import Any
+
+from padbridge import platform
 
 
 class ConsumerError(RuntimeError):
@@ -35,6 +38,7 @@ def _gst() -> Any:
     except (ImportError, ValueError) as exc:
         raise ConsumerError("GStreamer Python bindings are not installed") from exc
     Gst.init(None)
+    platform.drop_gstreamer_paths(os.environ)  # read by now
     return Gst
 
 

@@ -1,0 +1,228 @@
+"""The main window: a sidebar of pages, which shrinks to icons on small windows."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QIcon
+from PySide6.QtSvgWidgets import QSvgWidget
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QFrame,
+    QHBoxLayout,
+    QMainWindow,
+    QPushButton,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from padbridge.config import ConfigError, save_settings
+from padbridge.gui.state import HostState, read_state
+from padbridge.gui.text import restart_needed
+from padbridge.windows import service
+from padbridge.windows.gui import theme
+from padbridge.windows.gui import widgets as w
+from padbridge.windows.gui.pages import (
+    DevicesPage,
+    DiagnosticsPage,
+    DisplayPage,
+    SettingsPage,
+    SoundPage,
+)
+from padbridge.windows.gui.work import Poller, in_background
+
+PAGES = (
+    ("Devices", w.TABLET, DevicesPage),
+    ("Display", w.SCREEN, DisplayPage),
+    ("Sound", w.SPEAKER, SoundPage),
+    ("Settings", w.SETTINGS, SettingsPage),
+    ("Diagnostics", w.PULSE, DiagnosticsPage),
+)
+NARROW = 720
+
+
+class Window(QMainWindow):
+    def __init__(self, read: Callable[[], HostState] = read_state) -> None:
+        super().__init__()
+        self.setWindowTitle("PadBridge")
+        self.setWindowIcon(QIcon(str(theme.ICON)))
+        self.resize(980, 700)
+        self.setMinimumSize(480, 420)
+        self.quitting = False
+        self.state = HostState()
+        self.on_state: Callable[[HostState], None] = lambda _state: None
+
+        self._side = QFrame(objectName="side")
+        side = QVBoxLayout(self._side)
+        side.setContentsMargins(12, 18, 12, 14)
+        side.setSpacing(4)
+        head = QHBoxLayout(spacing=12)
+        head.setContentsMargins(6, 0, 0, 14)
+        logo = QSvgWidget(str(theme.ICON))
+        logo.setFixedSize(32, 32)
+        self._brand = w.label("PadBridge", "brand")
+        head.addWidget(logo)
+        head.addWidget(self._brand, 1)
+        side.addLayout(head)
+        self._stack = QStackedWidget()
+        self._group = QButtonGroup(self, exclusive=True)
+        self._pages: list[Any] = []
+        self._labels: list[QWidget] = [self._brand]
+        for index, (title, glyph, make) in enumerate(PAGES):
+            page = make(self)
+            self._pages.append(page)
+            self._stack.addWidget(page)
+            side.addWidget(self._nav(index, title, glyph))
+        side.addStretch(1)
+        self._dot, self._status = w.Dot(), w.label("", "dim")
+        self._labels.append(self._status)
+        foot = QHBoxLayout(spacing=10)
+        foot.setContentsMargins(16, 0, 0, 0)
+        foot.addWidget(self._dot)
+        foot.addWidget(self._status, 1)
+        side.addLayout(foot)
+
+        content = QWidget(objectName="content")
+        column = QVBoxLayout(content)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        self._banner = QFrame(objectName="banner")
+        line = QHBoxLayout(self._banner)
+        line.setContentsMargins(16, 10, 10, 10)
+        self._banner_text = w.label("", wrap=True)
+        self._banner_button = w.button("Restart", self._restart, "primary")
+        line.addWidget(self._banner_text, 1)
+        line.addWidget(self._banner_button)
+        holder = QVBoxLayout()
+        holder.setContentsMargins(30, 14, 30, 0)
+        holder.addWidget(self._banner)
+        self._banner.hide()
+        column.addLayout(holder)
+        column.addWidget(self._stack, 1)
+        whole = QWidget()
+        row = QHBoxLayout(whole)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        row.addWidget(self._side)
+        row.addWidget(content, 1)
+        self.setCentralWidget(whole)
+        self._toast = w.Toast(content)
+        self.restarting = False
+        self.show_page("Devices")
+        self._fit()
+        content.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        content.setFocus()
+        self._poller = Poller(self.show_state, read)
+        self._poller.start()
+
+    def _nav(self, index: int, title: str, glyph: str) -> QPushButton:
+        made = QPushButton(objectName="nav", checkable=True)
+        made.setFixedHeight(42)
+        made.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        made.setAccessibleName(title)
+        line = QHBoxLayout(made)
+        line.setContentsMargins(11, 0, 8, 0)
+        line.setSpacing(13)
+        text = w.label(title)
+        text.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        line.addWidget(w.Glyph(glyph, 18))
+        line.addWidget(text, 1)
+        self._labels.append(text)
+        self._group.addButton(made, index)
+        made.clicked.connect(lambda *_: self.show_page(title))
+        return made
+
+    def show_page(self, title: str) -> None:
+        index = [p[0] for p in PAGES].index(title)
+        self._group.button(index).setChecked(True)
+        self._stack.setCurrentIndex(index)
+
+    def _fit(self) -> None:
+        narrow = self.width() < NARROW
+        self._side.setFixedWidth(68 if narrow else 216)
+        for text in self._labels:
+            text.setVisible(not narrow)
+        for (title, _, _), nav in zip(PAGES, self._group.buttons(), strict=True):
+            nav.setToolTip(title if narrow else "")
+
+    def resizeEvent(self, event: Any) -> None:
+        super().resizeEvent(event)
+        self._fit()
+        self._toast.place()
+
+    def closeEvent(self, event: Any) -> None:
+        """Closing leaves the tray icon; "Quit" there ends everything."""
+        if self.quitting:
+            self._poller.stop()
+            event.accept()
+        else:
+            event.ignore()
+            self.hide()
+
+    def show_state(self, state: HostState) -> None:
+        self.state = state
+        connected = bool((state.snapshot or {}).get("session"))
+        self._dot.set("good" if connected else "accent" if state.active else "bad")
+        self._status.setText("Connected" if connected else "Ready" if state.active else "Stopped")
+        self._show_banner(state)
+        for page in self._pages:
+            page.show_state(state)
+        self.on_state(state)
+
+    def _show_banner(self, state: HostState) -> None:
+        if state.config_error:
+            self._banner_text.setText(f"Settings: {state.config_error}")
+        else:
+            self._banner_text.setText("Restart PadBridge to use the new settings")
+        self._banner_button.setVisible(not state.config_error and state.active)
+        needed = restart_needed(state.snapshot, state.config) and not self.restarting
+        self._banner.setVisible(bool(state.config_error) or needed)
+
+    def _restart(self) -> None:
+        self.restarting = True
+        self._banner.hide()
+
+        def work() -> str:
+            service.restart()
+            return ""
+
+        def then() -> None:
+            self.restarting = False
+
+        self.background(work, "PadBridge restarted", then)
+
+    def start_stop(self, start: bool) -> None:
+        def work() -> str:
+            (service.start if start else service.stop)()
+            return ""
+
+        self.background(work, "PadBridge started" if start else "PadBridge stopped")
+
+    def save(self, changes: dict[str, str | int]) -> None:
+        """Save settings, which the host reads when it starts."""
+        try:
+            save_settings(changes)
+        except (ConfigError, OSError) as exc:
+            self.notify_user(f"Not saved: {exc}")
+        self.poll()
+
+    def poll(self) -> None:
+        self._poller.poll()
+
+    def background(
+        self, work: Callable[[], str], done: str, then: Callable[[], object] = lambda: None
+    ) -> None:
+        """Run ``work``, which returns "" or what went wrong, and tell the user."""
+
+        def finish(problem: str) -> None:
+            then()
+            self.notify_user(f"Failed: {problem}" if problem else done)
+
+        in_background(work, finish)
+
+    def notify_user(self, text: str) -> None:
+        self._toast.say(text[:200])
+        self.poll()

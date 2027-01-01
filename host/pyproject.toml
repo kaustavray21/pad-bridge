@@ -5,12 +5,21 @@ build-backend = "hatchling.build"
 [project]
 name = "padbridge"
 dynamic = ["version"]
-description = "Ubuntu GNOME host for using a OnePlus Pad Go as a wired touch display"
+description = "Host for using an Android device as a touch display of an Ubuntu or Windows PC"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
 # PyGObject and GStreamer come from Ubuntu packages (python3-gi, gir1.2-gst-*).
-dependencies = []
+dependencies = [
+  "cryptography>=45; sys_platform == 'win32'",
+  "ifaddr>=0.2; sys_platform == 'win32'",
+  "pycaw>=20251023; sys_platform == 'win32'",
+  "zeroconf>=0.140; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+# What a Windows PC needs besides, large and not needed by the tests.
+windows = ["gstreamer-bundle==1.28.10", "PySide6-Essentials>=6.9"]
 
 [project.scripts]
 padbridge = "padbridge.cli:main"

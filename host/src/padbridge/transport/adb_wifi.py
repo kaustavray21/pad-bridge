@@ -14,6 +14,7 @@ import time
 from collections.abc import Callable
 
 from padbridge.nearby import NearbyBrowser
+from padbridge.platform import WINDOWS
 from padbridge.transport.adb import Adb, AdbError
 
 log = logging.getLogger("padbridge.adb")
@@ -39,6 +40,10 @@ class _AdbBrowser(NearbyBrowser):
 
 def find_port(address: str, seconds: float = SEARCH_SECONDS) -> int | None:
     """The port where ``address`` offers adb, or None. Blocking."""
+    if WINDOWS:
+        from padbridge.windows.network import find_adb_port
+
+        return find_adb_port(address, _AdbBrowser.KIND, seconds)
     from gi.repository import GLib
 
     context = GLib.MainContext.new()

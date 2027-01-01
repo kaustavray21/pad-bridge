@@ -9,9 +9,10 @@ and never committed to this repository.
 from __future__ import annotations
 
 import hashlib
-import os
 import urllib.request
 from pathlib import Path
+
+from padbridge import platform
 
 VERSION = "5.0.1"
 URL = f"https://github.com/Genymobile/scrcpy/releases/download/v{VERSION}/scrcpy-server-v{VERSION}"
@@ -20,8 +21,7 @@ MAX_SIZE = 4 * 1024 * 1024
 
 
 def default_path() -> Path:
-    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-    return data / "padbridge" / f"scrcpy-server-v{VERSION}"
+    return platform.data_dir() / f"scrcpy-server-v{VERSION}"
 
 
 def verified(path: Path | None = None) -> Path | None:
@@ -40,7 +40,7 @@ def fetch(path: Path | None = None, url: str = URL) -> Path:
     if verified(path):
         return path
     request = urllib.request.Request(url, headers={"User-Agent": "padbridge"})
-    with urllib.request.urlopen(request, timeout=60) as response:
+    with urllib.request.urlopen(request, timeout=60, context=platform.tls_context()) as response:
         data = response.read(MAX_SIZE + 1)
     if len(data) > MAX_SIZE or hashlib.sha256(data).hexdigest() != SHA256:
         raise ValueError("downloaded scrcpy server does not match the pinned checksum")

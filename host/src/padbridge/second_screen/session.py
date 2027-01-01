@@ -17,6 +17,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from padbridge import platform
 from padbridge.display.outputs import Output
 from padbridge.mirror.relay import MirrorRelay
 from padbridge.second_screen import scrcpy
@@ -313,6 +314,7 @@ class TabletSound:
             self._proc = await asyncio.create_subprocess_exec(
                 *self._player(sink), stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+                creationflags=platform.NO_WINDOW,
             )  # fmt: skip
         except OSError as exc:
             self.state, self.detail = "failed", f"pw-play unavailable: {exc}"
