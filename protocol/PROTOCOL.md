@@ -35,7 +35,8 @@ Android client ──TLS 1.2+──▶ host LAN address:27201
 - The port in the announcement means nothing: the app listens on none, and the client always makes the connection.
 - The announcement carries no key, certificate, serial number, or model. Anyone on the network can read or fake it, so the host uses it only to list devices, never to trust one.
 - The host can ask one device to act. While it does, it announces a service `_padbridge-ask._tcp` under a new random name, at the address and port of its TLS listener. TXT records: `for` is the device's ID, `do` is `pair` or `connect`, `id` is the host's ID (§1.1), and `name` is the host's name. Other devices MUST ignore it.
-- `do=pair`: the app, only while it is on screen, asks its user whether to pair, then starts §5.5. The host meanwhile accepts pairing from that device only. `do=connect`: the app connects if it is already paired with that host and not connected to another. A faked request can therefore show a question or cause a connection to a PC that still has to prove itself, nothing more.
+- `do=pair`: the app, only while it is on screen, asks its user whether to pair, then starts §5.5. The host meanwhile accepts pairing from that device only. `do=connect`: a request to be chosen. The app belongs to one **selected** host, which only its user changes. If the request comes from the selected host, the app connects. If it comes from another paired host, the app, only while it is on screen, asks its user whether to use that host instead, and changes nothing without a yes. Requests from hosts it is not paired with are ignored. A faked request can therefore show a question or cause a connection to the selected host, which still has to prove itself, nothing more.
+- The app MUST NOT try any host but the selected one, not even over a cable or while the selected one is away. The host SHOULD let a `connect` request stand for 30 s, because a person may have to answer it.
 
 ## 2. Framing
 
