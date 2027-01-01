@@ -199,6 +199,24 @@ def attach(device: str, width: int, height: int, x: int, y: int, refresh: int = 
     ))  # fmt: skip
 
 
+def cover(window: int, screen: Screen) -> None:
+    """Put a window over a whole display. Qt may open it on another one than it was told."""
+    no_focus, show = 0x10, 0x40
+    user32.SetWindowPos(
+        wintypes.HWND(window), None, screen.x, screen.y, screen.width, screen.height,
+        no_focus | 0x4 | show,
+    )  # fmt: skip
+
+
+def display_of(window: int) -> str:
+    """The name of the display that a window is on."""
+    user32.MonitorFromWindow.restype = wintypes.HMONITOR
+    monitor = user32.MonitorFromWindow(wintypes.HWND(window), 2)
+    info = ctypes.create_string_buffer(struct.pack("<I", 104), 104)  # MONITORINFOEXW
+    found = user32.GetMonitorInfoW(wintypes.HMONITOR(monitor), info)
+    return _text(info.raw[40:104]) if found else ""
+
+
 def bring_to_front(window: int) -> None:
     """Windows keeps a background program's window behind the others; being topmost for a
     moment puts it in front without taking the keyboard."""

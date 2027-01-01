@@ -300,8 +300,10 @@ def _run(monitor_id: str, prefer: str, interactive: bool) -> int:
                     window.setScreen(candidate)
                     window.setGeometry(area)
                     window.show()
-                screens.bring_to_front(int(window.winId()))
-                emit(f"monitor {monitor_id}")
+                handle = int(window.winId())
+                screens.cover(handle, screen)
+                screens.bring_to_front(handle)
+                emit(f"monitor {screens.display_of(handle)}")
                 return
         settle.start(500)  # Qt has not seen the change yet
 
