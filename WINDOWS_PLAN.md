@@ -142,7 +142,10 @@ never moves by itself. The change is in the Android app and the shared host code
 1. A paid signing certificate, so that Windows does not warn at setup. Default: no.
 2. Windows 10: default is to test it in A6 and support it only if nothing has to change.
 
-## 12. Next: search only when asked, and a modern window
+## 12. Search only when asked, and a modern window
+
+Status (2027-01-01): **M1-M8 are built and installed on the laptop. The checks with the tablet and
+both PCs are not done**: the tablet was not connected to this laptop.
 
 This comes before A2-A7. The Ubuntu session works on `feat/one-pc` (Android app, shared host code,
 Ubuntu window); this branch changes only `host/src/padbridge/windows/` and its tests, and merges
@@ -184,7 +187,30 @@ The window must still open in under 2 s, and use no noticeable processor time wh
 **Risk:** Mica needs a see-through Qt window, which can flicker or turn black on some graphics
 drivers. It is tried for a short time in M1; if it is not reliable, the plain colours stay.
 
-### Done
+### Results
+
+| What | Result |
+|---|---|
+| Mica | Works here, with the title bar, in light and dark. Not used before Windows 11 22H2, without transparency effects, or in high contrast |
+| Contrast | At least 4.5:1 for all text, tested with five accent colours, among them yellow, nearly black, and nearly white |
+| Start | The window shows after 1.3-1.8 s, run from the source. It was 2.2-2.7 s: every page was kept up to date, and the firewall rules were read every 2 s. Now only the open page works |
+| At rest | 0-0.6% of one core with the window open; it was 2-7% |
+| Search | No network port for searching before the click, two during it, none afterwards (real search, shortened to 8 s). The installed window used none in 20 s. The click takes 43 ms |
+| Sizes | 100%, 150%, and 500 px wide; the page opened scrolled down at 150% at first, which is fixed |
+| Keyboard | Every button is reached and scrolled into view (test) |
+
+Different from the plan: the open page's icon is in the accent colour, not filled, as Windows' icon
+font has no filled form of each. Disconnect is only on the large card, no longer in the list too.
+
+### Not done or not tested
+
+- All of `ONE_PC_PLAN.md` §6 with this laptop, and a search that finds the real tablet: the one
+  real search found nothing, and it is not known whether the app was open then.
+- Narrator: the names are set and partly tested, but nobody listened to it.
+- The 5-minute measurement of search traffic; it was 20 s here.
+- GitHub's tests skip those of the window (`test_windows_gui.py`), as PySide6 is not installed there.
+
+### Done when
 
 1. The checks in `ONE_PC_PLAN.md` §6 pass with this laptop as A and as B.
 2. With the window open for 5 minutes, no search traffic after the 30 s.

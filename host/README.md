@@ -164,6 +164,11 @@ notification, or the display or tablet disconnecting).
 
 ## Windows
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/images/windows-devices-dark.png">
+  <img src="../docs/images/windows-devices-light.png" alt="PadBridge on Windows, with a tablet as a screen of the PC">
+</picture>
+
 Needs Windows 11, 64-bit, Python 3.13, and adb (Android platform-tools, or Android Studio's).
 
 ```powershell
@@ -181,6 +186,8 @@ The app has its own Python and appears in the Start menu. Windows' Settings, App
    first if System Restore is on. Mirror and Second screen work without it.
 2. **Pair** over USB, or over Wi-Fi with the code.
 3. **Wi-Fi.** Turn on Wireless in Settings, and allow PadBridge in Windows Firewall there.
+4. **New devices** appear after a click on Search, which ends after 30 seconds. Paired devices
+   connect without it.
 
 Keys, choices, and `host.log` are in `%LOCALAPPDATA%\PadBridge`, the configuration in
 `%APPDATA%\PadBridge\config.toml`.
