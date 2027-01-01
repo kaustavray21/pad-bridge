@@ -37,7 +37,7 @@ from padbridge.nearby import AVAILABLE, CONNECTED, NEW, Listed, device_list
 from padbridge.transport.discovery import host_name
 from padbridge.transport.lan import WirelessSwitch
 from padbridge.volume import VolumeState
-from padbridge.windows import service, setup
+from padbridge.windows import driver, service, setup
 from padbridge.windows.gui import widgets as w
 from padbridge.windows.gui.pairing import PairDialog
 from padbridge.windows.gui.work import in_background, on_main
@@ -266,10 +266,17 @@ class DriverRow(w.Row):
             "permission, and the screen may flicker for a moment. You can remove the driver "
             "in Settings."
         )
-        if w.ask(self, "Install the extra monitor driver?", text, "Install", "primary"):
+        safe = driver.restore_points_on()
+        text += (
+            " A restore point is made first." if safe
+            else "\n\nSystem Restore is off on this PC, so Windows cannot make a restore point "
+            "first. You can turn it on in Windows, or install without one."
+        )  # fmt: skip
+        answer = "Install" if safe else "Install without"
+        if w.ask(self, "Install the extra monitor driver?", text, answer, "primary"):
             self._button.setEnabled(False)
             self._window.background(
-                setup.install_driver, "Extra monitor driver installed",
+                lambda: setup.install_driver(safe), "Extra monitor driver installed",
                 lambda: self._button.setEnabled(True),
             )  # fmt: skip
 

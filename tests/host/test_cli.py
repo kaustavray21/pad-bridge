@@ -40,7 +40,9 @@ def test_run_serves_until_stopped_then_exits_cleanly(tmp_path):
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     env = {"XDG_CONFIG_HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path), "PATH": ""}
-    env |= {k: os.environ[k] for k in ("SYSTEMROOT", "LOCALAPPDATA") if k in os.environ}
+    env |= {
+        k: os.environ[k] for k in ("SYSTEMROOT", "LOCALAPPDATA", "USERPROFILE") if k in os.environ
+    }
     proc = subprocess.Popen(
         [sys.executable, "-m", "padbridge", "--log-format", "json", "run",
          "--no-adb", "--no-display", "--port", str(port), "--fps", "60"],

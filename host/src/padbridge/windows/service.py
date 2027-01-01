@@ -93,9 +93,11 @@ def start() -> None:
 def stop() -> None:
     if not is_active():
         return
-    problem = run_command("stop", "")
+    problem = "not asked"
     deadline = time.monotonic() + STOP_SECONDS
     while time.monotonic() < deadline:
+        if problem:  # a host that is still starting does not listen yet
+            problem = run_command("stop", "")
         if not is_active():
             return
         time.sleep(0.1)

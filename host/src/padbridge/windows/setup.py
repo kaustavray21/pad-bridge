@@ -9,7 +9,7 @@ import winreg
 from ctypes import wintypes
 
 from padbridge import platform
-from padbridge.windows import screens
+from padbridge.windows import driver, screens
 
 RULE = "PadBridge"
 RULES_KEY = (
@@ -90,15 +90,15 @@ def _system_folder() -> str:
     return folder.value
 
 
-def install_driver() -> str:
+def install_driver(restore_point: bool = True) -> str:
     """Blocking: "" or what went wrong."""
-    return _driver("install")
+    return _driver("install", *([] if restore_point else ["--without-restore-point"]))
 
 
 def remove_driver() -> str:
     return _driver("remove")
 
 
-def _driver(action: str) -> str:
-    code = run_as_administrator(platform.self_command("driver", action))
-    return "" if code == 0 else "the driver setup failed; see driver.log in PadBridge's folder"
+def _driver(*args: str) -> str:
+    code = run_as_administrator(platform.self_command("driver", *args))
+    return "" if code == 0 else f"the driver setup failed; see {driver.log_path()}"

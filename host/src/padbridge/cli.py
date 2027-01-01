@@ -83,6 +83,12 @@ def build_parser() -> argparse.ArgumentParser:
     if WINDOWS:
         sub.add_parser("loopback", help="write the PC's sound to stdout (used by the host)")
         sub.add_parser("play", help="play sound from stdin (used by the host)")
+        driver = sub.add_parser("driver", help="set up the extra monitor (as administrator)")
+        driver.add_argument("driver_action", choices=("install", "remove"))
+        driver.add_argument(
+            "--without-restore-point", action="store_true",
+            help="install even when Windows makes no restore point first",
+        )  # fmt: skip
     wireless = sub.add_parser("wireless", help="turn connections over the local network on or off")
     wireless.add_argument("switch", choices=("on", "off", "status"))
     desktop = sub.add_parser("desktop", help="add PadBridge to the application grid")
@@ -342,6 +348,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         from padbridge.windows import loopback
 
         return loopback.capture() if command == "loopback" else loopback.play()
+    if command == "driver":
+        from padbridge.windows import driver
+
+        return driver.main(args.driver_action, restore_point=not args.without_restore_point)
     if command == "viewer":
         if WINDOWS:
             from padbridge.windows.viewer import run as run_viewer
