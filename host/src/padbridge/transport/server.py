@@ -46,6 +46,7 @@ PACKAGE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$")
 MAX_LAN_STRANGERS = 16  # network connections that have not authenticated yet
 LAN_UNSENT_BYTES = 32 * 1024  # kept in the kernel beyond what is in flight
 LAN_SEND_BUFFER = 256 * 1024  # on Windows; also holds what is on its way
+NO_VIDEO_SECONDS = 1.0  # an idle screen still gives two pictures a second
 FIT_AFTER_SECONDS = 2.0  # the first pictures replay a cached GOP, which looks like a queue
 MAX_THROTTLES = 256
 VOLUME_POLL_SECONDS = 0.5  # picks up changes made on the PC itself
@@ -844,9 +845,14 @@ class HostServer:
         control = BitrateControl(self._bitrate_kbps, info["fps"] if info else 30)
         try:
             await asyncio.sleep(FIT_AFTER_SECONDS)
+            made, still = -1, 0
             while True:
                 await asyncio.sleep(SAMPLE_SECONDS)
                 stats = self.video.stats
+                made, still = stats.units_in, still + 1 if stats.units_in == made else 0
+                if still * SAMPLE_SECONDS > NO_VIDEO_SECONDS:
+                    control.pause()  # a mirror or second screen runs instead
+                    continue
                 kbps = control.sample(self.video.waiting, stats.bytes_in, stats.bytes_sent)
                 if kbps is not None:
                     self._set_bitrate(kbps)

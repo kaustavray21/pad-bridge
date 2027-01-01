@@ -361,7 +361,10 @@ async def run_host(
                 while server.active is None or server.active.client.get("id") != device_id:
                     await asyncio.sleep(0.1)
         except TimeoutError:
-            return "the device did not answer; open PadBridge on it"
+            return (
+                "the device did not answer; open PadBridge on it, and if it uses another PC, "
+                "choose this one there under Devices"
+            )
         finally:
             await stop_asking()
         return ""
