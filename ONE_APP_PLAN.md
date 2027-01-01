@@ -130,3 +130,10 @@ Ubuntu, tablet on USB, 2027-01-02:
 The Ubuntu PC needs v4l2loopback once, with `video_nr=10 card_label="PadBridge Camera"
 exclusive_caps=1`. **Windows:** voice typing needs nothing new there but is not tested. The camera
 is not built: it needs PadBridge's own virtual camera (Windows 11), and the app hides the switch.
+
+**Switching cameras (Ubuntu).** `padbridge camera-setup` installs the GNOME extension and prints
+the command for two cameras: "PadBridge Camera" follows the window, "PadBridge Tablet" is always
+the tablet's. Tested: the extension with two monitors in a GNOME session without a screen; the
+switching with a test picture and the laptop's own camera; the rest with a stand-in camera.
+Open, after a restart of the PC: Google Meet, moving its window, USB and Wi-Fi, the frame rate,
+and GNOME's Camera app, which still needs the PipeWire way.
