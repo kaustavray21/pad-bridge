@@ -21,6 +21,12 @@ follows [CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md](CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.m
 The current build is not production-ready: pointer and keyboard input, recovery
 hardening, packaging, and TV relay remain planned milestones.
 
+## Windows
+
+The same Android app also works with a Windows 11 PC: extend with touch, mirror, second screen,
+sound, USB, and Wi-Fi. See [host/README.md](host/README.md#windows) for the setup and
+[WINDOWS_PLAN.md](WINDOWS_PLAN.md) for results and limits.
+
 ## Development
 
 Requires Ubuntu packages `python3-gi` and `gir1.2-gst-plugins-base-1.0`, plus `uv` (or `python3-venv`).

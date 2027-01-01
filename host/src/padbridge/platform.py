@@ -93,10 +93,11 @@ def tls_context() -> ssl.SSLContext:
 
 
 def self_command(*args: str) -> list[str]:
-    """Runs PadBridge again as another process, also from the packaged Windows app."""
-    if getattr(sys, "frozen", False):
-        return [str(Path(sys.executable).with_name("padbridge-host.exe")), *args]
-    return [sys.executable, "-m", "padbridge", *args]
+    """Runs PadBridge again as another process."""
+    program = sys.executable
+    if WINDOWS:  # never pythonw.exe, which the window runs on: the firewall knows this one
+        program = str(Path(program).with_name("python.exe"))
+    return [program, "-m", "padbridge", *args]
 
 
 def drop_gstreamer_paths(environment: MutableMapping[str, str]) -> None:

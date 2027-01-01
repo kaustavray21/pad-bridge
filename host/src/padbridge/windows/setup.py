@@ -25,9 +25,8 @@ def driver_installed() -> bool:
 
 def firewall_program() -> str:
     """The program that listens, without links, which the firewall does not follow."""
-    if getattr(sys, "frozen", False):
-        return platform.self_command()[0]
-    return os.path.realpath(sys._base_executable)  # a virtual environment only starts it
+    program = os.path.realpath(sys._base_executable)  # a virtual environment only starts it
+    return os.path.join(os.path.dirname(program), "python.exe")
 
 
 def _rules() -> list[str]:

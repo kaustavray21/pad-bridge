@@ -1,14 +1,10 @@
 # Plan: PadBridge for Windows
 
-Status (2027-01-01): **W1 is partly done; S1-S5 come next, on the Windows laptop.** Branch:
-`feat/windows`. GitHub runs the host tests on Linux and Windows at every push, and both pass. The
-protocol, handshake, pairing, TLS, control port, and host lock run on Windows. What differs is in
-`host/src/padbridge/platform.py`.
-
-Still open in W1: an interface for the monitor, capture, touch, sound, and network search, best
-shaped after S1-S5 show what Windows needs. Skipped on Windows: the tests that start the whole
-host (W2), and those for Linux file modes and `wpctl`. Only the tests have run on Windows; no
-tablet has been connected to it.
+Status (2027-01-01): **W1-W9 work on one Windows 11 laptop (AMD + RTX 3050) with the Pad Go; W10
+is an app folder that installs itself for one user, not yet one setup file.** Branch:
+`feat/windows`. What differs between the systems is in `host/src/padbridge/platform.py`, and the
+Windows parts are in `host/src/padbridge/windows/`; `backends.py` picks them. Setup is described
+in `host/README.md`. §10 lists what is not tested.
 
 ## 1. Goal
 
@@ -31,16 +27,16 @@ Target: Windows 11, and Windows 10 from version 2004; 64-bit Intel or AMD; Pytho
 
 ## 3. How each Linux part is replaced
 
-| Linux today | Windows | Known or to check |
+| Linux today | Windows | See |
 |---|---|---|
-| Mutter virtual monitor | [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver): MIT, signed, controlled over a named pipe. Installing needs administrator rights once | Check S2 |
-| PipeWire capture | `d3d11screencapturesrc`, picked by monitor handle, not by index | Check S3 |
-| VA-API encoder | First that works: `nvh264enc`, `qsvh264enc`, `amfh264enc`, `mfh264enc`, `openh264enc` | Check S3 |
-| Mutter touch | `InjectSyntheticPointerInput` (Windows 10 1809+), in coordinates of the whole desktop | Check S4 |
-| PipeWire sink for PC sound | `wasapi2src loopback=true`. The laptop must go quiet meanwhile | Check S5 |
+| Mutter virtual monitor | [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver): MIT, signed, controlled over a named pipe. Installing needs administrator rights once | S2 |
+| PipeWire capture | `d3d11screencapturesrc`, picked by monitor handle, not by index | S3 |
+| VA-API encoder | First that works: `nvh264enc`, `qsvh264enc`, `amfh264enc`, `mfh264enc`, `openh264enc` | S3 |
+| Mutter touch | `InjectTouchInput`, in coordinates of the whole desktop | S4 |
+| PipeWire sink for PC sound | `wasapi2src loopback=true`. The laptop must go quiet meanwhile | S5 |
 | `wpctl` volume and outputs | Windows Core Audio through `pycaw` | |
 | Avahi | `zeroconf` (Python) | |
-| GTK window and mirror viewer | Qt (`PySide6`), with the same pages; viewer with a Direct3D video sink | Decision 1 |
+| GTK window and mirror viewer | Qt (`PySide6`), with the same pages; viewer with a Direct3D video sink | §9 |
 | systemd user service | Starts at login in the user's session. Not a Windows service: those cannot capture the desktop | |
 | Control socket (`AF_UNIX`), `fcntl` lock | Loopback port with a random token in a user-only file; `msvcrt` lock | |
 | `~/.local/state`, `~/.config`, mode 0600 | `%LOCALAPPDATA%\PadBridge`, readable only by the user | |
@@ -49,18 +45,15 @@ Target: Windows 11, and Windows 10 from version 2004; 64-bit Intel or AMD; Pytho
 GStreamer comes from PyPI (`gstreamer-bundle`, `gstreamer-python`; a Windows wheel exists for
 Python 3.13).
 
-## 4. Try the risky parts first (on the Windows laptop)
+## 4. The risky parts, tried on the Windows laptop
 
-Each is a small script in `investigations/windows/`, with its result written down. Nothing else
-is built until S1-S4 pass.
-
-| Step | Question | Passes when |
+| Step | Question | Result |
 |---|---|---|
-| S1 | Do GStreamer's Python packages and a hardware encoder run? | A test picture becomes H.264 at 1792x1280, 30 fps |
-| S2 | Can the driver add and remove a 1792x1280 monitor on demand, without administrator rights each time? | It appears in 5 s, goes again, and the other displays keep their places; 10 times in a row |
-| S3 | Is capture of that monitor steady? | 30 fps for 5 minutes while a window moves, also with two GPUs, and after the lock screen |
-| S4 | Does touch arrive in the right place, with two fingers and display scaling? | Tap, drag, and pinch land within 2 px. Record what happens in programs run as administrator |
-| S5 | Can the PC's sound go to the tablet while the laptop is silent? | Yes, or write down the best that is possible |
+| S1 | Do GStreamer's Python packages and a hardware encoder run? | **Yes.** AMD, NVIDIA, Media Foundation, x264, and OpenH264 are found; AMD is chosen |
+| S2 | Can the driver add and remove a 1792x1280 monitor on demand, without administrator rights each time? | **Yes**, 10 times in a row in 0.1-0.6 s, and the laptop display stayed in place. The driver keeps one monitor installed; PadBridge adds it to the desktop and takes it out. Windows may show it as a duplicate at first, so PadBridge ends that before it extends |
+| S3 | Is capture of that monitor steady? | **Yes.** 5 minutes over Wi-Fi with a moving picture: 29.8 fps on average, 2 of 60 samples at 24-26, no disconnect. An idle desktop also stays at 30. Not tried after the lock screen |
+| S4 | Does touch arrive in the right place, with two fingers and display scaling? | **Yes**, within 1 px at 100% and 150%; tap, drag, and two fingers. Done with `InjectTouchInput` |
+| S5 | Can the PC's sound go to the tablet while the laptop is silent? | **Nearly.** Muted output gives no sound to capture, so the laptop is turned down to -40 dB and the captured sound is raised again. Very quiet sounds lose some detail |
 
 If S2 fails: try another driver, and only then think about writing one (it would need its own
 Microsoft signing). Without a virtual monitor, Mirror and Second screen are still possible.
@@ -111,3 +104,12 @@ asks once to allow USB debugging from the new PC, and is paired with it separate
 1. **Window toolkit:** Qt. GTK on Windows is hard to install and looks foreign there.
 2. **Driver:** installed by PadBridge's installer after asking, and removed with it.
 3. **Windows 10:** supported if nothing in S1-S5 needs Windows 11.
+
+## 10. Not done or not tested
+
+- Lock screen, and programs run as administrator, with the touch of a PadBridge that is not
+  (the test session was an administrator's).
+- A real second display: the viewer was tested on the virtual monitor and the laptop's own.
+- A second computer, Windows 10, and Intel graphics.
+- One setup file for a clean PC (W10).
+- Linux after the merge: GitHub's tests have to pass, and the host has to run once on the Ubuntu PC.

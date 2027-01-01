@@ -41,3 +41,6 @@ git.txt
 # Signing keys: whoever has one can replace the app on a device.
 *.keystore
 *.jks
+
+# Windows build
+/dist/

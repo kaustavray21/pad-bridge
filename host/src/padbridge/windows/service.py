@@ -13,6 +13,7 @@ from pathlib import Path
 from padbridge import platform
 from padbridge.control import run_command
 from padbridge.diagnostics.report import host_running
+from padbridge.windows import installed
 
 UNIT_NAME = "PadBridge"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -30,8 +31,8 @@ def is_active() -> bool:
 
 def login_command() -> str:
     """Opens the tray icon, which starts the host."""
-    if getattr(sys, "frozen", False):
-        command = [str(Path(sys.executable).with_name("PadBridge.exe"))]
+    if program := installed.launcher():
+        command = [str(program)]
     else:
         command = [str(Path(sys.executable).with_name("pythonw.exe")), "-m", "padbridge", "gui"]
     return subprocess.list2cmdline([*command, "--hidden"])
