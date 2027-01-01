@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
@@ -168,6 +168,11 @@ class Window(QMainWindow):
         self._fit()
         self._toast.place()
         self._place_marker()
+
+    def changeEvent(self, event: Any) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and self.isMinimized():
+            self._pages[0].end_search()  # a minimised page is not hidden, as Qt sees it
 
     def showEvent(self, event: Any) -> None:
         super().showEvent(event)

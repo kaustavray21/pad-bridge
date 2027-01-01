@@ -364,7 +364,13 @@ class Page(QScrollArea):
         body = self.widget()
         body.setMinimumHeight(body.layout().heightForWidth(self.viewport().width()))
 
-    def group(self, title: str, *widgets: QWidget, beside: QWidget | None = None) -> QWidget:
+    def group(
+        self,
+        title: str,
+        *widgets: QWidget,
+        beside: QWidget | None = None,
+        action: QWidget | None = None,
+    ) -> QWidget:
         whole = QWidget()
         box = QVBoxLayout(whole)
         box.setContentsMargins(0, 16, 0, 0)
@@ -374,6 +380,8 @@ class Page(QScrollArea):
         if beside is not None:
             head.addWidget(beside)
         head.addStretch(1)
+        if action is not None:
+            head.addWidget(action)
         box.addLayout(head)
         for widget in widgets:
             box.addWidget(widget)

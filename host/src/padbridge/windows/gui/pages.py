@@ -33,7 +33,8 @@ from padbridge.gui.text import (
     summary,
     wireless_subtitle,
 )
-from padbridge.nearby import AVAILABLE, CONNECTED, NEW, OFFLINE, Listed, device_list
+from padbridge.nearby import CONNECTED, NEW, Listed, device_list
+from padbridge.search import FINISHED, SEARCHING
 from padbridge.transport.discovery import host_name
 from padbridge.transport.lan import WirelessSwitch
 from padbridge.volume import VolumeState
@@ -41,8 +42,8 @@ from padbridge.windows import driver, service, setup
 from padbridge.windows.gui import widgets as w
 from padbridge.windows.gui.hero import Hero, view
 from padbridge.windows.gui.pairing import PairDialog
-from padbridge.windows.gui.work import in_background, on_main
-from padbridge.windows.network import NearbyBrowser
+from padbridge.windows.gui.searching import make_search
+from padbridge.windows.gui.work import in_background
 from padbridge.windows.sound import SoundOutputs, SystemVolume
 
 if TYPE_CHECKING:
@@ -76,7 +77,7 @@ class DevicesPage(w.Page):
         self._busy: set[str] = set()
         self._shown: list[tuple[str, ...]] | None = None
         self._rows: list[w.Row] = []
-        self._browser = NearbyBrowser(lambda: on_main(lambda _: self._refresh()))
+        self._search = make_search(self._refresh)
         self._devices: list[Listed] = []
         self._hero = Hero(self._act)
         self.box.addSpacing(8)
@@ -84,7 +85,8 @@ class DevicesPage(w.Page):
         self._paired, self._nearby = w.Card(), w.Card()
         self._paired_group = self.group("Your devices", self._paired)
         self._spinner = w.Spinner(16)
-        self.group("Nearby", self._nearby, beside=self._spinner)
+        self._find = w.button("Search", self._search.start)
+        self.group("Nearby", self._nearby, beside=self._spinner, action=self._find)
         self.group("Not listed?", w.Card(
             w.Row("Pair over USB", "Connect the cable. No code is needed",
                   w.button("Pair", self._pair_usb), icon=w.Glyph(w.USB)),
@@ -92,11 +94,12 @@ class DevicesPage(w.Page):
                   w.button("Pair", lambda: self._pair(None)), icon=w.Glyph(w.WIFI)),
         ))  # fmt: skip
 
-    def showEvent(self, _event: Any) -> None:
-        in_background(self._browser.start, lambda _: self._refresh())
-
     def hideEvent(self, _event: Any) -> None:
-        in_background(self._browser.stop, lambda _: None)
+        self._search.clear()
+        self._refresh()
+
+    def end_search(self) -> None:
+        self._search.finish()
 
     def show_state(self, state: HostState) -> None:
         self._state = state
@@ -120,12 +123,15 @@ class DevicesPage(w.Page):
         session = (self._state.snapshot or {}).get("session")
         shown = view(self._state)
         self._hero.show_view(shown, busy=shown.device in self._busy)
-        self.show_devices(device_list(self._state.known, self._browser.found, session))
+        self.show_devices(device_list(self._state.known, self._search.found, session))
 
     def show_devices(self, devices: list[Listed]) -> None:
         self._devices = devices
-        self._spinner.setVisible(not self._browser.error)
-        hint = search_hint(self._browser.error, self._state.wireless)
+        searching = self._search.state == SEARCHING
+        self._spinner.setVisible(searching)
+        self._find.setEnabled(not searching and self._state.wireless)
+        self._find.setText("Search again" if self._search.state == FINISHED else "Search")
+        hint = search_hint(self._search.error, self._state.wireless, self._search.state)
         shape = [(d.state, d.name, d.key_id or "", d.device_id or "") for d in devices]
         shape.append((*hint, *sorted(self._busy)))
         # New rows only for another list: a click must not get lost over a changed delay.
@@ -146,7 +152,7 @@ class DevicesPage(w.Page):
         actions: list[QWidget] = []
         if (device.key_id or device.device_id) in self._busy:
             actions.append(w.Spinner())
-        elif device.state in (AVAILABLE, OFFLINE) and device.device_id:
+        elif device.can_ask:
             actions.append(w.button("Connect", lambda: self._connect(device)))
         elif device.state == NEW:
             actions.append(w.button("Pair", lambda: self._pair(device), "primary"))
@@ -167,6 +173,8 @@ class DevicesPage(w.Page):
             with_wireless(self, self._window, lambda: self._run("connect", device))
 
     def _run(self, command: str, device: Listed) -> None:
+        if command == "connect":
+            self.end_search()
         target = device.device_id if command == "connect" else device.key_id
         busy = device.key_id or ""
         self._busy.add(busy)
@@ -190,12 +198,14 @@ class DevicesPage(w.Page):
         with_wireless(self, self._window, lambda: self._open_pairing(device))
 
     def _open_pairing(self, device: Listed | None) -> None:
+        self.end_search()
         only = (device.device_id, device.name) if device else (None, "")
         dialog = PairDialog(self, self._window.notify_user, *only)
         dialog.start()
         dialog.exec()
 
     def _pair_usb(self) -> None:
+        self.end_search()
         self._window.background(pair_over_usb, "Device paired")
 
 

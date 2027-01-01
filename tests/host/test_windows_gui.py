@@ -180,3 +180,108 @@ def test_the_large_card_acts_on_its_device(window, monkeypatch):
     window.show_state(state(known=[TABLET]))
     page._hero._buttons["connect"][0].click()
     assert ran == [("disconnect", "pad-1"), ("connect", "pad-1")]
+
+
+class FakeBrowser:
+    """Like network.NearbyBrowser, which calls back on a thread of its own."""
+
+    def __init__(self, on_change):
+        self.tell, self.found, self.error, self.log = on_change, [], "", []
+
+    def start(self):
+        self.log.append("start")
+
+    def stop(self):
+        self.log.append("stop")
+        self.found = []
+
+
+@pytest.fixture
+def searching(window, app, monkeypatch):
+    from padbridge.windows.gui import searching as module
+
+    page, made = window._pages[0], []
+    timers = []
+
+    def later(seconds, call):
+        timers.append((seconds, call))
+        return lambda: None
+
+    def make(tell):
+        made.append(FakeBrowser(tell))
+        return made[-1]
+
+    monkeypatch.setattr(module, "later", later)
+    monkeypatch.setattr(module, "NearbyBrowser", make)
+    browser = module.PatientBrowser(lambda: page._search.changed(), make)
+    page._search._browser, page._search._later = browser, later
+    window.show_state(state(known=[TABLET]))
+
+    def settle():
+        browser._worker.submit(lambda: None).result(5)
+        for _ in range(3):
+            app.processEvents()
+
+    return page, made[0], timers, settle
+
+
+def test_the_page_searches_only_after_a_click_and_stops_by_itself(searching):
+    from padbridge.nearby import Nearby
+
+    page, browser, timers, settle = searching
+    page.window().show_page("Devices")
+    settle()
+    assert browser.log == [] and page._find.text() == "Search"
+    page._find.click()
+    settle()
+    assert browser.log == ["start"] and timers[0][0] == 30
+    assert not page._spinner.isHidden() and not page._find.isEnabled()
+    browser.found = [Nearby("b" * 16, "New pad")]
+    browser.tell()
+    settle()
+    assert texts(page._nearby) == ["Pair"]
+    timers[0][1]()
+    settle()
+    assert browser.log == ["start", "stop"] and page._spinner.isHidden()
+    assert texts(page._nearby) == ["Pair"]  # the results stay
+    assert page._find.text() == "Search again" and page._find.isEnabled()
+
+
+def test_leaving_and_connecting_end_the_search(searching, monkeypatch):
+    page, browser, _, settle = searching
+    monkeypatch.setattr(page._window, "background", lambda *_: None)
+    page._find.click()
+    page._run("connect", page._devices[0])
+    settle()
+    assert browser.log == ["start", "stop"]
+    page._find.click()
+    page.hideEvent(None)
+    settle()
+    assert browser.log == ["start", "stop"] * 2 and page._find.text() == "Search"
+
+
+def test_an_answer_to_an_earlier_search_is_ignored(searching):
+    from padbridge.nearby import Nearby
+
+    page, browser, _, settle = searching
+    page._find.click()
+    settle()
+    browser.found = [Nearby("b" * 16, "Late")]
+    browser.tell()
+    page._search.clear()
+    page._find.click()
+    settle()
+    assert page._search.found == []
+
+
+def test_a_search_that_cannot_work_says_why(searching):
+    page, browser, _, settle = searching
+
+    def start():
+        browser.error = "This PC is not connected to a network"
+
+    browser.start = start
+    page._find.click()
+    settle()
+    assert page._search.state == "finished" and page._spinner.isHidden()
+    assert "not connected to a network" in page._search.error
