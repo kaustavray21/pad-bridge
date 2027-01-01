@@ -9,8 +9,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from gi.repository import GLib
-
 from padbridge import service
 from padbridge.app import default_status_path
 from padbridge.config import Config, ConfigError, load_config
@@ -82,6 +80,7 @@ def install_app() -> str:
 
 def in_background(work: Callable[[], Any], done: Callable[[Any], object]) -> None:
     """Run ``work`` in a thread, then ``done`` with its result on the main thread."""
+    from gi.repository import GLib
 
     def finish(result: Any) -> bool:
         done(result)
@@ -121,6 +120,8 @@ class Poller:
         self._wake.set()
 
     def _loop(self) -> None:
+        from gi.repository import GLib
+
         while not self._stop:
             self._wake.clear()
             asked = self._asked
