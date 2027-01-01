@@ -7,6 +7,7 @@ name = "padbridge"
 dynamic = ["version"]
 description = "Ubuntu GNOME host for using a OnePlus Pad Go as a wired touch display"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.12"
 # PyGObject and GStreamer come from Ubuntu packages (python3-gi, gir1.2-gst-*).
 dependencies = []

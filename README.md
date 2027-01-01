@@ -31,3 +31,7 @@ make check    # format check, lint, unit tests, smoke tests, Android tests, git 
 make doctor   # report ADB, GStreamer, and VA-API prerequisites
 make fmt      # apply formatting
 ```
+
+## License
+
+PadBridge is under the [MIT License](LICENSE). The Material icons in `android/app/src/main/kotlin/local/padbridge/client/ui/icons/MoreIcons.kt` and the Gradle wrapper are under the Apache License 2.0.

@@ -37,3 +37,7 @@ dist/
 prompt.txt
 git.txt
 .ruff_cache/
+
+# Signing keys: whoever has one can replace the app on a device.
+*.keystore
+*.jks
