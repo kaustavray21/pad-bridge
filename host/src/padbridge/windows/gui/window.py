@@ -98,7 +98,7 @@ class Window(QMainWindow):
         line.addWidget(self._banner_text, 1)
         line.addWidget(self._banner_button)
         holder = QVBoxLayout()
-        holder.setContentsMargins(30, 14, 30, 0)
+        holder.setContentsMargins(24, 16, 24, 0)
         holder.addWidget(self._banner)
         self._banner.hide()
         column.addLayout(holder)

@@ -71,3 +71,24 @@ def test_mica_needs_windows_11_transparency_and_no_high_contrast(monkeypatch):
     monkeypatch.setattr(frame, "_setting", lambda *_: 1)
     Version.build = 19045
     assert not frame.mica_wanted()
+
+
+WINDOWS_BLUE = ["#99ebff", "#4cc2ff", "#0091f8", "#0078d4", "#0067c0", "#003e92", "#001a68"]
+YELLOW = ["#fff8c0", "#fff07a", "#ffe94d", "#ffe100", "#ffd500", "#e0b800", "#b89600"]
+
+
+@pytest.mark.parametrize("shades", [[], WINDOWS_BLUE, YELLOW, ["#101010"] * 7, ["#f5f5f5"] * 7])
+@pytest.mark.parametrize("dark", [True, False])
+def test_every_text_can_be_read_with_any_accent_colour(shades, dark):
+    c = theme.with_accent(theme.DARK if dark else theme.LIGHT, shades, dark)
+    for text in (c.text, c.dim, c.accent, c.good, c.warn, c.bad):
+        for behind in (c.window, c.card):
+            assert theme.contrast(text, behind) >= theme.READABLE
+    assert theme.contrast(c.accent, c.accent_soft) >= theme.READABLE
+    assert theme.contrast(c.on_accent, c.accent) >= theme.READABLE
+    assert theme.contrast(c.dim, c.accent_soft) >= theme.READABLE
+
+
+def test_windows_own_shade_is_kept_when_it_can_be_read():
+    assert theme.with_accent(theme.DARK, WINDOWS_BLUE, True).accent == "#4cc2ff"
+    assert theme.with_accent(theme.LIGHT, WINDOWS_BLUE, False).accent == "#0067c0"
