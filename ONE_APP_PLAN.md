@@ -114,3 +114,19 @@ administrator while PadBridge does not (User Account Control is off on this PC).
 The app now counts a cable as broken only if the PC answered on it (§2, "Not fixed here").
 With the tablet on USB, PadBridge was ended by force on Windows
 twice: it started again by itself, and the tablet was back on the cable after 2.6 s.
+
+## 5. Voice typing and the camera (protocol 1.10)
+
+Ubuntu, tablet on USB, 2027-01-02:
+
+| Check | Result |
+|---|---|
+| Voice typing | One spoken sentence was typed in a test window |
+| Front camera in Chrome | Listed as "PadBridge Camera", 1280x720, upright, **about 17 frames per second** instead of 30, none dropped on the way. Not explained; asking the camera for a steady 30 did not help |
+| GNOME's Camera app | **Does not list it.** It looks for cameras in PipeWire, which skips the v4l2loopback device. A first try with `pipewiresink mode=provide` broke when an app connected |
+| Moving a window to the tablet | Does not change its camera: each app chooses its own |
+| Back camera, turning the tablet, Wi-Fi, long calls | Not tested |
+
+The Ubuntu PC needs v4l2loopback once, with `video_nr=10 card_label="PadBridge Camera"
+exclusive_caps=1`. **Windows:** voice typing needs nothing new there but is not tested. The camera
+is not built: it needs PadBridge's own virtual camera (Windows 11), and the app hides the switch.
