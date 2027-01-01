@@ -29,17 +29,17 @@ from padbridge.gui.choices import QUALITIES, RATES, SIZES, Choice, position, wit
 from padbridge.gui.state import APK, HostState, install_app, run
 from padbridge.gui.text import (
     device_subtitle,
-    display_status,
     search_hint,
     summary,
     wireless_subtitle,
 )
-from padbridge.nearby import AVAILABLE, CONNECTED, NEW, Listed, device_list
+from padbridge.nearby import AVAILABLE, CONNECTED, NEW, OFFLINE, Listed, device_list
 from padbridge.transport.discovery import host_name
 from padbridge.transport.lan import WirelessSwitch
 from padbridge.volume import VolumeState
 from padbridge.windows import driver, service, setup
 from padbridge.windows.gui import widgets as w
+from padbridge.windows.gui.hero import Hero, view
 from padbridge.windows.gui.pairing import PairDialog
 from padbridge.windows.gui.work import in_background, on_main
 from padbridge.windows.network import NearbyBrowser
@@ -51,39 +51,6 @@ if TYPE_CHECKING:
 
 def pair_over_usb() -> str:
     return run(*platform.self_command("pair")).removeprefix("padbridge: ")
-
-
-class Hero(w.Card):
-    """What PadBridge does right now."""
-
-    def __init__(self, window: Window) -> None:
-        self._badge = w.Badge(w.TABLET, 56)
-        self._title, self._detail = w.label("", "hero", wrap=True), w.label("", "dim", wrap=True)
-        self._start = w.button("Start PadBridge", lambda: window.start_stop(True), "primary")
-        body = QWidget()
-        line = QHBoxLayout(body)
-        line.setContentsMargins(20, 20, 20, 20)
-        line.setSpacing(18)
-        texts = QVBoxLayout(spacing=3)
-        texts.addWidget(self._title)
-        texts.addWidget(self._detail)
-        line.addWidget(self._badge)
-        line.addLayout(texts, 1)
-        line.addWidget(self._start)
-        super().__init__(body)
-
-    def show_state(self, state: HostState) -> None:
-        title, detail = display_status(state.snapshot, state.active)
-        components = (state.snapshot or {}).get("components") or {}
-        bad = (components.get("display") or {}).get("state") in ("failed", "degraded")
-        stopped = not state.active and state.snapshot is None
-        if stopped:
-            detail = "Devices cannot connect"
-        self._title.setText(title)
-        self._detail.setText(detail[:1].upper() + detail[1:])
-        color = "bad" if bad else "good" if (state.snapshot or {}).get("session") else "accent"
-        self._badge.set(w.SCREEN if bad else w.TABLET, color)
-        self._start.setVisible(stopped)
 
 
 def with_wireless(parent: QWidget, window: Window, then: Callable[[], object]) -> None:
@@ -110,11 +77,12 @@ class DevicesPage(w.Page):
         self._shown: list[tuple[str, ...]] | None = None
         self._rows: list[w.Row] = []
         self._browser = NearbyBrowser(lambda: on_main(lambda _: self._refresh()))
-        self._hero = Hero(window)
+        self._devices: list[Listed] = []
+        self._hero = Hero(self._act)
         self.box.addSpacing(8)
         self.box.addWidget(self._hero)
         self._paired, self._nearby = w.Card(), w.Card()
-        self.group("Your devices", self._paired)
+        self._paired_group = self.group("Your devices", self._paired)
         self._spinner = w.Spinner(16)
         self.group("Nearby", self._nearby, beside=self._spinner)
         self.group("Not listed?", w.Card(
@@ -132,14 +100,30 @@ class DevicesPage(w.Page):
 
     def show_state(self, state: HostState) -> None:
         self._state = state
-        self._hero.show_state(state)
         self._refresh()
+
+    def _act(self, action: str, key_id: str | None) -> None:
+        """A button of the large card."""
+        device = next((d for d in self._devices if key_id and d.key_id == key_id), None)
+        if action == "start":
+            self._window.start_stop(True)
+        elif action == "pair_usb":
+            self._pair_usb()
+        elif action == "pair":
+            self._pair(None)
+        elif device is not None and action == "connect":
+            self._connect(device)
+        elif device is not None:
+            self._run("disconnect", device)
 
     def _refresh(self) -> None:
         session = (self._state.snapshot or {}).get("session")
+        shown = view(self._state)
+        self._hero.show_view(shown, busy=shown.device in self._busy)
         self.show_devices(device_list(self._state.known, self._browser.found, session))
 
     def show_devices(self, devices: list[Listed]) -> None:
+        self._devices = devices
         self._spinner.setVisible(not self._browser.error)
         hint = search_hint(self._browser.error, self._state.wireless)
         shape = [(d.state, d.name, d.key_id or "", d.device_id or "") for d in devices]
@@ -151,8 +135,8 @@ class DevicesPage(w.Page):
             pairs = list(zip(devices, self._rows, strict=True))
             old = [r for d, r in pairs if d.state != NEW]
             new = [r for d, r in pairs if d.state == NEW]
-            none = w.Row("No device yet", "Pair one below", icon=w.Glyph(w.TABLET, color="dim"))
-            self._paired.set_rows(old or [none])
+            self._paired.set_rows(old)
+            self._paired_group.setVisible(bool(old))  # the large card says what to do without
             self._nearby.set_rows(new or [w.Row(*hint, icon=w.Glyph(w.SEARCH, color="dim"))])
         now = datetime.now().astimezone()
         for device, row in zip(devices, self._rows, strict=True):
@@ -162,10 +146,8 @@ class DevicesPage(w.Page):
         actions: list[QWidget] = []
         if (device.key_id or device.device_id) in self._busy:
             actions.append(w.Spinner())
-        elif device.state == CONNECTED:
-            actions.append(w.button("Disconnect", lambda: self._run("disconnect", device)))
-        elif device.state == AVAILABLE:
-            actions.append(w.button("Connect", lambda: self._connect(device), "primary"))
+        elif device.state in (AVAILABLE, OFFLINE) and device.device_id:
+            actions.append(w.button("Connect", lambda: self._connect(device)))
         elif device.state == NEW:
             actions.append(w.button("Pair", lambda: self._pair(device), "primary"))
         if device.key_id:
@@ -239,9 +221,6 @@ class Setting(w.Choices):
 class DisplayPage(w.Page):
     def __init__(self, window: Window) -> None:
         super().__init__("Display")
-        self._hero = Hero(window)
-        self.box.addSpacing(8)
-        self.box.addWidget(self._hero)
         self._driver = DriverRow(window)
         self._driver_group = self.group("One thing is missing", w.Card(self._driver))
         self._size = Setting(window, ("video.width", "video.height"), SIZES)
@@ -255,7 +234,6 @@ class DisplayPage(w.Page):
         ]  # fmt: skip
 
     def show_state(self, state: HostState) -> None:
-        self._hero.show_state(state)
         self._driver.refresh()
         self._driver_group.setVisible(self._driver.installed is False)
         video = state.config.video

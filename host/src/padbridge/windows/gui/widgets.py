@@ -48,6 +48,10 @@ def label(text: str = "", kind: str = "", *, wrap: bool = False) -> QLabel:
     return made
 
 
+def _whole(text: str) -> str:
+    return text.replace("Wi-Fi", "Wi\u2011Fi")  # a hyphen that does not end a line
+
+
 def button(text: str, handler: Callable[[], Any], kind: str = "") -> QPushButton:
     made = QPushButton(text, objectName=kind)
     made.setAutoDefault(False)
@@ -406,7 +410,7 @@ class Choices(QWidget):
                 box = QVBoxLayout(made)
                 box.setContentsMargins(12, 12, 12, 12)
                 box.setSpacing(0)
-                heading, text = label(name, "group"), label(detail, "dim", wrap=True)
+                heading, text = label(name, "group"), label(_whole(detail), "dim", wrap=True)
                 for part in (heading, text):
                     part.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
                     box.addWidget(part)

@@ -119,3 +119,62 @@ def test_a_narrow_window_keeps_the_names_for_screen_readers(window):
     assert [b.accessibleName() for b in window._group.buttons()] == [
         "Devices", "Display", "Sound", "Settings", "Diagnostics",
     ]  # fmt: skip
+
+
+TABLET = {"key_id": "pad-1", "device_id": "a" * 16, "name": "Pad", "last_seen": "2027-01-01"}
+SESSION = {"key_id": "pad-1", "client": {"name": "Pad"}, "route": "wireless", "rtt_ms": 8.4}
+
+
+def connected(**snapshot):
+    parts = {
+        "display": {"state": "ok"}, "encoder": {"state": "ok", "detail": "29.8 fps, 12 Mbit/s"},
+    }  # fmt: skip
+    return state(
+        known=[TABLET],
+        snapshot={"settings": {}, "components": parts, "session": SESSION} | snapshot,
+    )
+
+
+def test_the_large_card_says_what_to_do_next():
+    from padbridge.windows.gui.hero import APART, BROKEN, EXTENDED, MIRRORED, view
+
+    assert view(state(active=False, snapshot=None)).action == "start"
+    assert view(state(snapshot=None)).action == ""  # starting
+    assert view(state()).action == "pair"
+    old = {"key_id": "pad-0", "device_id": None, "name": "Old", "last_seen": "2026-12-01"}
+    away = view(state(known=[old, TABLET]))
+    assert (away.action, away.device, away.scene) == ("connect", "pad-1", APART)
+    assert view(state(known=[old])).action == ""  # it cannot be called over
+    here = view(connected())
+    assert (here.action, here.device, here.scene) == ("disconnect", "pad-1", EXTENDED)
+    assert here.facts == ("Wi-Fi", "8 ms delay", "30 pictures per second")
+    assert view(connected(mirror={"state": "showing"})).scene == MIRRORED
+    failed = {"display": {"state": "failed", "detail": "no driver"}}
+    assert view(connected(components=failed)).scene == BROKEN
+
+
+def texts(widget):
+    from PySide6.QtWidgets import QPushButton
+
+    return [b.text() for b in widget.findChildren(QPushButton) if b.text() and b.isVisibleTo(widget)]
+
+
+def test_a_paired_device_can_be_connected_without_a_search(window):
+    page = window._pages[0]
+    window.show_state(state(known=[TABLET]))
+    assert texts(page._paired) == ["Connect"]
+    window.show_state(connected())
+    assert texts(page._paired) == []  # the large card has Disconnect
+    assert texts(page._hero) == ["Disconnect"]
+
+
+def test_the_large_card_acts_on_its_device(window, monkeypatch):
+    page = window._pages[0]
+    ran = []
+    monkeypatch.setattr(page, "_run", lambda command, device: ran.append((command, device.key_id)))
+    monkeypatch.setattr(page, "_connect", lambda device: ran.append(("connect", device.key_id)))
+    window.show_state(connected())
+    page._hero._buttons["disconnect"][0].click()
+    window.show_state(state(known=[TABLET]))
+    page._hero._buttons["connect"][0].click()
+    assert ran == [("disconnect", "pad-1"), ("connect", "pad-1")]
