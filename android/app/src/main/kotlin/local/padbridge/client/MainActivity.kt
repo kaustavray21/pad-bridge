@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
             ui = ui.copy(deviceName = s.identity.name)
             if (screen == Screen.DEVICES) s.choosePc(true)
             s.addListener(this@MainActivity)
-            onPairAsk(s.pairAsk)
+            onAsk(s.ask)
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
@@ -233,7 +233,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
     override fun onDisconnect() = finish()
 
-    override fun onPcsFound(pcs: List<FoundPc>) = showPcs()
+    override fun onSearch() = showPcs()
 
     override fun onNetwork(connected: Boolean) = showPcs()
 
@@ -241,20 +241,21 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     private fun showPcs() {
         val s = service ?: return
         if (screen != Screen.DEVICES) return
-        val pcs = pcList(s.pcs(), s.finder.found, state, s.awaited, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
-        ui = ui.copy(pcs = pcs, wifi = s.onNetwork, pairing = s.pairingState)
+        val pcs = pcList(s.pcs(), s.search.results, state, s.awaited?.keyId, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
+        ui = ui.copy(pcs = pcs, wifi = s.onNetwork, search = s.search.state, pairing = s.pairingState)
     }
 
     override fun onPairing(state: PairingState) = showPcs()
 
-    override fun onPairAsk(ask: PcAsk?) {
-        ui = ui.copy(pairAsk = ask)
+    override fun onAsk(ask: PcAsk?) {
+        ui = ui.copy(ask = ask, chosenPc = service?.selected?.name)
     }
 
-    override fun answerAsk(pair: Boolean) {
+    override fun answerAsk(yes: Boolean) {
         val s = service ?: return
-        if (pair) openDevices()
-        s.answerAsk(pair)
+        if (yes && s.ask?.action == PcAsk.PAIR) openDevices() // the code is compared there
+        s.answerAsk(yes)
+        refresh()
     }
 
     /** Leaving the Devices page ends its search, and a pairing with it. */
@@ -292,21 +293,22 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     }
 
     override fun closePairing() {
-        service?.run {
-            choosePc(false)
-            choosePc(true) // keep searching
-        }
+        service?.endPairing()
         showPcs()
+    }
+
+    override fun searchPcs() {
+        service?.search?.search()
     }
 
     override fun connectTo(keyId: String) {
         service?.connectTo(keyId)
-        showPcs()
+        refresh()
     }
 
     override fun forgetPc(keyId: String) {
         service?.forget(keyId)
-        showPcs()
+        refresh()
     }
 
     override fun renameDevice(name: String) {
@@ -350,6 +352,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         ui = ui.copy(
             state = state,
             screen = screen,
+            waitingFor = s?.awaited?.let { it.name.ifEmpty { "the PC" } },
             mirror = session?.let {
                 MirrorRun(
                     it.display,

@@ -4,6 +4,7 @@ import java.time.LocalDateTime
 import java.time.ZoneOffset
 import local.padbridge.client.FoundPc
 import local.padbridge.client.Pc
+import local.padbridge.client.SearchState
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.protocol.Credentials
 import local.padbridge.client.protocol.HostAddress
@@ -42,6 +43,13 @@ class PcListTest {
     }
 
     @Test
+    fun theHintFollowsTheSearch() {
+        val hints = SearchState.entries.map { searchHint(wifi = true, it) }
+        assertTrue("tap Search" in hints[0].second && hints[1].first == "Searching…" && "same network" in hints[2].second)
+        assertTrue(SearchState.entries.all { searchHint(wifi = false, it).first == "No Wi-Fi" })
+    }
+
+    @Test
     fun lastSeenFollowsTheCalendar() {
         assertEquals("Not connected yet", lastSeen(0, now, zone))
         assertEquals("Last connected today at 00:55", lastSeen(at(2026, 12, 31, 0, 55), now, zone))
@@ -57,5 +65,7 @@ class PcListTest {
         assertEquals("desk", connectionLabel(ConnectionState.Connected(session)))
         assertEquals("Connected", connectionLabel(ConnectionState.Connected(session.copy(hostName = null)))) // an older PC
         assertEquals("Pair a PC", connectionLabel(ConnectionState.NotPaired))
+        assertEquals("Waiting for desk", connectionLabel(ConnectionState.Connecting, "desk"))
+        assertEquals("Not connected", connectionLabel(ConnectionState.Idle))
     }
 }

@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import local.padbridge.client.FoundPc
 import local.padbridge.client.Pc
+import local.padbridge.client.SearchState
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.protocol.HostAddress
 
@@ -19,7 +20,7 @@ data class PcEntry(
     val name: String,
     val detail: String,
     val keyId: String? = null,
-    /** Where it announces itself now. */
+    /** Where it announces itself now, or last answered if it has to be paired again. */
     val address: HostAddress? = null,
 )
 
@@ -35,11 +36,11 @@ fun pcList(pcs: List<Pc>, found: List<FoundPc>, state: ConnectionState, wanted: 
         val (shown, detail) = when {
             connected?.session?.keyId == pc.keyId -> PcState.CONNECTED to connectedDetail(connected)
             rejected -> PcState.REJECTED to "It does not accept this device any more. Pair again."
-            wanted == pc.keyId -> PcState.CONNECTING to "Connecting…"
+            wanted == pc.keyId -> PcState.CONNECTING to "Waiting for it to answer"
             here != null -> PcState.AVAILABLE to "Available"
             else -> PcState.OFFLINE to lastSeen(pc.lastUsed, now, zone)
         }
-        PcEntry(shown, pc.name.ifEmpty { here?.name ?: "PC" }, detail, pc.keyId, here?.address)
+        PcEntry(shown, pc.name.ifEmpty { here?.name ?: "PC" }, detail, pc.keyId, here?.address ?: pc.address.takeIf { rejected })
     }
     val known = pcs.mapNotNull { it.hostId }.toSet()
     val new = found.filter { it.id !in known }.sortedBy { it.name.lowercase(Locale.ROOT) }
@@ -64,18 +65,19 @@ fun lastSeen(at: Long, now: Long, zone: ZoneId): String {
 }
 
 /** What the connection button says: the PC if there is one, else the state. */
-fun connectionLabel(state: ConnectionState): String = when (state) {
+fun connectionLabel(state: ConnectionState, waitingFor: String? = null): String = when (state) {
     is ConnectionState.Connected -> state.session.hostName ?: "Connected"
     ConnectionState.NotPaired -> "Pair a PC"
     is ConnectionState.AuthFailed -> "Pair again"
-    ConnectionState.Connecting, is ConnectionState.Disconnected -> "Looking for the PC"
+    ConnectionState.Connecting, is ConnectionState.Disconnected -> "Waiting for ${waitingFor ?: "the PC"}"
     ConnectionState.Idle -> "Not connected"
 }
 
 /** Title and advice while no new PC is listed. */
-fun searchHint(wifi: Boolean): Pair<String, String> = if (wifi) {
-    "No other PC found yet" to "On the PC, open PadBridge and turn on Wireless in Settings. Both must be on the same network; " +
+fun searchHint(wifi: Boolean, search: SearchState): Pair<String, String> = when {
+    !wifi -> "No Wi-Fi" to "Connect this device to the PC's network, or plug in a USB cable."
+    search == SearchState.IDLE -> "Looking for a new PC?" to "On the PC, open PadBridge and turn on Wireless in Settings. Then tap Search here."
+    search == SearchState.SEARCHING -> "Searching…" to "This takes up to 30 seconds."
+    else -> "No other PC found" to "On the PC, open PadBridge and turn on Wireless in Settings. Both must be on the same network; " +
         "guest and office Wi-Fi often keep devices apart."
-} else {
-    "No Wi-Fi" to "Connect this device to the PC's network, or plug in a USB cable."
 }

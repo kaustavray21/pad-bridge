@@ -2,6 +2,7 @@ package local.padbridge.client.ui
 
 import androidx.compose.ui.graphics.ImageBitmap
 import local.padbridge.client.PcAsk
+import local.padbridge.client.SearchState
 import local.padbridge.client.mirror.MirrorQuality
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.protocol.DisplayInfo
@@ -64,13 +65,17 @@ data class AppUi(
     val pcs: List<PcEntry> = emptyList(),
     /** On a local network, so that PCs can be found. */
     val wifi: Boolean = true,
+    val search: SearchState = SearchState.IDLE,
     /** Android's Wireless debugging is off; the second screen needs it on Wi-Fi. */
     val wirelessDebuggingOff: Boolean = false,
     /** What PCs call this device. */
     val deviceName: String = "",
     val pairing: PairingState? = null,
-    /** A PC asking to pair with this device. */
-    val pairAsk: PcAsk? = null,
+    /** The selected PC while it has not answered yet. */
+    val waitingFor: String? = null,
+    /** A PC asking to pair with this device, or to be used instead of [chosenPc]. */
+    val ask: PcAsk? = null,
+    val chosenPc: String? = null,
     /** Apps for "Open an app on the TV" (loaded when the second screen is chosen). */
     val apps: List<LaunchableApp> = emptyList(),
 ) {
@@ -110,13 +115,14 @@ interface UiActions {
     fun selectTheme(theme: ThemeChoice)
     fun openDevices()
     fun openWirelessDebugging()
+    fun searchPcs()
     fun closePairing()
     fun connectTo(keyId: String)
     fun forgetPc(keyId: String)
     fun renameDevice(name: String)
     fun pairWith(address: HostAddress)
     fun answerCode(same: Boolean)
-    fun answerAsk(pair: Boolean)
+    fun answerAsk(yes: Boolean)
     fun backToApps()
     fun disconnect()
 }

@@ -17,6 +17,7 @@ import android.os.Binder
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicReference
 import local.padbridge.client.audio.AudioPlayer
@@ -46,13 +47,13 @@ class PadBridgeService : Service() {
     interface Listener {
         fun onState(state: ConnectionState) = Unit
         fun onStats(stats: DecoderStats) = Unit
-        /** PCs announcing PadBridge on this network, while looking for one. */
-        fun onPcsFound(pcs: List<FoundPc>) = Unit
+        /** The search for PCs started, ended, or found something: see [search]. */
+        fun onSearch() = Unit
         /** This device joined or left a local network. */
         fun onNetwork(connected: Boolean) = Unit
         fun onPairing(state: PairingState) = Unit
-        /** A PC asks to pair with this device; null once it stopped asking. */
-        fun onPairAsk(ask: PcAsk?) = Unit
+        /** A PC asks to pair with this device or to be used; null once it stopped asking. */
+        fun onAsk(ask: PcAsk?) = Unit
         /** The user chose Disconnect: the activity should close. */
         fun onDisconnect() = Unit
     }
@@ -74,12 +75,14 @@ class PadBridgeService : Service() {
         private set
     private lateinit var network: LocalNetwork
     private lateinit var announcer: AppAnnouncer
-    /** Looks for requests from PCs, only while the app is on screen. */
+    /** Looks for requests from PCs, only while one could be answered (see [updateAsks]). */
     private lateinit var asks: NsdSearch<PcAsk>
-    private val refusedPcs = mutableSetOf<String>()
-    var pairAsk: PcAsk? = null
+    private val refusedAsks = mutableSetOf<String>()
+    var ask: PcAsk? = null
         private set
-    lateinit var finder: PcFinder
+    private lateinit var finder: PcFinder
+    /** Decides when [finder] runs. */
+    lateinit var search: PcSearch
         private set
     /** Latest geometry message from the activity (PROTOCOL.md §6); kept while it is away. */
     val geometry = AtomicReference<JSONObject?>(null)
@@ -89,7 +92,7 @@ class PadBridgeService : Service() {
         private set
     private var shownStatus = ""
     private var pairing: Pairing? = null
-    /** The app shows the list of PCs, so look for them even while connected. */
+    /** The app shows the list of PCs: there, another one may ask even while connected. */
     private var choosingPc = false
     var pairingState: PairingState? = null
         private set
@@ -114,14 +117,9 @@ class PadBridgeService : Service() {
             this,
             onAvailable = {
                 announcer.restart()
-                if (listeners.isNotEmpty()) {
-                    asks.stop()
-                    asks.start()
-                }
-                if (state !is ConnectionState.Connected) {
-                    finder.stop() // a search does not follow a change of network
-                    finder.start()
-                }
+                asks.stop() // a search does not follow a change of network
+                updateAsks()
+                search.networkChanged(canLookUp())
                 connection.retryNow()
                 listeners.forEach { it.onNetwork(true) }
             },
@@ -132,7 +130,13 @@ class PadBridgeService : Service() {
         )
         announcer = AppAnnouncer(this, identity)
         finder = PcFinder(this, ::onFound)
-        asks = NsdSearch(this, "_padbridge-ask._tcp", { PcAsk.from(identity.id, it.hostAddress(), it::text) }, ::onAsks)
+        search = PcSearch(
+            start = { finder.start() }, stop = { finder.stop() },
+            later = { ms, call -> Runnable(call).let { main.postDelayed(it, ms); { main.removeCallbacks(it) } } },
+            now = SystemClock::elapsedRealtime,
+            onChange = { listeners.forEach { it.onSearch() } },
+        )
+        asks = NsdSearch(this, "_padbridge-ask._tcp", { PcAsk.from(identity.id, it.hostAddress(), it.serviceName, it::text) }, ::onAsks)
         decoder = VideoDecoder(
             requestKeyframe = { connection.requestKeyframe() },
             onStats = { s -> main.post { stats = s; listeners.forEach { it.onStats(s) } } },
@@ -171,6 +175,7 @@ class PadBridgeService : Service() {
 
     override fun onDestroy() {
         mirror?.stop("PadBridge closed")
+        search.hide()
         connection.stop()
         network.stop()
         announcer.stop()
@@ -213,20 +218,37 @@ class PadBridgeService : Service() {
         listeners.forEach { it.onState(state) }
     }
 
-    /** Look for PCs to pair with (true), or stop and forget the pairing attempt (false). */
+    /** The list of PCs is shown (true), or left (false), which ends its search and a pairing. */
     fun choosePc(on: Boolean) {
         choosingPc = on
-        if (on) {
-            finder.start()
+        if (!on) {
+            endPairing()
+            search.leave()
+        }
+        updateAsks()
+    }
+
+    fun endPairing() {
+        pairing?.cancel()
+        pairing = null
+        pairingState = null
+    }
+
+    /** Nobody can answer a PC while the app is away, and nobody has to while its PC is connected. */
+    private fun updateAsks() {
+        if (listeners.isNotEmpty() && (state !is ConnectionState.Connected || choosingPc)) {
+            asks.start()
         } else {
-            pairing?.cancel()
-            pairing = null
-            pairingState = null
-            if (state is ConnectionState.Connected) finder.stop()
+            asks.stop()
+            show(null)
         }
     }
 
+    /** Whether the awaited PC may be looked for, in case it has another address now. */
+    private fun canLookUp() = listeners.isNotEmpty() && network.connected && awaited?.credentials?.fingerprint != null
+
     fun pairWith(address: HostAddress) {
+        search.finish()
         pairing?.cancel()
         lateinit var attempt: Pairing
         attempt = Pairing(
@@ -292,7 +314,7 @@ class PadBridgeService : Service() {
 
     fun addListener(listener: Listener) {
         listeners += listener
-        asks.start()
+        updateAsks()
         updateWifiLock()
         connection.retryNow()
         listener.onState(state)
@@ -302,7 +324,8 @@ class PadBridgeService : Service() {
     fun removeListener(listener: Listener) {
         listeners -= listener
         updateWifiLock()
-        if (listeners.isEmpty()) asks.stop()
+        updateAsks()
+        if (listeners.isEmpty()) search.hide()
         // Nothing to keep alive in the background; reopening the app starts connecting again.
         if (paused && listeners.isEmpty()) stopSelf()
     }
@@ -310,8 +333,11 @@ class PadBridgeService : Service() {
     /** The user disconnected: the selected PC stays selected, but is not connected to. */
     @Volatile private var paused = false
 
+    /** The selected PC; null if the user has to choose one. */
+    val selected: Pc? get() = store.selected()?.let { key -> store.load().firstOrNull { it.keyId == key } }
+
     /** The PC to connect to as soon as it answers; null if none, or while disconnected by the user. */
-    val awaited: String? get() = if (paused || state is ConnectionState.Connected) null else store.selected()
+    val awaited: Pc? get() = if (paused || state is ConnectionState.Connected) null else selected
 
     private fun attempts(): List<Attempt>? {
         val pcs = store.load().ifEmpty { return null }
@@ -334,6 +360,8 @@ class PadBridgeService : Service() {
     /** Selects this PC and connects to it now, leaving another one if needed. */
     fun connectTo(keyId: String) {
         store.select(keyId)
+        search.finish()
+        search.settled()
         if ((state as? ConnectionState.Connected)?.session?.keyId == keyId) return
         paused = false
         connection.replan()
@@ -354,39 +382,48 @@ class PadBridgeService : Service() {
     private fun onAsks(found: List<PcAsk>) {
         val connected = state is ConnectionState.Connected
         found.firstNotNullOfOrNull { PcAsk.pcToConnect(it, store.load(), store.selected(), connected) }?.let { connectTo(it.keyId) }
-        val ask = found.firstOrNull { it.action == PcAsk.PAIR && it.hostId !in refusedPcs }
-        if (ask == pairAsk) return
-        pairAsk = ask
-        listeners.forEach { it.onPairAsk(ask) }
+        show(PcAsk.question(found, store.load(), store.selected(), refusedAsks))
     }
 
-    /** The user's answer to [pairAsk]. A refused PC is not shown again until the app restarts. */
-    fun answerAsk(pair: Boolean) {
-        val ask = pairAsk ?: return
-        pairAsk = null
-        listeners.forEach { it.onPairAsk(null) }
-        if (pair) pairWith(ask.address) else refusedPcs += ask.hostId
+    private fun show(next: PcAsk?) {
+        if (next == ask) return
+        ask = next
+        listeners.forEach { it.onAsk(next) }
+    }
+
+    /** The user's answer to [ask]. A PC refused for pairing is not shown again until the app restarts. */
+    fun answerAsk(yes: Boolean) {
+        val answered = ask ?: return
+        show(null)
+        when {
+            !yes -> refusedAsks += answered.refusal
+            answered.action == PcAsk.PAIR -> pairWith(answered.address)
+            else -> store.load().firstOrNull { it.hostId == answered.hostId }?.let { connectTo(it.keyId) }
+        }
     }
 
     /** The awaited PC just appeared on the network: do not wait for the next attempt. */
     private fun onFound(pcs: List<FoundPc>) {
-        val wanted = awaited?.let { key -> store.load().firstOrNull { it.keyId == key } }
-        if (wanted != null && pcs.any { it.id == wanted.hostId }) connection.retryNow()
-        listeners.forEach { it.onPcsFound(pcs) }
+        val wanted = awaited
+        val seen = wanted != null && pcs.any { it.id == wanted.hostId }
+        if (seen) connection.retryNow()
+        search.found(pcs, seen)
+        listeners.forEach { it.onSearch() }
     }
 
     private fun onState(newState: ConnectionState) {
         val before = state as? ConnectionState.Connected
         state = newState
         if (newState is ConnectionState.Connected) {
-            if (!choosingPc) finder.stop()
+            search.settled()
             val session = newState.session
             if (before?.session?.sessionId != session.sessionId) {
                 store.used(session.keyId, session.hostId, session.hostName, newState.address)
             }
-        } else {
-            finder.start()
+        } else if (newState is ConnectionState.Disconnected && before == null) { // not the end of a session
+            search.failed(canLookUp())
         }
+        updateAsks()
         updateWifiLock()
         mirror?.let { session ->
             val connected = newState as? ConnectionState.Connected
@@ -410,7 +447,7 @@ class PadBridgeService : Service() {
         is ConnectionState.Connected -> getString(R.string.status_connected)
         ConnectionState.Idle -> getString(R.string.status_disconnected)
         ConnectionState.NotPaired, is ConnectionState.AuthFailed -> getString(R.string.status_not_paired)
-        else -> getString(R.string.status_connecting)
+        else -> awaited?.name?.ifEmpty { null }?.let { getString(R.string.status_waiting_for, it) } ?: getString(R.string.status_connecting)
     }
 
     private fun notification(text: String, mirroring: Boolean = false): Notification {

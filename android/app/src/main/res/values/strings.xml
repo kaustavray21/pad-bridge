@@ -3,6 +3,7 @@
     <string name="app_name">PadBridge</string>
     <string name="channel_connection">Connection to the PC</string>
     <string name="status_connecting">Waiting for the PC</string>
+    <string name="status_waiting_for">Waiting for %1$s</string>
     <string name="status_connected">Connected to the PC</string>
     <string name="status_not_paired">Not paired. Open PadBridge to connect</string>
     <string name="action_disconnect">Disconnect</string>
