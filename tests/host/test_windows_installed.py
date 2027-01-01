@@ -42,3 +42,16 @@ def test_something_else_in_the_folder_is_not_replaced(tmp_path):
     with pytest.raises(OSError, match="something else"):
         installed.install(tmp_path, target)
     assert (target / "mine.txt").exists()
+
+
+def test_the_installed_app_gets_no_folders_of_the_python_that_installs_it():
+    here = Path(sys.prefix)
+    environment = {
+        "PATH": rf"C:\Windows;{here}\Scripts;C:\Tools",
+        "PYTHONPATH": here.as_posix() + "/Lib/site-packages",
+        "GST_REGISTRY_1_0": r"C:\Temp\list.bin",
+        "LOCALAPPDATA": r"C:\Local",
+    }
+    assert installed._without_this_python(environment) == {
+        "PATH": r"C:\Windows;C:\Tools", "LOCALAPPDATA": r"C:\Local",
+    }  # fmt: skip

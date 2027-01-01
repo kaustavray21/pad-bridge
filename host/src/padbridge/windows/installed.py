@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import winreg
+from collections.abc import Mapping
 from ctypes import wintypes
 from pathlib import Path
 
@@ -65,6 +66,18 @@ def close_window(folder: Path) -> None:
         kernel32.CloseHandle(handle)
 
 
+def _without_this_python(environment: Mapping[str, str]) -> dict[str, str]:
+    """The GStreamer packages put this Python's folders into many variables. The installed app
+    must find its own."""
+    here = Path(sys.prefix).as_posix().lower()
+    kept = {
+        name: ";".join(p for p in value.split(";") if here not in p.replace("\\", "/").lower())
+        for name, value in environment.items()
+    }
+    platform.drop_gstreamer_paths(kept)
+    return {name: value for name, value in kept.items() if value}
+
+
 def _list_plugins(target: Path) -> None:
     """GStreamer looks through its plugins once, here and not at the first start."""
     code = (
@@ -72,8 +85,7 @@ def _list_plugins(target: Path) -> None:
         "from padbridge.encode.probe import probe_encoders; probe_encoders()"
     )
     with contextlib.suppress(OSError, subprocess.SubprocessError):
-        environment = dict(os.environ)
-        platform.drop_gstreamer_paths(environment)
+        environment = _without_this_python(os.environ)
         subprocess.run(
             [str(target / "python" / "python.exe"), "-c", code], env=environment, timeout=120,
             check=False, capture_output=True, creationflags=platform.NO_WINDOW,
