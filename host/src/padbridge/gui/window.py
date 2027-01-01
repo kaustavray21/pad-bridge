@@ -53,7 +53,7 @@ class Window(Adw.ApplicationWindow):
         self._content = Adw.NavigationPage(title="Devices", child=content)
         self._split = Adw.NavigationSplitView(
             sidebar=Adw.NavigationPage(title="PadBridge", child=side),
-            content=self._content, min_sidebar_width=180, max_sidebar_width=220,
+            content=self._content, min_sidebar_width=220, max_sidebar_width=260,
             show_content=True,
         )  # fmt: skip
         narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 620sp"))
