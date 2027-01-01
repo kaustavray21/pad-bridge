@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import ast
 import os
 import shutil
-import subprocess
 from pathlib import Path
 
 from padbridge import camera
@@ -30,15 +28,19 @@ def install_extension(data_home: Path) -> Path:
 
 def enable_extension() -> bool:
     """GNOME only knows a new extension after the next login, so it is put on its list here."""
-    key = ["org.gnome.shell", "enabled-extensions"]
     try:
-        answer = subprocess.run(["gsettings", "get", *key], capture_output=True, text=True)
-        now = ast.literal_eval(answer.stdout.strip().removeprefix("@as "))
-        if UUID in now:
-            return True
-        return subprocess.run(["gsettings", "set", *key, str([*now, UUID])]).returncode == 0
-    except (OSError, ValueError, SyntaxError):
+        from gi.repository import Gio
+
+        settings = Gio.Settings.new(
+            "org.gnome.shell"
+        )  # not the gsettings tool: PATH may have another
+    except ImportError:
         return False
+    now = settings.get_strv("enabled-extensions")
+    if UUID not in now:
+        settings.set_strv("enabled-extensions", [*now, UUID])
+        Gio.Settings.sync()
+    return UUID in settings.get_strv("enabled-extensions")
 
 
 def run() -> int:
