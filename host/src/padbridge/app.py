@@ -43,7 +43,7 @@ from padbridge.volume import SystemVolume
 log = logging.getLogger("padbridge.app")
 
 ADB_POLL_SECONDS = 2.0
-CONNECT_SECONDS = 12.0  # for a device to follow a request to connect
+CONNECT_SECONDS = 30.0  # to follow a request to connect, perhaps after asking its user
 RECOVERY_BACKOFF = (2.0, 5.0, 10.0)
 UNPLUG_GRACE = 10.0  # replug recovers in ~6 s; keep the monitor through it
 WAITING_FOR_TABLET = "waiting for a device (over USB, or wirelessly if turned on)"
@@ -347,7 +347,7 @@ async def run_host(
                 while server.active is None or server.active.client.get("id") != device_id:
                     await asyncio.sleep(0.1)
         except TimeoutError:
-            return "the device did not answer; open PadBridge on it"
+            return "the device did not answer; open PadBridge on it and look for a question"
         finally:
             await stop_asking()
         return ""

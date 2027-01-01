@@ -8,6 +8,7 @@ from typing import Any
 from padbridge.config import Config
 from padbridge.diagnostics.status import COMPONENTS
 from padbridge.nearby import AVAILABLE, CONNECTED, NEW, Listed
+from padbridge.search import FINISHED, IDLE, SEARCHING
 
 
 def summary(snapshot: dict[str, Any] | None, service_active: bool) -> list[tuple[str, str, str]]:
@@ -107,12 +108,16 @@ def spaced_code(code: str) -> str:
     return f"{code[:3]} {code[3:]}"
 
 
-def search_hint(error: str, wireless_on: bool) -> tuple[str, str]:
+def search_hint(error: str, wireless_on: bool, state: str = FINISHED) -> tuple[str, str]:
     """Title and explanation while no new device is listed."""
     if error:
         return "The search does not work", f"{error}. USB still works."
     if not wireless_on:
         return "Nothing nearby", "Turn on Wireless in Settings to connect without a cable."
+    if state == IDLE:
+        return "Looking for a new device?", "Open PadBridge on it, then click Search here."
+    if state == SEARCHING:
+        return "Searching…", "Open PadBridge on the device. This takes up to 30 seconds."
     return (
         "Nothing new nearby",
         "Open PadBridge on the device. Both must be on the same network; "
