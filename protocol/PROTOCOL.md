@@ -388,6 +388,8 @@ video, the mirror and the second screen.
   `camera_keyframe_request` when its decoder (re)starts or loses frames.
 - The client sends `camera_stop` when the user turns the camera off. The end of the connection
   also ends it.
+- `camera_stop` and `camera_state` carry the `stream_epoch` they are about. Each side ignores one
+  about an earlier camera: the answer to the last `camera_stop` may come after the next `camera_start`.
 - `camera_wanted` tells whether an app on the host is looking at the client's camera right now.
   The client may turn its camera on and off with it, but only if its user chose that.
 

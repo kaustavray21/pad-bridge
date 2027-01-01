@@ -645,7 +645,8 @@ class HostServer:
         if type(rotation) is not int or rotation not in (0, 90, 180, 270):
             raise ProtocolError("invalid_message", "camera rotation must be 0, 90, 180 or 270")
         if problem := self._camera_problem():
-            await conn.send({"type": "camera_state", "state": "failed", "detail": problem})
+            await conn.send({"type": "camera_state", "state": "failed", "detail": problem,
+                             "stream_epoch": epoch})  # fmt: skip
             return
         await self.camera.start(epoch, rotation)
         self._on_change()
@@ -746,7 +747,7 @@ class HostServer:
             await self._on_camera_start(conn, message)
         elif kind == "camera_stop":
             if conn.camera_sink is not None and self.camera is not None:
-                await self.camera.stop("stopped on the tablet")
+                await self.camera.stop("stopped on the tablet", message.get("stream_epoch"))
                 self._on_change()
         elif kind == "mirror_start":
             if self.second_screen is not None and self.second_screen.active:

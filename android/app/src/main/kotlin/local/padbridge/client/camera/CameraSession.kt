@@ -19,6 +19,7 @@ import android.util.Log
 import android.util.Size
 import android.view.Surface
 import local.padbridge.client.protocol.AccessUnit
+import local.padbridge.client.protocol.MirrorStatus
 import org.json.JSONObject
 
 /** How far clockwise the PC turns the picture: a [sensor] mounted at that angle, a screen turned by [display]. */
@@ -29,9 +30,12 @@ fun cameraSize(sizes: List<Pair<Int, Int>>): Pair<Int, Int>? =
     sizes.filter { (w, h) -> w <= 1920 && h <= 1088 && w % 2 == 0 && h % 2 == 0 }
         .minByOrNull { (w, h) -> Math.abs(w * h - 1280 * 720) + if (w * 9 == h * 16) 0 else 1_000_000 }
 
+/** Whether the PC ended the camera that was announced with [firstEpoch] or later, and not one before it. */
+fun endsCamera(pc: MirrorStatus?, firstEpoch: Long): Boolean = pc != null && pc.ended && pc.epoch >= firstEpoch
+
 /**
  * Sends this device's camera to the PC (PROTOCOL.md §7.10): Camera2 → MediaCodec H.264 → [sink].
- * All work is on one thread; [onEnded] is called once, with a reason if it was not [stop].
+ * All sessions work on one thread, so one is closed before the next opens its camera; [onEnded] is called once, with a reason if it was not [stop].
  */
 class CameraSession(
     context: Context,
@@ -41,8 +45,7 @@ class CameraSession(
     private val onEnded: (String?) -> Unit,
 ) {
     private val manager = context.getSystemService(CameraManager::class.java)
-    private val thread = HandlerThread("padbridge-camera").apply { start() }
-    private val handler = Handler(thread.looper)
+    private val handler get() = worker
     private var device: CameraDevice? = null
     private var codec: MediaCodec? = null
     private var surface: Surface? = null
@@ -50,6 +53,11 @@ class CameraSession(
     private var sensor = 0
     private var rotation = -1
     private var ended = false
+    private var ownEpoch = 0L
+
+    /** Of this session's first camera_start; what the PC says about an earlier one is not about this. */
+    @Volatile var firstEpoch = Long.MAX_VALUE
+        private set
 
     fun start(displayRotation: Int) {
         handler.post {
@@ -145,11 +153,13 @@ class CameraSession(
     }
 
     private fun announce() {
+        ownEpoch = ++epoch
+        if (firstEpoch == Long.MAX_VALUE) firstEpoch = ownEpoch
         control(
-            JSONObject().put("type", "camera_start").put("stream_epoch", ++epoch).put("codec", "h264")
+            JSONObject().put("type", "camera_start").put("stream_epoch", ownEpoch).put("codec", "h264")
                 .put("width", size.width).put("height", size.height).put("fps", FPS).put("rotation", rotation),
         )
-        config?.let { sink(AccessUnit(epoch, it.ptsUs, it.data, keyframe = false, configOnly = true)) }
+        config?.let { sink(AccessUnit(ownEpoch, it.ptsUs, it.data, keyframe = false, configOnly = true)) }
     }
 
     private var config: AccessUnit? = null
@@ -166,7 +176,7 @@ class CameraSession(
                 buffer.get(data)
                 val setup = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
                 val key = !setup && info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
-                val unit = AccessUnit(epoch, info.presentationTimeUs, data, keyframe = key, configOnly = setup)
+                val unit = AccessUnit(ownEpoch, info.presentationTimeUs, data, keyframe = key, configOnly = setup)
                 if (setup) config = unit
                 if (!sink(unit) && !key && !setup) requestKeyframe()
             }
@@ -188,8 +198,9 @@ class CameraSession(
         }
         codec?.release()
         surface?.release()
-        control(JSONObject().put("type", "camera_stop").put("reason", (reason ?: "user").take(128)))
-        thread.quitSafely()
+        if (ownEpoch > 0) {
+            control(JSONObject().put("type", "camera_stop").put("stream_epoch", ownEpoch).put("reason", (reason ?: "user").take(128)))
+        }
         onEnded(reason)
     }
 
@@ -198,7 +209,9 @@ class CameraSession(
         const val FPS = 30
         const val BITRATE = 5_000_000
 
-        /** Grows over all sessions, so the PC never mixes up two of them. Camera threads only, one at a time. */
-        @Volatile var epoch = 0L
+        val worker by lazy { Handler(HandlerThread("padbridge-camera").apply { start() }.looper) }
+
+        /** Grows over all sessions, so the PC never mixes up two of them. Only on [worker]. */
+        var epoch = 0L
     }
 }

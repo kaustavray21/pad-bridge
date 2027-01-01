@@ -1,4 +1,5 @@
 {
   "type": "camera_state",
+  "stream_epoch": 1,
   "state": "showing"
 }

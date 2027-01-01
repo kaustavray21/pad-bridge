@@ -201,7 +201,9 @@ class CameraHub:
     async def _report(self, state: str, detail: str = "") -> None:
         if self._send is not None:
             with contextlib.suppress(Exception):
-                message = {"type": "camera_state", "state": state}
+                message: dict[str, Any] = {"type": "camera_state", "state": state}
+                if self._epoch is not None:
+                    message["stream_epoch"] = self._epoch
                 await self._send(message | ({"detail": detail[:256]} if detail else {}))
 
     async def start(self, epoch: int, rotation: int) -> None:
@@ -210,9 +212,11 @@ class CameraHub:
         self._control({"rotate": rotation})
         await self._report("showing" if self._proc is not None else "starting")
 
-    async def stop(self, reason: str) -> None:
-        self._epoch = None
+    async def stop(self, reason: str, epoch: int | None = None) -> None:
+        if epoch is not None and epoch != self._epoch:
+            return  # of a camera before this one
         await self._report("stopped", reason)
+        self._epoch = None
 
     def push(self, frame: Frame) -> None:
         """A channel 5 frame. Pictures that nobody looks at are not decoded."""

@@ -93,6 +93,18 @@ async def test_the_tablet_is_asked_only_while_an_app_uses_its_camera(rig):
     assert len(rig.got("unit")) == 2
 
 
+async def test_a_late_stop_of_the_last_camera_does_not_end_the_next(rig):
+    await rig.tablet.send(START)
+    assert (await rig.tablet.recv_until("camera_state"))["stream_epoch"] == 1
+    await rig.tablet.send(START | {"stream_epoch": 2, "rotation": 270})
+    assert (await rig.tablet.recv_until("camera_state"))["stream_epoch"] == 2
+    await rig.tablet.send({"type": "camera_stop", "stream_epoch": 1})
+    await rig.tablet.send({"type": "camera_stop", "stream_epoch": 2})
+    state = await rig.tablet.recv_until("camera_state")
+    assert (state["state"], state["stream_epoch"]) == ("stopped", 2)  # nothing about 1
+    assert not rig.hub.active
+
+
 async def test_the_switching_camera_follows_the_window(rig):
     rig.app("use auto 1")
     await until(lambda: rig.got("auto")[-1:] == ["pc"])

@@ -1847,6 +1847,9 @@
         "type": {
           "const": "camera_stop"
         },
+        "stream_epoch": {
+          "$ref": "#/$defs/uint32"
+        },
         "reason": {
           "type": "string",
           "maxLength": 128
@@ -1863,6 +1866,9 @@
       "properties": {
         "type": {
           "const": "camera_state"
+        },
+        "stream_epoch": {
+          "$ref": "#/$defs/uint32"
         },
         "state": {
           "enum": [

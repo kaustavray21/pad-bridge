@@ -3,6 +3,7 @@ package local.padbridge.client
 import local.padbridge.client.protocol.MirrorStatus
 import local.padbridge.client.ui.CameraUse
 import local.padbridge.client.camera.CameraSession
+import local.padbridge.client.camera.endsCamera
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
@@ -91,8 +92,6 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         if (allowed) chooseCamera(wantedCamera) else say("The PC can only use the camera if you allow it in Android's settings.")
     }
 
-    /** The PC's camera state when this camera was switched on; only a newer one counts. */
-    private var cameraBaseline: MirrorStatus? = null
     private val screenCapture = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val (display, quality) = pendingMirror ?: return@registerForActivityResult
         pendingMirror = null
@@ -501,7 +500,6 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     private fun startCamera(use: CameraUse) {
         val s = service ?: return
         stopCamera()
-        cameraBaseline = (state as? ConnectionState.Connected)?.camera
         lateinit var session: CameraSession
         session = CameraSession(
             this, front = use != CameraUse.BACK, control = s.connection::cameraControl, sink = s.connection::cameraUnit,
@@ -545,7 +543,8 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     /** The PC ended the camera, or is gone. */
     private fun followCamera(connected: ConnectionState.Connected?) {
         val automatic = settings.cameraAutomatic
-        if (service?.camera == null) {
+        val session = service?.camera
+        if (session == null) {
             val allowed = checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
             if (automatic && allowed && connected?.cameraWanted == true && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
                 startCamera(CameraUse.AUTO)
@@ -554,7 +553,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         }
         if (automatic && connected?.cameraWanted == false) return stopCamera()
         val host = connected?.camera
-        val over = host != null && host !== cameraBaseline && host.ended
+        val over = endsCamera(host, session.firstEpoch)
         if (connected == null || over) stopCamera()
         if (over && host?.state == "failed") say(host.detail.ifEmpty { "The PC could not use the camera" })
     }
