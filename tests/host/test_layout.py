@@ -1,4 +1,5 @@
 from padbridge.display.layout import LayoutMemory, read_screen
+from padbridge.platform import WINDOWS
 
 LAPTOP = ("eDP-1", "AUO", "panel", "0")
 TV = ("HDMI-1", "TCL", "tv", "1")
@@ -62,7 +63,7 @@ def test_arrangement_survives_a_new_serial_and_a_host_restart(tmp_path):
     desk.plug(LAPTOP)
     desk.memory(tmp_path)
     assert desk.placed["Meta-0"][:2] == (100, 1080)
-    assert (tmp_path / "layout.json").stat().st_mode & 0o777 == 0o600
+    assert WINDOWS or (tmp_path / "layout.json").stat().st_mode & 0o777 == 0o600
 
 
 def test_each_set_of_displays_has_its_own_arrangement(tmp_path):

@@ -1,6 +1,7 @@
 """PC volume control from the tablet (PROTOCOL.md §7.4)."""
 
 import pytest
+from padbridge.platform import WINDOWS
 from padbridge.volume import SystemVolume, VolumeState, clamp_level, parse_description, parse_volume
 
 
@@ -55,6 +56,7 @@ esac
     return str(script), calls
 
 
+@pytest.mark.skipif(WINDOWS, reason="wpctl is Linux only")
 async def test_system_volume_reads_and_applies(tmp_path):
     binary, calls = fake_wpctl(tmp_path)
     volume = SystemVolume(binary)

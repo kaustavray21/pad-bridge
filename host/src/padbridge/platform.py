@@ -4,8 +4,25 @@ from __future__ import annotations
 
 import os
 import sys
+from pathlib import Path
 
 WINDOWS = sys.platform == "win32"
+
+
+def state_dir() -> Path:
+    """Where PadBridge keeps its keys and choices, out of reach of other users."""
+    if WINDOWS:
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "PadBridge"
+    base = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state"
+    return Path(base) / "padbridge"
+
+
+def is_private(path: Path) -> bool:
+    """False when other users of this PC may read the file."""
+    if WINDOWS:  # no mode bits: what is in the user's own folder is closed to other users
+        return path.resolve().is_relative_to(Path.home().resolve())
+    return not path.stat().st_mode & 0o077
+
 
 if sys.platform == "win32":
     import msvcrt

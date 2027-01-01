@@ -10,6 +10,7 @@ from padbridge.diagnostics.status import (
     status_message,
 )
 from padbridge.encode.probe import choose_encoder, probe_encoders
+from padbridge.platform import WINDOWS
 
 ROOT = Path(__file__).resolve().parents[2]
 ALL = {"vah264enc": True, "x264enc": True, "openh264enc": True}
@@ -71,7 +72,7 @@ def test_status_file_is_private_and_atomic(tmp_path):
     assert sf.read() is None
     sf.write({"a": 1})
     assert sf.read() == {"a": 1}
-    assert sf.path.stat().st_mode & 0o077 == 0
+    assert WINDOWS or sf.path.stat().st_mode & 0o077 == 0
     sf.remove()
     sf.remove()
     assert sf.read() is None

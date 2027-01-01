@@ -6,6 +6,7 @@ import hashlib
 import pytest
 from padbridge import control
 from padbridge.pairing import KeyStore
+from padbridge.platform import WINDOWS
 from padbridge.protocol.errors import ProtocolError
 from padbridge.protocol.pairing import ClientPairing
 from padbridge.transport import pairing_desk
@@ -181,7 +182,7 @@ async def test_control_socket_drives_pairing(setup, tmp_path):
 
     server = control.ControlServer(setup.desk, ready, tmp_path / "c.sock")
     await server.start()
-    assert (tmp_path / "c.sock").stat().st_mode & 0o077 == 0
+    assert WINDOWS or (tmp_path / "c.sock").stat().st_mode & 0o077 == 0
 
     def run(answer):
         client = control.PairingClient(tmp_path / "c.sock")

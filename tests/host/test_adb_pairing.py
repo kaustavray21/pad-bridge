@@ -6,6 +6,7 @@ from padbridge.app import ReverseSupervisor
 from padbridge.cli import pair
 from padbridge.config import Config
 from padbridge.pairing import KeyStore
+from padbridge.platform import WINDOWS
 from padbridge.transport.adb import Adb, AdbError
 
 
@@ -97,11 +98,12 @@ def test_keystore_round_trip_and_permissions(tmp_path):
     assert key_id.startswith("pad-") and len(key) == 32
     store.save(key_id, key)
     assert store.get(key_id) == key and store.get("other") is None
-    assert stat.S_IMODE(store.path.stat().st_mode) == 0o600
-    assert stat.S_IMODE(store.path.parent.stat().st_mode) == 0o700
+    assert WINDOWS or stat.S_IMODE(store.path.stat().st_mode) == 0o600
+    assert WINDOWS or stat.S_IMODE(store.path.parent.stat().st_mode) == 0o700
     assert store.remove(key_id) and store.key_ids() == []
 
 
+@pytest.mark.skipif(WINDOWS, reason="no mode bits")
 def test_keystore_refuses_group_readable_file(tmp_path):
     store = KeyStore(tmp_path / "keys.json")
     store.save(*store.create())
