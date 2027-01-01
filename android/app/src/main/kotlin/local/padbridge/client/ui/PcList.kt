@@ -35,7 +35,7 @@ fun pcList(pcs: List<Pc>, found: List<FoundPc>, state: ConnectionState, wanted: 
         val (shown, detail) = when {
             connected?.session?.keyId == pc.keyId -> PcState.CONNECTED to connectedDetail(connected)
             rejected -> PcState.REJECTED to "It does not accept this device any more. Pair again."
-            wanted == pc.keyId -> PcState.CONNECTING to "Connecting…"
+            wanted == pc.keyId -> PcState.CONNECTING to "Waiting for it to answer"
             here != null -> PcState.AVAILABLE to "Available"
             else -> PcState.OFFLINE to lastSeen(pc.lastUsed, now, zone)
         }
@@ -64,11 +64,11 @@ fun lastSeen(at: Long, now: Long, zone: ZoneId): String {
 }
 
 /** What the connection button says: the PC if there is one, else the state. */
-fun connectionLabel(state: ConnectionState): String = when (state) {
+fun connectionLabel(state: ConnectionState, waitingFor: String? = null): String = when (state) {
     is ConnectionState.Connected -> state.session.hostName ?: "Connected"
     ConnectionState.NotPaired -> "Pair a PC"
     is ConnectionState.AuthFailed -> "Pair again"
-    ConnectionState.Connecting, is ConnectionState.Disconnected -> "Looking for the PC"
+    ConnectionState.Connecting, is ConnectionState.Disconnected -> "Waiting for ${waitingFor ?: "the PC"}"
     ConnectionState.Idle -> "Not connected"
 }
 

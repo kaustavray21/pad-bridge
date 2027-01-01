@@ -16,7 +16,7 @@ fun MirrorScreen(ui: AppUi, actions: UiActions) {
     val run = ui.mirror ?: return
     val colors = MaterialTheme.colorScheme
     Page(maxWidth = 820.dp) {
-        PageHeader("Mirroring") { if (!LocalNarrow.current) ConnectionButton(ui.state, actions::openDevices) }
+        PageHeader("Mirroring") { if (!LocalNarrow.current) ConnectionButton(ui, actions::openDevices) }
         RunningPanel(Mode.MIRROR, run.displayName, mirrorStatus(run), "Stop mirroring", actions::stopMirror, actions::backToApps)
         Text(
             "${run.quality.label} · ${run.framesSent} frames sent",

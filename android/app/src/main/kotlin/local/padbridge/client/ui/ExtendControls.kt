@@ -91,6 +91,7 @@ fun ExtendControls(ui: AppUi, actions: UiActions) {
     }
     val shown = buttonOut || !canHide
     Box(Modifier.fillMaxSize()) {
+        ui.waitingFor?.let { WaitingFor(it, actions::openDevices, Modifier.align(Alignment.Center)) }
         AnimatedVisibility(
             visible = !shown,
             modifier = Modifier.align(Alignment.BottomStart),
@@ -115,6 +116,14 @@ fun ExtendControls(ui: AppUi, actions: UiActions) {
         ControlsSheet(ui, actions) { open = false }
     }
 }
+
+/** Instead of the picture: the tablet keeps to one PC, so say which one is missing. */
+@Composable
+private fun WaitingFor(pc: String, chooseAnother: () -> Unit, modifier: Modifier) =
+    Column(modifier.padding(Space.xl), Arrangement.spacedBy(Space.l), Alignment.CenterHorizontally) {
+        Text("Waiting for $pc", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+        FilledTonalButton(onClick = chooseAnother) { Text(CHOOSE_ANOTHER) }
+    }
 
 /** Everything in the sheet. It scrolls, because a phone held sideways is too low for it. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -212,7 +221,7 @@ fun PadBridgeApp(ui: AppUi, actions: UiActions) {
             }
         }
         PadBridgeTheme(if (ui.screen == Screen.EXTEND) ThemeChoice.DARK else ui.theme) {
-            ui.pairAsk?.let { PairAskDialog(it, actions) }
+            ui.ask?.let { if (it.action == PcAsk.PAIR) PairAskDialog(it, actions) else UseAskDialog(it, ui.chosenPc, actions) }
         }
     }
 }
@@ -241,3 +250,15 @@ private fun PairAskDialog(ask: PcAsk, actions: UiActions) = AlertDialog(
     confirmButton = { Button(onClick = { actions.answerAsk(true) }) { Text("Pair") } },
     dismissButton = { TextButton(onClick = { actions.answerAsk(false) }) { Text("Not now") } },
 )
+
+/** The tablet belongs to one PC, and only its user gives it to another. */
+@Composable
+private fun UseAskDialog(ask: PcAsk, chosen: String?, actions: UiActions) = AlertDialog(
+    onDismissRequest = { actions.answerAsk(false) },
+    title = { Text(useQuestion(ask.pcName, chosen)) },
+    text = { Text("${ask.pcName} asks for this ${LocalDevice.current}. It then stays with that PC until you choose another one.") },
+    confirmButton = { Button(onClick = { actions.answerAsk(true) }) { Text("Use ${ask.pcName}") } },
+    dismissButton = { TextButton(onClick = { actions.answerAsk(false) }) { Text("No") } },
+)
+
+fun useQuestion(pc: String, chosen: String?): String = if (chosen.isNullOrEmpty()) "Use $pc?" else "Use $pc instead of $chosen?"

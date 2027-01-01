@@ -57,5 +57,7 @@ class PcListTest {
         assertEquals("desk", connectionLabel(ConnectionState.Connected(session)))
         assertEquals("Connected", connectionLabel(ConnectionState.Connected(session.copy(hostName = null)))) // an older PC
         assertEquals("Pair a PC", connectionLabel(ConnectionState.NotPaired))
+        assertEquals("Waiting for desk", connectionLabel(ConnectionState.Connecting, "desk"))
+        assertEquals("Not connected", connectionLabel(ConnectionState.Idle))
     }
 }

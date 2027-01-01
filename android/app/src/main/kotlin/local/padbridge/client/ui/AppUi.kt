@@ -69,8 +69,11 @@ data class AppUi(
     /** What PCs call this device. */
     val deviceName: String = "",
     val pairing: PairingState? = null,
-    /** A PC asking to pair with this device. */
-    val pairAsk: PcAsk? = null,
+    /** The selected PC while it has not answered yet. */
+    val waitingFor: String? = null,
+    /** A PC asking to pair with this device, or to be used instead of [chosenPc]. */
+    val ask: PcAsk? = null,
+    val chosenPc: String? = null,
     /** Apps for "Open an app on the TV" (loaded when the second screen is chosen). */
     val apps: List<LaunchableApp> = emptyList(),
 ) {
@@ -116,7 +119,7 @@ interface UiActions {
     fun renameDevice(name: String)
     fun pairWith(address: HostAddress)
     fun answerCode(same: Boolean)
-    fun answerAsk(pair: Boolean)
+    fun answerAsk(yes: Boolean)
     fun backToApps()
     fun disconnect()
 }
