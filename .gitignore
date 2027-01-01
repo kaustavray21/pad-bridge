@@ -44,3 +44,6 @@ git.txt
 
 # Windows build
 /dist/
+
+# Windows cache files that a program once wrote into the project folder
+/%SystemDrive%/
