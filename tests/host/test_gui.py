@@ -15,6 +15,7 @@ from padbridge.gui.text import (
     wireless_subtitle,
 )
 from padbridge.nearby import AVAILABLE, CONNECTED, NEW, OFFLINE, Listed
+from padbridge.search import FINISHED, IDLE, SEARCHING
 
 
 def test_summary_when_stopped_and_running():
@@ -75,6 +76,15 @@ def test_the_empty_search_says_what_to_check():
     assert "USB still works" in search_hint("no Avahi", True)[1]
     assert "Turn on Wireless" in search_hint("", False)[1]
     assert "same network" in search_hint("", True)[1]
+
+
+def test_the_hint_follows_the_search():
+    hints = [search_hint("", True, state) for state in (IDLE, SEARCHING, FINISHED)]
+    assert "click Search" in hints[0][1]
+    assert hints[1][0] == "Searching…"
+    assert hints[2] == search_hint("", True) and len(set(hints)) == 3
+    assert "Turn on Wireless" in search_hint("", False, SEARCHING)[1]
+    assert "does not work" in search_hint("no Avahi", True, FINISHED)[0]
 
 
 def test_every_picture_choice_is_a_valid_setting():

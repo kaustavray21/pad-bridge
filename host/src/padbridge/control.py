@@ -29,7 +29,7 @@ from padbridge.transport.pairing_desk import WINDOW_SECONDS, PairingDesk
 Event = dict[str, Any]
 Command = Callable[[str], Awaitable[str]]
 TOKEN_TIMEOUT = 2.0
-COMMAND_TIMEOUT = 25.0  # longer than the host waits for a device
+COMMAND_TIMEOUT = 45.0  # longer than the host waits for a device
 
 
 def default_socket_path() -> Path:

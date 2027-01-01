@@ -436,6 +436,22 @@ class HostConnectionTest {
         assertTrue(states.none { it is ConnectionState.Disconnected })
     }
 
+    /** A PC before protocol 1.8 does not say that it is another one. */
+    @Test
+    fun aCableToAnOlderOtherPcNeitherBlocksNorInterruptsWifi() {
+        val lan = LanRoute(lanAddress, TestTls.fingerprint("pc"))
+        connectTo { listOf(Attempt(UsbRoute(server.localPort), listOf(desk)), Attempt(lan, listOf(desk))) }
+        FakeHostSide(server.accept(), otherKey) // refuses the key, as it is for another PC
+        val wifi = FakeHostSide(lanServer.accept(), key, hostId = desk.hostId)
+        assertEquals(true, awaitState<ConnectionState.Connected>().wireless)
+        server.soTimeout = 200 // four times as long as the probe waits, and less than a missed heartbeat
+        val probed = try { server.accept().also { it.close() } } catch (e: java.net.SocketTimeoutException) { null }
+        assertEquals(null, probed)
+        wifi.send(JSONObject().put("type", "ping").put("t_us", 7))
+        assertEquals("pong", wifi.recvType("pong").getString("type"))
+        assertTrue(states.none { it is ConnectionState.Disconnected || it is ConnectionState.AuthFailed })
+    }
+
     @Test
     fun aPcThatRefusesDoesNotKeepOthersFromConnecting() {
         val lan = LanRoute(lanAddress, TestTls.fingerprint("pc"))

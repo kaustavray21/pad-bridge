@@ -112,7 +112,6 @@ interface UiActions {
     fun openWirelessDebugging()
     fun closePairing()
     fun connectTo(keyId: String)
-    fun setAuto(keyId: String, on: Boolean)
     fun forgetPc(keyId: String)
     fun renameDevice(name: String)
     fun pairWith(address: HostAddress)
