@@ -1,6 +1,6 @@
 # PadBridge Android client
 
-The Android client will decode the host stream, capture calibrated touch/stylus input, provide pointer and precision modes, and bridge text input and clipboard actions.
+The one Android app for both PadBridge for Ubuntu and PadBridge for Windows.
 
 ## Build
 
@@ -10,8 +10,8 @@ The Makefile locates a suitable JDK with `tools/find-jdk.sh` (checks `JAVA_HOME`
 
 ```sh
 make android-test    # JVM unit tests
-make android-build   # debug APK: android/app/build/outputs/apk/debug/
-make android-install # install the debug APK on the connected tablet
+make android-build   # android/app/build/outputs/apk/optimised/
+make android-install # build it and install it on the tablet connected by USB
 ```
 
 | Setting | Value |

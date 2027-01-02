@@ -17,10 +17,12 @@
 
 <p align="center">
   <a href="#three-ways-to-use-it">What it does</a> ·
+  <a href="#camera-keyboard-and-voice">Camera, keyboard, voice</a> ·
   <a href="#the-android-app">Android app</a> ·
   <a href="#padbridge-for-ubuntu">Ubuntu app</a> ·
   <a href="#padbridge-for-windows">Windows app</a> ·
   <a href="#get-started">Get started</a> ·
+  <a href="#without-the-cable">Without the cable</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#known-limits">Limits</a>
 </p>
@@ -54,7 +56,45 @@ stays free for something else.
 | **You control it with** | touch on the tablet | touch on the tablet | the PC's mouse and keyboard |
 | **Sound** | PC sound on the tablet or a PC output | tablet sound on the tablet or a PC output | tablet sound on the tablet or a PC output |
 | **USB cable** | ✅ | ✅ | ✅ |
-| **Wi-Fi** | ✅ | ✅ | ✅ with Android's Wireless debugging on |
+| **Wi-Fi** | ✅ | ✅ | ✅ with Android's [Wireless debugging](#wireless-debugging) on |
+
+---
+
+## Camera, keyboard, and voice
+
+These work on Ubuntu and Windows, over USB and Wi-Fi.
+
+### 📷 The tablet's camera in meetings
+
+Google Meet and other apps on the PC can use the tablet's camera. The PC gets two cameras:
+
+| Choose in the app | What it shows |
+|---|---|
+| **PadBridge Camera** | The tablet's camera while the app's window is on the tablet, and the PC's own camera otherwise. It changes within about two seconds of moving the window |
+| **PadBridge Tablet** | Always the tablet's camera |
+
+On the tablet, choose **Automatic** under "Camera for the PC", and its front camera turns on only while
+an app uses it. **Front** and **Back** keep that camera on.
+
+<p align="center"><img src="docs/images/readme/camera.png" alt="Camera for the PC: Off, Automatic, Front, Back" width="560"></p>
+
+It needs a [one-time setup](#set-up-the-camera) on the PC. Keep PadBridge open on the tablet: the camera stops
+when you leave the app.
+
+### ⌨️ A keyboard for one hand
+
+Tap a text box on the tablet, and a small keyboard opens next to it, not over it. Drag its top edge to
+move it, and its top-left corner to resize it. The PC's own keyboard keeps working.
+
+<p align="center"><img src="docs/images/readme/keyboard.gif" alt="Typing into a PC app with the small keyboard" width="620"></p>
+
+### 🎙️ Voice typing
+
+Tap the microphone on that keyboard and say a sentence. It is typed on the PC when you stop.
+Android's own speech recognition does the work, so it knows your tablet's language. Depending on the
+tablet, it may send the sound to Google.
+
+<p align="center"><img src="docs/images/readme/voice.png" alt="The small keyboard while it listens" width="620"></p>
 
 ---
 
@@ -69,9 +109,8 @@ Runs on tablets and phones with Android 12 or later. The same app works with Ubu
 1. **Home:** choose Extend, Mirror, or Second screen, and tap the button at the bottom.
 2. **While the PC's picture shows:** tap the small line at the bottom left, then the button, for the
    controls. The volume keys change the PC's volume.
-   **Tap a text box** and a small keyboard for one hand appears next to it. Drag its top edge to
-   move it and its top-left corner to resize it. The PC's own keyboard keeps working. You can turn
-   it off in the controls or in Settings.
+   There you also choose the [camera](#-the-tablets-camera-in-meetings), and turn the
+   [small keyboard](#️-a-keyboard-for-one-hand) on or off.
 3. **Devices:** your PCs, with Connect and Disconnect. Search looks for new ones for 30 seconds.
 4. **Settings:** light, dark, or system theme, and the name that PCs show for this device.
 
@@ -171,6 +210,10 @@ it after asking you. Mirror and Second screen work without it.
 
 ## Get started
 
+> **The easy way:** paste the prompt in **[SETUP_PROMPT.md](SETUP_PROMPT.md)** into a coding agent on your
+> PC (ChatGPT, Claude, OpenCode, DeepSeek, or another). It sets up the PC and the Android app, and tells
+> you what to tap. The steps below do the same by hand.
+
 <details open>
 <summary><b>Ubuntu</b> (developed on 25.10 with GNOME 49, Wayland)</summary>
 
@@ -206,7 +249,8 @@ camera under Settings. More in
 <details>
 <summary><b>The Android app</b> (needs the Android SDK and JDK 21 on the PC)</summary>
 
-Turn on USB debugging on the tablet, connect the cable, and run on Ubuntu:
+On the tablet, tap Settings > About > **Build number** seven times. Then turn on **USB debugging** in
+Developer options, connect the cable, and allow this PC. On Ubuntu, run:
 
 ```sh
 make android-install
@@ -223,6 +267,37 @@ update.
 | Over USB | Over Wi-Fi |
 |---|---|
 | Connect the cable, and click **Pair over USB** in PadBridge on the PC. No code is needed. | Turn on **Wireless** in PadBridge on the PC. On the tablet, open Devices, tap **Search**, then **Pair**, and compare the code on both screens. |
+
+### Set up the camera
+
+- **Ubuntu:** run `.venv/bin/python -m padbridge camera-setup`, then the `sudo` command that it prints, and
+  restart the PC once. It uses the kernel module `v4l2loopback`, and adds a small GNOME extension that only
+  tells PadBridge which monitor an app's window is on. Browsers and GNOME's Camera app find both cameras.
+- **Windows:** in PadBridge, open Settings and install **Camera of the device**. Windows asks for permission
+  once.
+
+### Without the cable
+
+1. **Use the same Wi-Fi.** Compare the network's name on both devices. Two routers often use the same
+   192.168.1.x addresses, so the addresses prove nothing.
+2. **Turn on Wireless** in PadBridge's Settings on the PC. On Windows, also allow it in the firewall there.
+3. **Pull out the cable.** A paired tablet connects by itself and says "Connected over Wi-Fi".
+
+Extend, Mirror, the camera, the keyboard, and voice typing need nothing more.
+
+#### Wireless debugging
+
+Second screen, and the tablet's sound on the PC, run through adb. Without the cable they need Android's
+Wireless debugging (Android 11 or later):
+
+1. On the tablet, open Settings > Developer options, turn on **Wireless debugging**, and allow this network.
+   Android asks again for every new network, and only you can turn it on.
+2. If you allowed this PC over USB once, that is all. PadBridge finds the tablet, and closes the
+   connection when the tablet disconnects.
+
+To use adb yourself, run `adb connect` with the address and port from that page. A PC that was never
+connected by cable needs **Pair device with pairing code** and `adb pair` first. Turn Wireless debugging off when
+you do not need it, above all on shared networks.
 
 ---
 
@@ -262,7 +337,9 @@ On a OnePlus Pad Go:
 | | Ubuntu 25.10 | Windows 11 |
 |---|---|---|
 | Extend | 30 pictures per second at 1792×1280, touch within 0.1 % of the target (USB) | 30 pictures per second at 1792×1280, touch within 0.1 % of the target (USB); 21–27 over Wi-Fi |
-| Small keyboard | GTK 4 apps on the tablet over USB; Chrome and the terminal in a test session | Notepad, Chrome, Edge, VS Code, and the terminal on the tablet over USB, also at 150 % scaling; not Word |
+| Small keyboard | GTK 4 apps on the tablet over USB and Wi-Fi; Chrome and the terminal in a test session | Notepad, Chrome, Edge, VS Code, and the terminal on the tablet over USB, also at 150 % scaling; not Word |
+| Camera | 1280×720, about 25 pictures per second in daylight, over USB and Wi-Fi; Google Meet, Chrome, and GNOME's Camera app | 26 to 30 per second in daylight over USB, up to 28 over Wi-Fi; Chrome |
+| Voice typing | a spoken sentence, over USB and Wi-Fi | a spoken sentence, over USB |
 | Second screen | 60 pictures per second while scrolling, none dropped (USB) | 26 pictures per second while scrolling at the Balanced quality (at most 30), none dropped (USB); 14 over Wi-Fi |
 | Mirror | works (USB) | 58 pictures per second while swiping (USB), 63 over Wi-Fi |
 | Sound in both directions | ✅ | PC to tablet and the volume keys ✅; tablet to PC starts and stops, not listened to in the last round |
@@ -275,6 +352,9 @@ GitHub runs the PC tests on Ubuntu and Windows after every push.
 
 - The small keyboard types the characters of a US keyboard, and only those that the PC's keyboard
   layout has. On Ubuntu it needs IBus, which GNOME starts by itself.
+- **The camera is slower in a dark room,** about 10 pictures per second: the tablet then exposes each
+  picture for longer. Automatic always uses the front camera. Only one app at a time can use each PadBridge
+  camera. Meeting apps mirror your own preview; the others see you the right way round.
 - **Streaming and banking apps stay black** in Mirror and Second screen, because they block screen
   sharing. The app can open Netflix, Hotstar, and Prime Video in the PC's browser instead.
 - **Slow Wi-Fi stutters.** Second screen in particular falls behind on 2.4 GHz. Use 5 GHz or the cable.
@@ -295,9 +375,22 @@ make help     # all commands
 | Folder | What is in it |
 |---|---|
 | [`android/`](android) | The Android app (Kotlin, Jetpack Compose) |
-| [`host/`](host) | The PC program (Python): shared code, the GTK window for Ubuntu, and [`windows/`](host/src/padbridge/windows) with the Qt window |
+| [`host/`](host) | The PC program (Python), with the code that both systems share |
+| [`host/…/linux/`](host/src/padbridge/linux) | Only Ubuntu: the GTK window, GNOME's monitors, the service, and the GNOME extension |
+| [`host/…/windows/`](host/src/padbridge/windows) | Only Windows: the Qt window, monitors, touch, sound, and the camera |
+| [`packaging/windows/`](packaging/windows) | The Windows installer, and the camera's DLL |
 | [`protocol/`](protocol) | The protocol between them |
 | [`tests/`](tests) | Tests for the PC program |
+
+### More documentation
+
+| | |
+|---|---|
+| [SETUP_PROMPT.md](SETUP_PROMPT.md) | Setup by a coding agent |
+| [host/README.md](host/README.md) | The PC program: settings, commands, and logs, for Ubuntu and Windows |
+| [android/README.md](android/README.md) | Building the Android app |
+| [PROTOCOL.md](protocol/PROTOCOL.md) | What the two send each other |
+| [docs/README.md](docs/README.md) | Plans, decisions, and the results of all tests |
 
 ## License
 

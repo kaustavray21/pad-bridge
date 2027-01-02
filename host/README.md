@@ -1,6 +1,6 @@
 # PadBridge host
 
-The Linux host will contain the GNOME virtual-monitor backend, PipeWire capture, encoder supervision, ADB transport, input injection, diagnostics, and TV output.
+The PC program, for Ubuntu (GNOME on Wayland) and Windows 11. Most of this page is about Ubuntu; [Windows](#windows) is at the end.
 
 ## Layout
 
@@ -10,7 +10,11 @@ host/
 └── src/padbridge/
     ├── cli.py            # `padbridge` entry point
     ├── config.py         # Config dataclasses, TOML loading, validation
-    ├── display/          # Mutter virtual-monitor lifecycle
+    ├── backends.py       # picks the Ubuntu or the Windows parts
+    ├── linux/            # only Ubuntu: GTK window, Mutter monitors, IBus, service, camera setup
+    ├── windows/          # only Windows: Qt window, monitors, touch, sound, camera
+    ├── transport/        # adb, Wi-Fi, pairing, and the server for the tablet
+    ├── camera_hub.py     # decides which camera an app gets
     └── logging_setup.py  # text/JSON structured logging with secret redaction
 ```
 
@@ -161,6 +165,17 @@ notification, or the display or tablet disconnecting).
   output the tablet goes quiet; apps that block capture keep playing on the tablet.
 - Streaming apps (Netflix, Hotstar, Prime Video) block screen capture in every mode; the
   app offers to open them in the PC's browser instead.
+
+## Camera on Ubuntu
+
+```sh
+.venv/bin/python -m padbridge camera-setup   # the GNOME extension, and a sudo command to run once
+```
+
+Restart the PC after the first setup. The command makes two `v4l2loopback` devices, `/dev/video10`
+("PadBridge Camera") and `/dev/video11` ("PadBridge Tablet"); if the module is missing, install
+`v4l2loopback-dkms`. The host also offers them in PipeWire, for GNOME's Camera app. The pictures of the
+tablet are only decoded while an app reads them.
 
 ## Windows
 
