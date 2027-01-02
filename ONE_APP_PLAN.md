@@ -205,3 +205,8 @@ for its programs to close.
 
 Not tested on Windows: the back camera, turning the tablet, a real meeting, long calls, voice typing
 over Wi-Fi, and a PC where PadBridge is not administrator.
+
+**Locking the PC (Windows).** If the tablet left while the PC was locked, Windows refused to remove
+the extra monitor, and it stayed on the desktop unseen until the tablet came back. PadBridge now
+tries again until Windows allows it, and when it starts. Tested with a stand-in, not with a really
+locked PC. While the PC is locked, the tablet gets no picture; it comes back after unlocking.

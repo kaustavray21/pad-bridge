@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -64,6 +65,47 @@ def beside_primary(found: list[Screen]) -> tuple[int, int]:
     return max((s.x + s.width for s in attached), default=0), 0
 
 
+class Leftover:
+    """Takes the monitor out of the desktop as soon as Windows allows it, which it does not while
+    the PC is locked. Until then it would be a part of the desktop that nobody sees."""
+
+    def __init__(self, seconds: float = 2.0) -> None:
+        self._seconds = seconds
+        self._lock = threading.Lock()
+        self._over: threading.Event | None = None
+
+    def remove(self, api: Any = screens) -> None:
+        with self._lock:
+            if self._over is None:
+                self._over = threading.Event()
+                threading.Thread(target=self._try, args=(api, self._over), daemon=True).start()
+
+    def keep(self) -> None:
+        """The monitor is wanted again. Nothing takes it away once this returns."""
+        with self._lock:
+            if self._over is not None:
+                self._over.set()
+                self._over = None
+
+    def _try(self, api: Any, over: threading.Event) -> None:
+        while True:
+            with self._lock:
+                if over.is_set():
+                    return
+                try:
+                    if any(s.virtual and s.attached for s in api.screens()):
+                        api.drop_virtual()
+                        log.info("the monitor that was left is gone")
+                    self._over = None
+                    return
+                except (DisplayError, OSError):
+                    pass
+            over.wait(self._seconds)
+
+
+leftover = Leftover()
+
+
 class VirtualDisplay:
     """Blocking API with the methods of display.manager.VirtualDisplay."""
 
@@ -101,6 +143,7 @@ class VirtualDisplay:
         return next((s for s in own if s.device == self.device), own[0] if own else None)
 
     def start(self) -> Component:
+        leftover.keep()
         try:
             found = self._api.screens()
             own = self._own()
@@ -174,3 +217,4 @@ class VirtualDisplay:
                 self._api.drop_virtual()
         except (DisplayError, OSError) as exc:
             log.warning("could not remove the monitor", extra={"fields": {"detail": str(exc)}})
+            leftover.remove(self._api)

@@ -1,4 +1,5 @@
 import sys
+import time
 
 import pytest
 
@@ -172,3 +173,56 @@ def test_the_last_display_is_never_turned_off(paths):
 def test_a_damaged_place_is_ignored(tmp_path):
     (tmp_path / "p").write_text("{")
     assert display.Place(tmp_path / "p").load() is None
+
+
+class LockedDesk(Desk):
+    """Windows refuses changes while the PC is locked."""
+
+    locked = False
+
+    def drop_virtual(self):
+        if self.locked:
+            raise DisplayError("code 5")
+        super().drop_virtual()
+
+    @property
+    def shown(self):
+        return any(s.virtual and s.attached for s in self.found)
+
+
+@pytest.fixture
+def left(monkeypatch):
+    made = display.Leftover(0.01)
+    monkeypatch.setattr(display, "leftover", made)
+    yield made
+    made.keep()
+
+
+def test_a_monitor_left_by_the_lock_screen_goes_after_unlocking(tmp_path, left):
+    desk = LockedDesk(LAPTOP, OURS)
+    monitor, _ = make(desk, tmp_path)
+    monitor.start()
+    desk.locked = True
+    monitor.close()
+    time.sleep(0.05)
+    assert desk.shown
+    desk.locked = False
+    end = time.monotonic() + 3
+    while desk.shown:
+        assert time.monotonic() < end
+        time.sleep(0.01)
+
+
+def test_a_monitor_that_is_wanted_again_stays(tmp_path, left):
+    desk = LockedDesk(LAPTOP, OURS)
+    monitor, _ = make(desk, tmp_path)
+    monitor.start()
+    desk.locked = True
+    monitor.close()
+    desk.locked = False
+    again, _ = make(desk, tmp_path)
+    assert again.start().state == "ok"
+    time.sleep(0.05)
+    assert desk.shown
+    again.close()
+    assert not desk.shown

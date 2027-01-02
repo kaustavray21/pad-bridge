@@ -5,7 +5,7 @@ from __future__ import annotations
 from padbridge.windows.camera_setup import problem as camera_problem
 from padbridge.windows.camera_users import app_is_on as camera_app_on
 from padbridge.windows.capture import make_pipeline, virtual_descriptions
-from padbridge.windows.display import VirtualDisplay, physical_outputs
+from padbridge.windows.display import VirtualDisplay, leftover, physical_outputs
 from padbridge.windows.network import Announcer, Ask, NearbyBrowser
 from padbridge.windows.screens import be_dpi_aware
 from padbridge.windows.sound import AudioOutput, SoundOutputs, SystemVolume, play_command
@@ -26,6 +26,7 @@ def desktop_warning() -> str:
 
 def prepare_process() -> None:
     be_dpi_aware()
+    leftover.remove()  # of a PadBridge that ended while the PC was locked
 
 
 __all__ = [
