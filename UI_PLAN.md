@@ -48,14 +48,14 @@ A tablet is visible only while its app is running. That is an Android limit.
 
 - **The app announces itself** as `_padbridge-app._tcp` with a name (the model, editable)
   and a random ID. It opens no port: the tablet always makes the connection, as today.
-- **The PC window searches** through Avahi, only while the window is open.
+- **The PC window searches** through Avahi, for 30 seconds after Search is clicked ([ONE_PC_PLAN.md](ONE_PC_PLAN.md) §4).
 - **Pairing can start on either side.** From the PC: click Pair next to a tablet; the PC opens
   its 2-minute pairing window and announces a short-lived `_padbridge-ask._tcp` service with that
   tablet's ID (Android reports new services reliably, but not changes to known ones); the tablet
   then asks "Pair with *desk*?". The 6-digit code and all security checks stay as they are.
-- **Automatic connection.** USB first, then the PC used last, then any other known PC that
-  is visible. It never leaves a working connection for another PC. "Disconnect" stops it
-  until you connect again or reopen the app. Each PC has a "Connect automatically" switch.
+- **Automatic connection**, only to the one PC chosen on the tablet: USB first, then Wi-Fi. If it
+  is away the tablet waits for it ([ONE_PC_PLAN.md](ONE_PC_PLAN.md) §3, which replaced the
+  "Connect automatically" switches). "Disconnect" stops it until you connect again or reopen the app.
 - **Protocol 1.8.** The PC's first message gains its ID, so that a tablet with several PCs
   picks the right key at once. Older versions keep working.
 - **Existing pairings are kept** on both sides; nobody has to pair again.
@@ -159,7 +159,7 @@ show you screenshots after B2 and C2, before the rest follows that style.
 | # | Question | Default |
 |---|---|---|
 | D-1 | List only PadBridge devices? | Yes (§3) |
-| D-2 | Automatic connection when the app is closed? | No: it connects when the app opens. Always-on would cost battery and show a permanent notification |
+| D-2 | Automatic connection when the app is closed? | No: it connects when the app opens, and only to the chosen PC ([ONE_PC_PLAN.md](ONE_PC_PLAN.md)). Always-on would cost battery and show a permanent notification |
 | D-3 | Colours | The tablet's wallpaper colours and GNOME's accent. The alternative is one fixed PadBridge colour on both |
 | D-4 | Light mode on the tablet? | Yes: a setting with System (default), Light, and Dark. Today it is always dark |
 | D-5 | Second screen without a cable (E1) | After this plan |

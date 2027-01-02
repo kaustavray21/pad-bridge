@@ -23,6 +23,17 @@ class HomeActionTest {
     }
 
     @Test
+    fun whileTheChosenPcIsAwayItIsNamedAndAnotherCanBeChosen() {
+        val action = homeAction(AppUi(state = ConnectionState.Disconnected("host not running"), waitingFor = "desk"))
+        assertEquals("Choose another PC", action.label)
+        assertTrue(action.hint.startsWith("Waiting for desk.") && action.leadsTo == LeadsTo.DEVICES)
+        val refused = homeAction(AppUi(state = ConnectionState.AuthFailed("no", "k"), waitingFor = "desk"))
+        assertTrue("Pair again" in refused.hint)
+        assertEquals("Use tv instead of desk?", useQuestion("tv", "desk"))
+        assertEquals("Use tv?", useQuestion("tv", null))
+    }
+
+    @Test
     fun withAPcItStartsTheModeOnceThereIsADisplayForIt() {
         val extend = homeAction(AppUi(state = connected, mode = Mode.EXTEND))
         assertTrue(extend.enabled && extend.leadsTo == LeadsTo.MODE)

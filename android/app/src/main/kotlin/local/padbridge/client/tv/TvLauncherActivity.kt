@@ -84,6 +84,8 @@ import local.padbridge.client.ui.soundIcon
 class TvLauncherActivity : ComponentActivity(), PadBridgeService.Listener {
     private var view by mutableStateOf(View.HOME)
     private var recents by mutableStateOf(emptyList<String>())
+    /** What is searched for. Gone once an app opens or Home is pressed, so all apps show again. */
+    private var query by mutableStateOf("")
     private var theme by mutableStateOf(ThemeChoice.SYSTEM)
     /** The PadBridge connection (same app): sound outputs and volume for the TV's sound menu. */
     private var service: PadBridgeService? = null
@@ -134,12 +136,15 @@ class TvLauncherActivity : ComponentActivity(), PadBridgeService.Listener {
     }
 
     private fun handle(intent: Intent?) {
+        query = ""
         view = if (intent?.getStringExtra(EXTRA_SHOW) == "recents") View.RECENTS else View.HOME
     }
 
     private fun open(app: LaunchableApp) {
         val displayId = display?.displayId ?: return
-        if (TvApps.open(this, app.packageName, displayId)) recents = TvApps.recents(this)
+        if (!TvApps.open(this, app.packageName, displayId)) return
+        query = ""
+        recents = TvApps.recents(this)
     }
 
     @Composable
@@ -148,7 +153,6 @@ class TvLauncherActivity : ComponentActivity(), PadBridgeService.Listener {
         val apps by produceState(emptyList<LaunchableApp>()) {
             value = withContext(Dispatchers.Default) { TvApps.launchable(this@TvLauncherActivity, (56 * density).toInt()) }
         }
-        var query by remember { mutableStateOf("") }
         val colors = MaterialTheme.colorScheme
         val byPackage = apps.associateBy { it.packageName }
         val recentApps = recents.mapNotNull { byPackage[it] }

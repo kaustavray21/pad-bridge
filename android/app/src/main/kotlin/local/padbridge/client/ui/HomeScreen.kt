@@ -51,7 +51,7 @@ fun HomeScreen(ui: AppUi, actions: UiActions) {
             }
         }
     }) {
-        PageHeader(if (LocalNarrow.current) "Home" else "What would you like to do?") { ConnectionButton(ui.state, actions::openDevices) }
+        PageHeader(if (LocalNarrow.current) "Home" else "What would you like to do?") { ConnectionButton(ui, actions::openDevices) }
         Modes(ui, actions)
         Panel {
             Transition(ui.mode, ui, rise = false) { mode, shown ->
@@ -64,6 +64,7 @@ fun HomeScreen(ui: AppUi, actions: UiActions) {
                 }
             }
         }
+        if (ui.can("video.camera")) Panel { CameraChooser(ui, actions) }
     }
 }
 
@@ -164,6 +165,8 @@ fun canStart(ui: AppUi): Boolean = ui.connected != null && when (ui.mode) {
     Mode.SECOND_SCREEN -> ui.can("display.second_screen") && ui.chosenDisplay != null
 }
 
+const val CHOOSE_ANOTHER = "Choose another PC"
+
 /** The button that Home leads to. Without a PC it opens Devices instead of being dead. */
 data class HomeAction(val label: String, val hint: String, val enabled: Boolean = true, val leadsTo: LeadsTo = LeadsTo.MODE)
 
@@ -171,10 +174,12 @@ enum class LeadsTo { MODE, DEVICES, WIRELESS_DEBUGGING }
 
 fun homeAction(ui: AppUi): HomeAction {
     if (ui.connected == null) {
+        if (ui.waitingFor != null && ui.state !is ConnectionState.AuthFailed) {
+            return HomeAction(CHOOSE_ANOTHER, "Waiting for ${ui.waitingFor}. It connects as soon as PadBridge runs there.", leadsTo = LeadsTo.DEVICES)
+        }
         val hint = when (ui.state) {
             ConnectionState.NotPaired -> "Pair a PC first, over Wi-Fi or a USB cable."
             is ConnectionState.AuthFailed -> "The PC does not accept this device any more. Pair again."
-            ConnectionState.Connecting, is ConnectionState.Disconnected -> "Looking for your PC. A USB cable also works."
             else -> "Connect a USB cable, or choose a PC."
         }
         return HomeAction("Choose a PC", hint, leadsTo = LeadsTo.DEVICES)

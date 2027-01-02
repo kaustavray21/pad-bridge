@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from padbridge import platform
 from padbridge.pairing import default_state_dir
 
 log = logging.getLogger("padbridge.devices")
@@ -104,6 +105,6 @@ class KnownDevices:
             fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w") as fh:
                 json.dump({"version": 1, "devices": devices}, fh, indent=2)
-            os.replace(temporary, self.path)
+            platform.replace(temporary, self.path)
         except OSError as exc:
             log.warning("could not remember the device", extra={"fields": {"detail": str(exc)}})

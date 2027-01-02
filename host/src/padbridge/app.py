@@ -4,46 +4,58 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import fcntl
 import logging
 import os
-import signal
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__
-from padbridge.audio import AudioOutput
-from padbridge.audio_outputs import SoundOutputs
+from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__, platform
+from padbridge.backends import (
+    Announcer,
+    Ask,
+    AudioOutput,
+    LayoutMemory,
+    SoundOutputs,
+    SystemVolume,
+    TextFinder,
+    TouchInjector,
+    camera_app_on,
+    camera_problem,
+    desktop_warning,
+    physical_outputs,
+    play_command,
+    prepare_process,
+    touch_detail,
+)
+from padbridge.camera_hub import CameraHub
 from padbridge.capture.feed import VideoFeed
 from padbridge.capture.service import VideoService
 from padbridge.config import Config
 from padbridge.control import ControlServer
 from padbridge.diagnostics.status import Component, StatusFile, initial_components
-from padbridge.display.conflicts import desktop_warning
-from padbridge.display.layout import LayoutMemory
-from padbridge.display.outputs import physical_outputs
 from padbridge.encode.probe import choose_encoder, probe_encoders
-from padbridge.input.touch import TouchInjector
+from padbridge.input.text_focus import Rect
 from padbridge.known_devices import KnownDevice, KnownDevices
 from padbridge.mirror.relay import MirrorChoice, MirrorRelay
 from padbridge.pairing import KeyStore, default_state_dir
+from padbridge.platform import try_lock
 from padbridge.second_screen import server_jar
 from padbridge.second_screen.session import SecondScreen, TabletSound
 from padbridge.transport.adb import Adb, AdbError
 from padbridge.transport.adb_wifi import WifiAdb
-from padbridge.transport.discovery import AvahiAnnouncer, AvahiAsk, host_id, host_name
+from padbridge.transport.discovery import host_id, host_name
 from padbridge.transport.identity import load_or_create
 from padbridge.transport.lan import LanListener, WirelessSwitch
 from padbridge.transport.pairing_desk import PairingDesk
 from padbridge.transport.server import HostServer
-from padbridge.volume import SystemVolume
 
 log = logging.getLogger("padbridge.app")
 
 ADB_POLL_SECONDS = 2.0
-CONNECT_SECONDS = 12.0  # for a device to follow a request to connect
+CONNECT_SECONDS = 30.0  # to follow a request to connect, perhaps after asking its user
 RECOVERY_BACKOFF = (2.0, 5.0, 10.0)
 UNPLUG_GRACE = 10.0  # replug recovers in ~6 s; keep the monitor through it
 WAITING_FOR_TABLET = "waiting for a device (over USB, or wirelessly if turned on)"
@@ -99,10 +111,12 @@ def single_instance(lock_path: Path | None = None) -> Iterator[None]:
     lock_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise AlreadyRunning("another PadBridge host is already running") from None
+        for attempts_left in (2, 1, 0):  # host_running takes the lock for a moment
+            if try_lock(fd):
+                break
+            if not attempts_left:
+                raise AlreadyRunning("another PadBridge host is already running")
+            time.sleep(0.05)
         os.ftruncate(fd, 0)
         os.write(fd, str(os.getpid()).encode())
         yield
@@ -148,11 +162,16 @@ def build_snapshot(
         "session": active.describe() if active and active.session else None,
         "components": {k: c.to_wire() for k, c in server.components.items()},
         "mirror": server.mirror.describe() if server.mirror else None,
+        "camera": server.camera.describe() if server.camera else None,
     }
 
 
 async def open_in_browser(url: str) -> None:
     """Open an https link in the user's default browser, without a shell."""
+    if platform.WINDOWS:
+        with contextlib.suppress(OSError):
+            await asyncio.to_thread(os.startfile, url)
+        return
     try:
         proc = await asyncio.create_subprocess_exec(
             "xdg-open", url, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
@@ -172,6 +191,7 @@ async def run_host(
     use_display: bool = True,
     status_file: StatusFile | None = None,
 ) -> int:
+    prepare_process()
     keystore = keystore or KeyStore()
     status_file = status_file or StatusFile(default_status_path())
     if not keystore.key_ids():
@@ -185,8 +205,7 @@ async def run_host(
         stop.set()
         wake.set()
 
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, request_stop)
+    forget_signals = platform.on_stop_signal(loop, request_stop)
     probed = await asyncio.to_thread(probe_encoders)
     components = initial_components(config.video.encoder, probed)
     log.info(
@@ -237,7 +256,17 @@ async def run_host(
                 wake.set()
             present = now
 
+    def monitor_area() -> Rect | None:
+        place = video.area() if video is not None else None
+        return Rect(*place) if place is not None else None
+
     relay = MirrorRelay() if use_display else None
+
+    def camera_app_on_tablet() -> bool | None:
+        connector = video.connector() if video is not None else None
+        return camera_app_on(connector) if connector is not None else None
+
+    webcam = CameraHub(ready=lambda: camera_problem() is None, on_tablet=camera_app_on_tablet)
     supervisor_ref: list[ReverseSupervisor | None] = [None]
 
     wifi_adb = WifiAdb()
@@ -275,8 +304,12 @@ async def run_host(
         bitrate_kbps=config.video.bitrate_kbps,
         set_bitrate=lambda kbps: video.set_bitrate(kbps) if video is not None else None,
         touch=lambda: touch,
+        text_finder=TextFinder if use_display else None,
+        monitor_area=monitor_area,
         volume=SystemVolume(),
         mirror=relay,
+        camera=webcam,
+        camera_problem=camera_problem,
         mirror_choice=MirrorChoice(default_mirror_choice_path()),
         sound=SoundOutputs(),
         open_url=open_in_browser,
@@ -290,16 +323,18 @@ async def run_host(
             if relay
             else None
         ),
-        tablet_sound=TabletSound(tablet_adb, server_jar.verified) if use_adb else None,
+        tablet_sound=TabletSound(tablet_adb, server_jar.verified, player=play_command)
+        if use_adb
+        else None,
         pairing=desk,
         host_id=lambda: own_id,
         host_name=name,
     )
     try:
         await server.start()
+        webcam.open()
     except OSError:
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            loop.remove_signal_handler(sig)
+        forget_signals()
         raise
     v = config.video
     video = VideoService(
@@ -317,7 +352,7 @@ async def run_host(
     )
     supervisor_ref[0] = supervisor
     lan = LanListener(
-        server, config.wireless_port, config.wireless_interface, announcer=AvahiAnnouncer(name)
+        server, config.wireless_port, config.wireless_interface, announcer=Announcer(name)
     )
     wireless = WirelessSwitch()
 
@@ -332,7 +367,7 @@ async def run_host(
             await asyncio.sleep(0.25)
         return "" if lan.state == "ready" else lan.detail or "wireless is still starting"
 
-    asker = AvahiAsk(name)
+    asker = Ask(name)
 
     async def stop_asking() -> None:
         await asyncio.to_thread(asker.withdraw)
@@ -347,7 +382,10 @@ async def run_host(
                 while server.active is None or server.active.client.get("id") != device_id:
                     await asyncio.sleep(0.1)
         except TimeoutError:
-            return "the device did not answer; open PadBridge on it"
+            return (
+                "the device did not answer; open PadBridge on it, and if it uses another PC, "
+                "choose this one there under Devices"
+            )
         finally:
             await stop_asking()
         return ""
@@ -362,6 +400,10 @@ async def run_host(
         dirty.set()
         return ""
 
+    async def stop_host(_device: str) -> str:
+        loop.call_later(0.1, request_stop)  # after the answer
+        return ""
+
     control = ControlServer(
         desk,
         wireless_ready,
@@ -369,6 +411,7 @@ async def run_host(
             "connect": connect_device,
             "disconnect": disconnect_device,
             "forget": forget_device,
+            "stop": stop_host,
         },
         ask=lambda device_id: lan.ask(asker, device_id, "pair"),
         asked=stop_asking,
@@ -416,9 +459,7 @@ async def run_host(
                     await asyncio.to_thread(touch.prime)
                 except Exception as exc:  # only costs the first tap
                     log.warning("touch priming failed", extra={"fields": {"detail": str(exc)}})
-                await server.set_component(
-                    "input", Component("ok", "direct touch via Mutter RemoteDesktop")
-                )
+                await server.set_component("input", Component("ok", touch_detail))
             else:
                 await server.set_component(
                     "input", Component("unavailable", "no virtual monitor to send input to")
@@ -563,11 +604,13 @@ async def run_host(
         await asyncio.to_thread(video.close)
         await control.close()
         await stop_asking()
+        if supervisor:
+            # Before the goodbye: a cable that connects to nobody looks broken to the tablet, which
+            # then stays on Wi-Fi for 10 minutes.
+            await asyncio.to_thread(supervisor.remove)
         await lan.stop()
         await server.close()
+        await webcam.close()
         await asyncio.to_thread(wifi_adb.close)
-        if supervisor:
-            await asyncio.to_thread(supervisor.remove)
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            loop.remove_signal_handler(sig)
+        forget_signals()
     return 0

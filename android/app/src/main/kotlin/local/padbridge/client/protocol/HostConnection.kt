@@ -29,8 +29,8 @@ class Credentials(
 /** One thing to try: a [route], and the PCs that may answer there. */
 class Attempt(val route: Route, val pcs: List<Credentials>)
 
-/** A PC answered, but none of the keys is for it. */
-class UnknownPcException : IOException("the PC on the cable is not paired with this device")
+/** A PC answered, but it is not one that is wanted now. */
+class UnknownPcException : IOException("the cable leads to another PC")
 
 sealed interface ConnectionState {
     data object NotPaired : ConnectionState
@@ -44,12 +44,18 @@ sealed interface ConnectionState {
         val stream: StreamConfig? = null,
         /** Status of the latest input_ack (accepted, not_ready, stale_geometry, ...). */
         val inputStatus: String? = null,
+        /** The text box on this monitor that has the cursor (protocol 1.9, input.text_focus). */
+        val textFocus: TextFocus? = null,
         /** The PC's output volume (protocol 1.2, control.volume), once the host reports it. */
         val volume: VolumeState? = null,
         /** PC displays the tablet can mirror to (protocol 1.3, video.mirror). */
         val displays: List<DisplayInfo> = emptyList(),
         /** The PC's mirror viewer, while a mirror runs or just ended. */
         val mirror: MirrorStatus? = null,
+        /** The PC's virtual camera (§7.10), once this device's camera was switched on. */
+        val camera: MirrorStatus? = null,
+        /** An app on the PC looks at this device's camera now (§7.10). */
+        val cameraWanted: Boolean = false,
         /** The PC's sound outputs (protocol 1.4, audio.outputs). */
         val soundOutputs: List<SoundOutput> = emptyList(),
         /** The second screen on a PC display (protocol 1.5), while it runs or just ended. */
@@ -94,9 +100,13 @@ class HostConnection(
     private val audio: AudioSink? = null,
     /** The host asks the mirror encoder for a keyframe (§7.5); called on the connection thread. */
     private val onMirrorKeyframeRequest: () -> Unit = {},
+    /** The same for the camera (§7.10). */
+    private val onCameraKeyframeRequest: () -> Unit = {},
 ) {
     private val mirrorOut = MirrorQueue()
     private var mirrorThread: Thread? = null
+    private val cameraOut = MirrorQueue()
+    private var cameraThread: Thread? = null
     private val keyframeWanted = AtomicBoolean(false)
     private val outgoingControl = LinkedBlockingQueue<JSONObject>()
     private var pendingVolume: JSONObject? = null
@@ -117,6 +127,16 @@ class HostConnection(
         if (outgoingInput.size >= MAX_PENDING_INPUT && isMove(message)) return
         outgoingInput.offer(message.put("seq", inputSeq.incrementAndGet()))
     }
+
+    /** Thread-safe: type [text] on the PC (PROTOCOL.md §8). */
+    fun typeText(text: String) = sendInput(typed("text").put("text", text))
+
+    /** Thread-safe: press and release a key, named by its X11 [keysym]. */
+    fun typeKey(keysym: Int) {
+        for (pressed in listOf(true, false)) sendInput(typed("key").put("keysym", keysym).put("pressed", pressed))
+    }
+
+    private fun typed(type: String) = JSONObject().put("type", type).put("t_us", System.nanoTime() / 1000)
 
     private fun isMove(message: JSONObject): Boolean {
         val contacts = message.optJSONArray("contacts") ?: return false
@@ -165,10 +185,17 @@ class HostConnection(
 
     fun mirrorUnit(unit: AccessUnit): Boolean = currentIo != null && mirrorOut.offer(unit)
 
-    private fun mirrorLoop() {
+    /** The same for the camera (§7.10). */
+    fun cameraControl(message: JSONObject) {
+        if (currentIo != null) cameraOut.control(message)
+    }
+
+    fun cameraUnit(unit: AccessUnit): Boolean = currentIo != null && cameraOut.offer(unit)
+
+    private fun sendLoop(queue: MirrorQueue, channel: Channel) {
         while (true) {
             val item = try {
-                mirrorOut.take()
+                queue.take()
             } catch (e: InterruptedException) {
                 return
             }
@@ -177,7 +204,7 @@ class HostConnection(
                 when (item) {
                     is MirrorQueue.Item.Control -> io.send(item.message)
                     // One chunk at a time, so input and control frames can go in between (§2.1).
-                    is MirrorQueue.Item.Unit -> Chunker.chunk(item.unit).forEach(io::sendFrame)
+                    is MirrorQueue.Item.Unit -> Chunker.chunk(item.unit, channel).forEach(io::sendFrame)
                 }
             } catch (e: IOException) {
                 // The connection loop notices the broken socket and reconnects.
@@ -229,8 +256,14 @@ class HostConnection(
                 start()
             }
         }
+        if (cameraThread == null) {
+            cameraThread = Thread({ sendLoop(cameraOut, Channel.CAMERA) }, "padbridge-camera-out").apply {
+                isDaemon = true
+                start()
+            }
+        }
         if (mirrorThread == null) {
-            mirrorThread = Thread(::mirrorLoop, "padbridge-mirror-out").apply {
+            mirrorThread = Thread({ sendLoop(mirrorOut, Channel.MIRROR) }, "padbridge-mirror-out").apply {
                 isDaemon = true
                 start()
             }
@@ -297,6 +330,7 @@ class HostConnection(
             if (pcs.isEmpty()) continue
             val route = next.route
             chosen = null
+            answered = false
             try {
                 route.open(if (route.address != null) lanConnectTimeoutMs else handshakeTimeoutMs).use { socket ->
                     val reason = runSession(socket, pcs, route.address)
@@ -310,12 +344,17 @@ class HostConnection(
                     return retryDelayMs
                 }
                 if (e is ProtocolException) {
-                    chosen?.let { done += it.keyId }
+                    val sure = route.address != null || identified
+                    if (sure) chosen?.let { done += it.keyId }
+                    // A PC that does not say who it is may be another one. The wanted PC can still
+                    // answer over Wi-Fi, and the cable must not interrupt it there.
+                    else usbBrokenAt = System.nanoTime()
                     if (e.code == "auth_failed") {
                         refused = refused ?: ConnectionState.AuthFailed(e.detail, chosen?.keyId)
                         olderPcTurn++
                     }
-                } else if (route.address == null && e !is java.net.ConnectException && e !is UnknownPcException) {
+                } else if (route.address == null && answered && e !is UnknownPcException) {
+                    // Without an answer there is only a cable: its PC's program stopped or crashed.
                     usbBrokenAt = System.nanoTime()
                 }
                 // USB is refused whenever no cable is in, so any other problem says more.
@@ -333,11 +372,16 @@ class HostConnection(
 
     /** The PC whose key the current attempt uses, once the PC has said which one it is. */
     private var chosen: Credentials? = null
+    /** Something spoke on the current route. */
+    private var answered = false
+    /** The PC on the current route said who it is. */
+    private var identified = false
     /** PCs before protocol 1.8 do not say who they are, so their keys take turns. */
     private var olderPcTurn = 0
 
     private fun choose(challenge: JSONObject, pcs: List<Credentials>): Credentials {
         val id = ClientHandshake.hostId(challenge)
+        identified = id != null
         pcs.firstOrNull { id != null && it.hostId == id }?.let { return it }
         val possible = if (id == null) pcs else pcs.filter { it.hostId == null }
         if (possible.isEmpty()) throw UnknownPcException()
@@ -352,6 +396,7 @@ class HostConnection(
         val io = FrameIo(socket.getInputStream(), socket.getOutputStream())
         socket.soTimeout = handshakeTimeoutMs
         val challenge = io.receiveBlocking()
+        answered = true
         val creds = choose(challenge, pcs).also { chosen = it }
         val hs = handshake(creds)
         io.send(hs.receiveChallenge(challenge))
@@ -362,7 +407,7 @@ class HostConnection(
         takeVolume()
         outgoingInput.clear()
         outgoingControl.clear()
-        mirrorOut.clear()
+        mirrorOut.clear(); cameraOut.clear()
         inputSeq.set(0)
         currentIo = io
         currentSocket = socket.takeIf { address != null }
@@ -376,7 +421,7 @@ class HostConnection(
             currentIo = null
             currentSocket = null
             outgoingInput.clear()
-            mirrorOut.clear()
+            mirrorOut.clear(); cameraOut.clear()
         }
     }
 
@@ -388,8 +433,7 @@ class HostConnection(
         val plan = attempts().orEmpty().firstOrNull { it.route.address == null && it.pcs.any { pc -> pc.keyId == creds.keyId } }
         val usb = plan?.route ?: return null
         val same: (JSONObject) -> Boolean = { challenge ->
-            val id = ClientHandshake.hostId(challenge)
-            if (id == null) plan.pcs.size == 1 else id == hostId
+            ClientHandshake.hostId(challenge) == hostId // both null for a PC before protocol 1.8
         }
         return Thread({
             try {
@@ -441,6 +485,7 @@ class HostConnection(
         var sentGeometryEpoch: Long? = null
         var streamEpoch: Long? = null
         var lastKeyframeRequest = 0L
+        var textTaps = 0
         val reassembler = Reassembler()
         val onVideo: (Frame) -> Unit = { frame ->
             reassembler.push(frame)?.let { unit -> video?.onAccessUnit(unit) }
@@ -502,6 +547,12 @@ class HostConnection(
                             listener(connected)
                         }
                     }
+                    "text_focus" -> {
+                        val focus = TextFocus.fromMessage(message, textTaps)
+                        textTaps = focus?.tap ?: textTaps
+                        connected = connected.copy(textFocus = focus)
+                        listener(connected)
+                    }
                     "displays" -> {
                         connected = connected.copy(displays = DisplayInfo.listFrom(message))
                         listener(connected)
@@ -510,6 +561,15 @@ class HostConnection(
                         connected = connected.copy(mirror = MirrorStatus.fromMessage(message))
                         listener(connected)
                     }
+                    "camera_state" -> {
+                        connected = connected.copy(camera = MirrorStatus.fromMessage(message))
+                        listener(connected)
+                    }
+                    "camera_wanted" -> {
+                        connected = connected.copy(cameraWanted = message.optBoolean("wanted"))
+                        listener(connected)
+                    }
+                    "camera_keyframe_request" -> onCameraKeyframeRequest()
                     "mirror_keyframe_request" -> onMirrorKeyframeRequest()
                     "second_screen_state" -> {
                         val next = SecondScreenStatus.fromMessage(message)

@@ -162,3 +162,42 @@ notification, or the display or tablet disconnecting).
 - Streaming apps (Netflix, Hotstar, Prime Video) block screen capture in every mode; the
   app offers to open them in the PC's browser instead.
 
+## Windows
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/images/windows-devices-dark.png">
+  <img src="../docs/images/windows-devices-light.png" alt="PadBridge on Windows, with a tablet as a screen of the PC">
+</picture>
+
+Needs Windows 11, 64-bit, Python 3.13, and adb (Android platform-tools, or Android Studio's).
+
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-dev.txt ziglang -e "host[windows]"
+.venv\Scripts\python -m padbridge gui                                # run from the source
+.venv\Scripts\python packaging\windows\build.py --install            # or install it as an app
+```
+
+The app has its own Python and appears in the Start menu. Windows' Settings, Apps removes it.
+
+1. **Extra monitor.** In PadBridge, Settings, install the driver. This is the
+   [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) (MIT), one
+   pinned release checked by SHA-256. Windows asks for permission, and a restore point is made
+   first if System Restore is on. Mirror and Second screen work without it.
+2. **Camera.** In Settings, install "Camera of the device" to use the tablet's camera in meeting
+   apps. Windows asks for permission once. "PadBridge Tablet" is always the tablet's camera;
+   "PadBridge Camera" shows it while the app's window is on the tablet, and the PC's own camera
+   otherwise. On the tablet, choose Automatic under "Camera for the PC".
+3. **Pair** over USB, or over Wi-Fi with the code.
+4. **Wi-Fi.** Turn on Wireless in Settings, and allow PadBridge in Windows Firewall there.
+5. **New devices** appear after a click on Search, which ends after 30 seconds. Paired devices
+   connect without it.
+
+Keys, choices, and `host.log` are in `%LOCALAPPDATA%\PadBridge`, the configuration in
+`%APPDATA%\PadBridge\config.toml`.
+
+If the screen stays black after the driver was installed or updated, start Windows in Safe Mode
+and remove "Virtual Display Driver" under Display adapters in Device Manager.
+
+While the tablet plays the PC's sound, the PC's own output is turned down to -40 dB, not muted:
+Windows gives a program no sound from a muted output. The level returns afterwards.

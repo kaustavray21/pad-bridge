@@ -71,13 +71,14 @@ data class TabletAudioStatus(val output: String = "tablet", val state: String = 
 }
 
 /** The host viewer's state from `mirror_state` (PROTOCOL.md §7.5). */
-data class MirrorStatus(val state: String, val display: String = "", val detail: String = "") {
+data class MirrorStatus(val state: String, val display: String = "", val detail: String = "", val epoch: Long = 0) {
     /** The host is no longer showing the mirror: stop capturing. */
     val ended: Boolean get() = state == "failed" || state == "stopped"
 
     companion object {
         fun fromMessage(m: JSONObject) = MirrorStatus(
             m.optString("state", "failed"), m.optString("display", "").take(64), m.optString("detail", "").take(256),
+            m.optLong("stream_epoch"), // only for the camera (§7.10)
         )
     }
 }

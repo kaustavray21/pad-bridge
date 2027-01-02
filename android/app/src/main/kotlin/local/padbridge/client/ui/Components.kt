@@ -126,7 +126,8 @@ fun Pill(text: String) {
 
 /** The PC and its state in short; opens the Devices page. */
 @Composable
-fun ConnectionButton(state: ConnectionState, onClick: () -> Unit) {
+fun ConnectionButton(ui: AppUi, onClick: () -> Unit) {
+    val state = ui.state
     val status = LocalStatusColors.current
     val dot = when (state) {
         is ConnectionState.Connected -> status.good
@@ -137,7 +138,7 @@ fun ConnectionButton(state: ConnectionState, onClick: () -> Unit) {
     FilledTonalButton(onClick = onClick, contentPadding = PaddingValues(start = Space.l, end = Space.m)) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(blended(dot)))
         Spacer(Modifier.width(Space.s))
-        Text(connectionLabel(state), Modifier.widthIn(max = 200.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(connectionLabel(state, ui.waitingFor), Modifier.widthIn(max = 200.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp))
     }
 }
@@ -225,7 +226,7 @@ fun QualityChooser(quality: MirrorQuality, onChoose: (MirrorQuality) -> Unit) {
 
 /** A few short choices in one row; [Detail] below says what the chosen one means. */
 @Composable
-private fun <T> Choice(all: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit) {
+internal fun <T> Choice(all: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit) {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         for ((i, choice) in all.withIndex()) {
             val selected = choice.first == chosen

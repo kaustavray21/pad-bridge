@@ -1,6 +1,6 @@
 # PadBridge protocol v1
 
-Status: **draft 1.8**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
+Status: **draft 1.9**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
 
 Machine-readable message definitions live in [`schemas/v1/messages.schema.json`](schemas/v1/messages.schema.json). Examples live in [`examples/v1/`](examples/v1/) and are validated by `make test`. Byte-level framing and handshake-proof vectors shared by the host and Android tests live in [`test-vectors/v1/`](test-vectors/v1/).
 
@@ -35,7 +35,8 @@ Android client ──TLS 1.2+──▶ host LAN address:27201
 - The port in the announcement means nothing: the app listens on none, and the client always makes the connection.
 - The announcement carries no key, certificate, serial number, or model. Anyone on the network can read or fake it, so the host uses it only to list devices, never to trust one.
 - The host can ask one device to act. While it does, it announces a service `_padbridge-ask._tcp` under a new random name, at the address and port of its TLS listener. TXT records: `for` is the device's ID, `do` is `pair` or `connect`, `id` is the host's ID (§1.1), and `name` is the host's name. Other devices MUST ignore it.
-- `do=pair`: the app, only while it is on screen, asks its user whether to pair, then starts §5.5. The host meanwhile accepts pairing from that device only. `do=connect`: the app connects if it is already paired with that host and not connected to another. A faked request can therefore show a question or cause a connection to a PC that still has to prove itself, nothing more.
+- `do=pair`: the app, only while it is on screen, asks its user whether to pair, then starts §5.5. The host meanwhile accepts pairing from that device only. `do=connect`: a request to be chosen. The app belongs to one **selected** host, which only its user changes. If the request comes from the selected host, the app connects. If it comes from another paired host, the app, only while it is on screen, asks its user whether to use that host instead, and changes nothing without a yes. Requests from hosts it is not paired with are ignored. A faked request can therefore show a question or cause a connection to the selected host, which still has to prove itself, nothing more.
+- The app MUST NOT try any host but the selected one, not even over a cable or while the selected one is away. The host SHOULD let a `connect` request stand for 30 s, because a person may have to answer it.
 
 ## 2. Framing
 
@@ -59,6 +60,7 @@ Maximum payload length per channel:
 | 2 video | binary chunk (§7) | 65 536 |
 | 3 audio | PCM (§7.3), protocol 1.1 | 16 384 |
 | 4 mirror | binary chunk (§7.5), protocol 1.3 | 65 536 |
+| 5 camera | binary chunk (§7.10), protocol 1.10 | 65 536 |
 
 A wrong `magic`, an unknown `version_major` or `channel`, or a `length` above the limit is a fatal protocol error (§10).
 
@@ -91,6 +93,11 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 | `mirror_stop` | control | both | 1.3: end the mirror (§7.5) |
 | `mirror_state` | control | host → client | 1.3: state of the host's mirror viewer (§7.5) |
 | `mirror_keyframe_request` | control | host → client | 1.3: ask the client for a mirror keyframe (§7.5) |
+| `camera_start` | control | client → host | 1.10: start or restart sending the client's camera (§7.10) |
+| `camera_stop` | control | client → host | 1.10: the camera is off (§7.10) |
+| `camera_state` | control | host → client | 1.10: state of the host's virtual camera (§7.10) |
+| `camera_keyframe_request` | control | host → client | 1.10: ask the client for a camera keyframe (§7.10) |
+| `camera_wanted` | control | host → client | 1.10: whether an app on the host wants the client's camera now (§7.10) |
 | `audio_outputs` | control | host → client | 1.4: the PC's sound outputs (§7.6) |
 | `audio_output` | control | client → host | 1.4: choose the PC's sound output (§7.6) |
 | `open_url` | control | client → host | 1.4: open an https link in the PC's browser (§7.7) |
@@ -101,6 +108,7 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 | `second_screen_key` | control | client → host | 1.6: back, home, recent apps, forward on the second screen (§7.8) |
 | `tablet_audio` | control | client → host | 1.5: where the tablet's sound plays (§7.9) |
 | `tablet_audio_state` | control | host → client | 1.5: where the tablet's sound plays now (§7.9) |
+| `text_focus` | control | host → client | 1.9: a text box on the client's monitor has the cursor (§8.1) |
 | `pair_request` | control | client → host | 1.7: ask to pair; replaces `hello` (§5.5) |
 | `pair_nonce` | control | host → client | 1.7: the host's random value (§5.5) |
 | `pair_reveal` | control | client → host | 1.7: the client's random value (§5.5) |
@@ -118,7 +126,7 @@ Control and input payloads are JSON objects with a `type` string. Each type belo
 - Minor versions are backward compatible. The session uses `min(client.minor, host.minor)`, returned in `welcome`.
 - Receivers MUST ignore unknown JSON fields.
 - An unknown `type` on a known channel gets a non-fatal `error{code:"unknown_type"}` and is otherwise ignored.
-- A minor version may add optional fields, new message types, new capabilities, new error codes, and new channels that are only used after a capability is granted (1.1 adds channel 3, 1.3 adds channel 4, 1.7 adds pairing messages that are only used after TLS, 1.8 adds fields that name both ends). Anything else (removing or renaming fields, changing units or framing) requires a new major version.
+- A minor version may add optional fields, new message types, new capabilities, new error codes, and new channels that are only used after a capability is granted (1.1 adds channel 3, 1.3 adds channel 4, 1.7 adds pairing messages that are only used after TLS, 1.8 adds fields that name both ends, 1.9 adds `text_focus`). Anything else (removing or renaming fields, changing units or framing) requires a new major version.
 - Features are enabled only through capabilities (§5.3), never by checking version numbers.
 
 ## 5. Session lifecycle
@@ -174,10 +182,12 @@ The host compares proofs in constant time. After 5 failed attempts in 60 s it MU
 | `audio.output` | 1.1: the host sends PC audio on channel 3 (§7.3) |
 | `control.volume` | 1.2: the client controls the PC's output volume (§7.4) |
 | `video.mirror` | 1.3: the client sends its own screen on channel 4 and the host shows it (§7.5) |
+| `video.camera` | 1.10: the client sends its camera on channel 5 and the host offers it as a camera (§7.10) |
 | `audio.outputs` | 1.4: the client chooses the PC's sound output (§7.6) |
 | `control.open_url` | 1.4: the client opens https links in the PC's browser (§7.7) |
 | `display.second_screen` | 1.5: the host can give a PC display its own Android desktop from the client (§7.8) |
 | `audio.tablet_capture` | 1.5: the host can play the client's sound on a PC output (§7.9) |
+| `input.text_focus` | 1.9: the host tells which text box has the cursor (§8.1) |
 | `input.stylus` | Reserved: pressure and tilt on `touch` contacts |
 | `clipboard.text` | Reserved for a later minor version |
 | `control.calibration` | `geometry.calibration` is honoured |
@@ -364,6 +374,25 @@ client, and plays it on that output. The host answers with `tablet_audio_state`:
 `starting`, `playing`, or `failed` with a `detail`. Apps that block capture keep playing on
 the client.
 
+### 7.10 Camera: the client's camera as a camera of the host (protocol 1.10)
+
+Only with `video.camera` granted. It works like the mirror (§7.5) and may run next to the
+video, the mirror and the second screen.
+
+- The client sends `camera_start` with the `codec` (`h264`), `width`, `height`, `fps`, and a new
+  `stream_epoch`. `rotation` (0, 90, 180 or 270, default 0) is how far the host turns the
+  picture clockwise to make it upright. Another camera or a rotation is a new `camera_start` with a higher epoch.
+- The host answers with `camera_state`: `starting`, then `showing` once its virtual camera gets
+  pictures. On `failed` (`detail` says why) or `stopped` the client turns its camera off.
+- Channel 5 frames use the chunk format of §7.1 and the queue rules of §7.5; the host sends
+  `camera_keyframe_request` when its decoder (re)starts or loses frames.
+- The client sends `camera_stop` when the user turns the camera off. The end of the connection
+  also ends it.
+- `camera_stop` and `camera_state` carry the `stream_epoch` they are about. Each side ignores one
+  about an earlier camera: the answer to the last `camera_stop` may come after the next `camera_start`.
+- `camera_wanted` tells whether an app on the host is looking at the client's camera right now.
+  The client may turn its camera on and off with it, but only if its user chose that.
+
 ## 8. Input channel
 
 - `seq` is a `uint32` per connection, incremented by 1 on every input message across all input types, starting at 1.
@@ -381,6 +410,12 @@ the client.
   - `dropped`: messages dropped since the last ack.
 
   The client shows the status, so the user can see when touch is delayed or unavailable.
+
+### 8.1 Text boxes (protocol 1.9)
+
+Only with `input.text_focus` granted. After a tap on the client's monitor that puts the cursor into a text box, the host sends `text_focus` with `active: true`, `tapped: true`, and the `rect` of the box or of the cursor in it, in N (§6). The client can then offer a keyboard there and sends what is typed as `text` and `key`. The host sends it again without `tapped` when the cursor moves, and with `active: false` when no text box on this monitor has the cursor any more. A tap that does not lead to a text box sends nothing. Where the host cannot tell, it sends nothing either.
+
+Characters that the PC's keyboard layout does not have may be ignored (GNOME). The host never logs what is typed.
 
 ## 9. Host status
 

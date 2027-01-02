@@ -16,18 +16,33 @@ class PcStore(context: Context) {
         prefs.getString(PCS, null)?.let(PcBook::fromJson) ?: moveOldPairing()
     }
 
-    /** Returns false if it could not be stored. */
-    fun add(pc: Pc): Boolean = synchronized(LOCK) { save(PcBook.add(load(), pc)) }
+    /** The key ID of the one PC this device belongs to, or null if the user has to choose. */
+    fun selected(): String? = synchronized(LOCK) {
+        if (!prefs.contains(SELECTED)) {
+            val first = PcBook.firstSelected(load()) ?: return null
+            prefs.edit().putString(SELECTED, first).commit()
+        }
+        prefs.getString(SELECTED, null)?.ifEmpty { null }
+    }
+
+    fun select(keyId: String) = synchronized(LOCK) { prefs.edit().putString(SELECTED, keyId).commit() }
+
+    /** [chosen] when the user paired with it on this device. Returns false if it could not be stored. */
+    fun add(pc: Pc, chosen: Boolean): Boolean = synchronized(LOCK) {
+        val before = load()
+        val selected = PcBook.selectedAfter(before, selected(), pc, chosen)
+        prefs.edit().putString(PCS, PcBook.toJson(PcBook.add(before, pc))).putString(SELECTED, selected).commit()
+    }
 
     fun used(keyId: String, hostId: String?, name: String?, address: HostAddress?) = synchronized(LOCK) {
         save(PcBook.used(load(), keyId, hostId, name, address, System.currentTimeMillis()))
     }
 
-    fun setAuto(keyId: String, on: Boolean) = synchronized(LOCK) {
-        save(load().map { if (it.keyId == keyId) it.copy(auto = on) else it })
+    /** Selects no other PC in its place: that is up to the user. */
+    fun forget(keyId: String) = synchronized(LOCK) {
+        val selected = selected()?.takeIf { it != keyId }.orEmpty() // empty: none, and do not select one again
+        prefs.edit().putString(PCS, PcBook.toJson(load().filter { it.keyId != keyId })).putString(SELECTED, selected).commit()
     }
-
-    fun forget(keyId: String) = synchronized(LOCK) { save(load().filter { it.keyId != keyId }) }
 
     private fun save(pcs: List<Pc>): Boolean = prefs.edit().putString(PCS, PcBook.toJson(pcs)).commit()
 
@@ -47,5 +62,6 @@ class PcStore(context: Context) {
     private companion object {
         val LOCK = Any()
         const val PCS = "pcs"
+        const val SELECTED = "selected"
     }
 }

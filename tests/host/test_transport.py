@@ -224,7 +224,7 @@ def test_single_instance_lock(tmp_path):
         pass
 
 
-async def test_status_sent_after_welcome_and_on_change():
+async def test_status_sent_after_welcome_and_on_change(linux_encoders):
     from padbridge.diagnostics.status import Component, initial_components
 
     changes = []
@@ -503,7 +503,7 @@ async def volume_tablet(port):
 
 async def test_tablet_controls_pc_volume():
     volume = FakeVolume()
-    srv = HostServer(KEYS.get, port=0, heartbeat_ms=100, volume=volume)
+    srv = HostServer(KEYS.get, port=0, volume=volume)  # this tablet answers no heartbeat
     await srv.start()
     try:
         tablet, session = await volume_tablet(srv.port)

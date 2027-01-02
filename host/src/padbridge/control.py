@@ -13,19 +13,23 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
 import os
+import secrets
 import socket
 from collections.abc import Awaitable, Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 from padbridge.pairing import default_state_dir
+from padbridge.platform import WINDOWS
 from padbridge.transport.pairing_desk import WINDOW_SECONDS, PairingDesk
 
 Event = dict[str, Any]
 Command = Callable[[str], Awaitable[str]]
-COMMAND_TIMEOUT = 25.0  # longer than the host waits for a device
+TOKEN_TIMEOUT = 2.0
+COMMAND_TIMEOUT = 45.0  # longer than the host waits for a device
 
 
 def default_socket_path() -> Path:
@@ -51,11 +55,20 @@ class ControlServer:
         self._ready = ready
         self._path = path or default_socket_path()
         self._server: asyncio.Server | None = None
+        self._token: bytes | None = None
         self._clients: set[asyncio.StreamWriter] = set()
 
     async def start(self) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._path.unlink(missing_ok=True)  # single_instance: no other host uses it
+        if WINDOWS:
+            # No Unix sockets in asyncio there: a loopback port that any program could reach,
+            # so the private file holds a token that the client has to send first.
+            self._token = secrets.token_hex(32).encode()
+            self._server = await asyncio.start_server(self._handle, "127.0.0.1", 0)
+            port = self._server.sockets[0].getsockname()[1]
+            self._path.write_text(f"{port} {self._token.decode()}")
+            return
         old = os.umask(0o177)
         try:
             self._server = await asyncio.start_unix_server(self._handle, str(self._path))
@@ -72,8 +85,13 @@ class ControlServer:
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         self._clients.add(writer)
         try:
+            if self._token is not None:
+                async with asyncio.timeout(TOKEN_TIMEOUT):
+                    sent = (await reader.readline()).strip()
+                if not hmac.compare_digest(sent, self._token):
+                    return
             await self._pair(reader, writer)
-        except (ConnectionError, ValueError):
+        except (ConnectionError, TimeoutError, ValueError):
             pass
         finally:
             self._clients.discard(writer)
@@ -143,10 +161,16 @@ class PairingClient:
     """The other end, for the window and the CLI. Blocking; raises OSError with no host."""
 
     def __init__(self, path: Path | None = None) -> None:
-        self._socket = socket.socket(socket.AF_UNIX)
+        path = path or default_socket_path()
+        self._socket = socket.socket(socket.AF_INET if WINDOWS else socket.AF_UNIX)
         try:
-            self._socket.connect(str(path or default_socket_path()))
-        except OSError:
+            if WINDOWS:
+                port, token = path.read_text().split()
+                self._socket.connect(("127.0.0.1", int(port)))
+                self._socket.sendall(token.encode() + b"\n")
+            else:
+                self._socket.connect(str(path))
+        except (OSError, ValueError):
             self._socket.close()
             raise OSError("the PadBridge host is not running") from None
 

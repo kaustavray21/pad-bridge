@@ -1,5 +1,15 @@
 import pytest
-from padbridge.nearby import AVAILABLE, CONNECTED, NEW, OFFLINE, Nearby, NearbyBrowser, device_list
+from padbridge import app, control
+from padbridge.nearby import (
+    AVAILABLE,
+    CONNECTED,
+    NEW,
+    OFFLINE,
+    Listed,
+    Nearby,
+    NearbyBrowser,
+    device_list,
+)
 
 A, B, C = "a" * 16, "b" * 16, "c" * 16
 
@@ -85,3 +95,15 @@ def test_the_browser_listens_for_answers_before_it_asks(monkeypatch):
     ]
     browser._on_browser("ItemNew", item("Tab"))
     assert order[3:] == ["Start"]
+
+
+def test_a_paired_device_can_be_asked_without_a_search():
+    assert Listed(OFFLINE, "Tab", "pad-1", A).can_ask
+    assert Listed(AVAILABLE, "Tab", "pad-1", A).can_ask
+    assert not Listed(OFFLINE, "Old", "pad-2").can_ask  # an old app never said which it is
+    assert not Listed(CONNECTED, "Tab", "pad-1", A).can_ask
+    assert not Listed(NEW, "Tab", None, A).can_ask
+
+
+def test_the_window_waits_longer_than_the_host():
+    assert app.CONNECT_SECONDS >= 30 and control.COMMAND_TIMEOUT > app.CONNECT_SECONDS + 10

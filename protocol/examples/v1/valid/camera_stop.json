@@ -1,0 +1,5 @@
+{
+  "type": "camera_stop",
+  "stream_epoch": 1,
+  "reason": "user"
+}

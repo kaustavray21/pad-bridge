@@ -96,6 +96,7 @@ async def video_session(tablet, server):
 async def fitting_server(monkeypatch):
     monkeypatch.setattr(server_module, "FIT_AFTER_SECONDS", 0)
     monkeypatch.setattr(server_module, "SAMPLE_SECONDS", 0.002)
+    monkeypatch.setattr(server_module, "NO_VIDEO_SECONDS", 0.01)
     rates = []
     server = HostServer(
         KEYS.get, port=0, video=VideoFeed(),
@@ -104,6 +105,12 @@ async def fitting_server(monkeypatch):
     )  # fmt: skip
     await server.start()
     return server, rates
+
+
+async def make_video(feed):
+    while True:
+        feed.stats.units_in += 1
+        await asyncio.sleep(0)
 
 
 async def test_only_wireless_video_is_fitted_and_the_target_returns_afterwards(
@@ -125,7 +132,11 @@ async def test_only_wireless_video_is_fitted_and_the_target_returns_afterwards(
         await listener.update(True)
         wireless = WirelessTablet(server.lan_port)
         await video_session(wireless, server)
+        await asyncio.sleep(0.5)
+        assert rates == []  # no video is made: a mirror runs, so nothing is known of the link
+        encoder = asyncio.create_task(make_video(server.video))
         await until(lambda: MIN_KBPS in rates)
+        encoder.cancel()
         assert rates[0] == 6400
         wireless.close()
         await until(lambda: rates[-1] == 16000)

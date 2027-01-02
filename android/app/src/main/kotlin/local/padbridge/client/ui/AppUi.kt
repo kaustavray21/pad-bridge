@@ -1,8 +1,11 @@
 package local.padbridge.client.ui
 
+import local.padbridge.client.Voice
 import androidx.compose.ui.graphics.ImageBitmap
 import local.padbridge.client.PcAsk
+import local.padbridge.client.SearchState
 import local.padbridge.client.mirror.MirrorQuality
+import local.padbridge.client.protocol.Box
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.protocol.DisplayInfo
 import local.padbridge.client.protocol.HostAddress
@@ -11,6 +14,7 @@ import local.padbridge.client.protocol.PairingState
 import local.padbridge.client.protocol.SecondScreenStatus
 import local.padbridge.client.protocol.SoundOutput
 import local.padbridge.client.protocol.TabletAudioStatus
+import local.padbridge.client.protocol.TextFocus
 import local.padbridge.client.protocol.VolumeState
 
 /** What the user wants PadBridge to do (MODES_SECOND_SCREEN_PLAN.md §3). */
@@ -60,17 +64,30 @@ data class AppUi(
     val pcVisible: Boolean = false,
     /** Keep the stats line on screen instead of hiding it after connecting. */
     val keepStats: Boolean = false,
+    /** Offer the small keyboard when a text box on the PC picture is tapped. */
+    val keyboard: Boolean = true,
+    val keyboardScale: Float = 1f,
+    /** Set while the small keyboard listens. */
+    val voice: Voice? = null,
+    val camera: CameraUse = CameraUse.OFF,
+    /** Where the PC picture is in the window, and where it was last touched, in pixels. */
+    val picture: Box? = null,
+    val tapX: Int = 0,
     /** Paired and nearby PCs, for the Devices page. */
     val pcs: List<PcEntry> = emptyList(),
     /** On a local network, so that PCs can be found. */
     val wifi: Boolean = true,
+    val search: SearchState = SearchState.IDLE,
     /** Android's Wireless debugging is off; the second screen needs it on Wi-Fi. */
     val wirelessDebuggingOff: Boolean = false,
     /** What PCs call this device. */
     val deviceName: String = "",
     val pairing: PairingState? = null,
-    /** A PC asking to pair with this device. */
-    val pairAsk: PcAsk? = null,
+    /** The selected PC while it has not answered yet. */
+    val waitingFor: String? = null,
+    /** A PC asking to pair with this device, or to be used instead of [chosenPc]. */
+    val ask: PcAsk? = null,
+    val chosenPc: String? = null,
     /** Apps for "Open an app on the TV" (loaded when the second screen is chosen). */
     val apps: List<LaunchableApp> = emptyList(),
 ) {
@@ -79,6 +96,7 @@ data class AppUi(
     val connected: ConnectionState.Connected? get() = state as? ConnectionState.Connected
     val displays: List<DisplayInfo> get() = connected?.displays.orEmpty()
     val soundOutputs: List<SoundOutput> get() = connected?.soundOutputs.orEmpty()
+    val textFocus: TextFocus? get() = connected?.textFocus
     val volume: VolumeState? get() = connected?.volume
     fun can(capability: String) = connected?.session?.capabilities?.contains(capability) == true
 
@@ -98,6 +116,14 @@ interface UiActions {
     fun setVolume(level: Double)
     fun toggleMute()
     fun setKeepStats(keep: Boolean)
+    fun setKeyboard(on: Boolean)
+    fun setKeyboardScale(scale: Float)
+    fun typeText(text: String)
+    fun typeKey(keysym: Int)
+    /** Starts voice typing, or ends the phrase. */
+    fun toggleVoice()
+    fun cancelVoice()
+    fun useCamera(use: CameraUse)
     fun openOnPc(url: String)
     fun chooseTabletSound(id: String)
     fun openOnTv(packageName: String)
@@ -110,14 +136,17 @@ interface UiActions {
     fun selectTheme(theme: ThemeChoice)
     fun openDevices()
     fun openWirelessDebugging()
+    fun searchPcs()
     fun closePairing()
     fun connectTo(keyId: String)
-    fun setAuto(keyId: String, on: Boolean)
     fun forgetPc(keyId: String)
     fun renameDevice(name: String)
     fun pairWith(address: HostAddress)
     fun answerCode(same: Boolean)
-    fun answerAsk(pair: Boolean)
+    fun answerAsk(yes: Boolean)
     fun backToApps()
     fun disconnect()
 }
+
+/** Which of this device's cameras the PC gets. */
+enum class CameraUse(val label: String) { OFF("Off"), AUTO("Automatic"), FRONT("Front"), BACK("Back") }

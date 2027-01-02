@@ -15,12 +15,15 @@ from typing import Any
 
 from padbridge.audio import AudioBacklog
 from padbridge.audio_outputs import SoundOutput, SoundOutputs, outputs_message
+from padbridge.camera_hub import CameraHub
 from padbridge.capture.bitrate import SAMPLE_SECONDS, BitrateControl
 from padbridge.capture.feed import VideoFeed
 from padbridge.diagnostics.status import Component, status_message
 from padbridge.display.outputs import Output, displays_message
+from padbridge.input.text_focus import Rect, TextFinder, TextWatch
 from padbridge.input.touch import TouchInjector
 from padbridge.mirror.relay import MirrorChoice, MirrorRelay
+from padbridge.platform import WINDOWS
 from padbridge.protocol.errors import ProtocolError
 from padbridge.protocol.framing import Channel, Frame, FrameDecoder, encode_frame
 from padbridge.protocol.handshake import (
@@ -44,6 +47,9 @@ MAX_URL = 2048
 PACKAGE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$")
 MAX_LAN_STRANGERS = 16  # network connections that have not authenticated yet
 LAN_UNSENT_BYTES = 32 * 1024  # kept in the kernel beyond what is in flight
+LAN_SEND_BUFFER = 256 * 1024  # on Windows; also holds what is on its way
+NO_VIDEO_SECONDS = 1.0  # an idle screen still gives two pictures a second
+WORK_SECONDS = 30.0  # the longest that handling one message may take
 FIT_AFTER_SECONDS = 2.0  # the first pictures replay a cached GOP, which looks like a queue
 MAX_THROTTLES = 256
 VOLUME_POLL_SECONDS = 0.5  # picks up changes made on the PC itself
@@ -100,15 +106,19 @@ class Connection:
             # On a slow link, frames must wait in the video feed, which can drop them and
             # is watched by BitrateControl, not in the socket.
             writer.transport.set_write_buffer_limits(high=1)  # 0 would count an empty one as full
-            writer.get_extra_info("socket").setsockopt(
-                socket.IPPROTO_TCP, socket.TCP_NOTSENT_LOWAT, LAN_UNSENT_BYTES
+            option = (
+                (socket.SOL_SOCKET, socket.SO_SNDBUF, LAN_SEND_BUFFER)  # the nearest thing
+                if WINDOWS
+                else (socket.IPPROTO_TCP, socket.TCP_NOTSENT_LOWAT, LAN_UNSENT_BYTES)
             )
+            writer.get_extra_info("socket").setsockopt(*option)
         self.reader = reader
         self.writer = writer
         self.decoder = FrameDecoder()
         self.pending: deque[Frame] = deque()
         self.session: Session | None = None
         self.last_rx = time.monotonic()
+        self.working = False  # a message is being handled, so nothing is read
         self.closed = asyncio.Event()
         self.close_reason = ""
         self.client: dict[str, Any] = {}
@@ -119,12 +129,14 @@ class Connection:
         self.last_replay = 0.0
         self.geometry_epochs: deque[int] = deque(maxlen=2)  # §6.2: latest two are valid
         self.input_dropped = 0
+        self.text_watch: TextWatch | None = None
         self.audio = AudioBacklog()
         self.audio_task: asyncio.Task[None] | None = None
         self.volume_task: asyncio.Task[None] | None = None
         self.volume_sent: VolumeState | None = None
         self.volume_changes = 0  # a poll that overlaps a change may hold the old level
         self.mirror_sink: Callable[[Frame], None] | None = None  # channel 4 (§7.5)
+        self.camera_sink: Callable[[Frame], None] | None = None  # channel 5 (§7.10)
         self._write_lock = asyncio.Lock()
 
     async def send_frames(self, frames: list[Frame]) -> None:
@@ -156,6 +168,8 @@ class Connection:
     async def send(self, message: dict[str, Any]) -> None:
         data = encode_frame(encode_message(message))
         async with self._write_lock:
+            if self.writer.is_closing():  # asyncio's TLS would fail with an AttributeError
+                raise ConnectionResetError("closed")
             self.writer.write(data)
             await self.writer.drain()
 
@@ -170,11 +184,14 @@ class Connection:
                 self.last_rx = time.monotonic()
                 self.pending.extend(self.decoder.feed(chunk))
             frame = self.pending.popleft()
-            if frame.channel is not Channel.MIRROR:
+            if frame.channel not in (Channel.MIRROR, Channel.CAMERA):
                 return decode_message(frame)
-            if self.mirror_sink is None:
-                raise ProtocolError("capability_missing", "video.mirror not granted")
-            self.mirror_sink(frame)
+            mirror = frame.channel is Channel.MIRROR
+            sink = self.mirror_sink if mirror else self.camera_sink
+            if sink is None:
+                name = "video.mirror" if mirror else "video.camera"
+                raise ProtocolError("capability_missing", f"{name} not granted")
+            sink(frame)
 
     async def close(self, reason: str, bye: str | None = None) -> None:
         if self.closed.is_set():
@@ -210,9 +227,13 @@ class HostServer:
         bitrate_kbps: int = 0,
         set_bitrate: Callable[[int], None] | None = None,
         touch: Callable[[], TouchInjector | None] | None = None,
+        text_finder: Callable[[], TextFinder] | None = None,
+        monitor_area: Callable[[], Rect | None] = lambda: None,
         volume: SystemVolume | None = None,
         mirror: MirrorRelay | None = None,
         mirror_choice: MirrorChoice | None = None,
+        camera: CameraHub | None = None,
+        camera_problem: Callable[[], str | None] = lambda: None,
         sound: SoundOutputs | None = None,
         open_url: Callable[[str], Awaitable[None]] | None = None,
         second_screen: SecondScreen | None = None,
@@ -243,8 +264,12 @@ class HostServer:
         self._bitrate_kbps = bitrate_kbps
         self._set_bitrate = set_bitrate
         self._touch = touch or (lambda: None)
+        self._text_finder = text_finder
+        self._monitor_area = monitor_area
         self.volume = volume
         self.mirror = mirror
+        self.camera = camera
+        self._camera_problem = camera_problem
         self._mirror_choice = mirror_choice
         self.displays: list[Output] = []  # physical outputs, kept current by the host loop
         self.sound = sound
@@ -356,12 +381,16 @@ class HostServer:
             capabilities = capabilities - {"control.volume"}
         if self.mirror is None:
             capabilities = capabilities - {"video.mirror"}
+        if self.camera is None:
+            capabilities = capabilities - {"video.camera"}
         if self.sound is None or not self.sound.available:
             capabilities = capabilities - {"audio.outputs"}
         if self._open_url is None:
             capabilities = capabilities - {"control.open_url"}
         if self.second_screen is None or self.mirror is None:
             capabilities = capabilities - {"display.second_screen"}
+        if self._text_finder is None:
+            capabilities = capabilities - {"input.text_focus"}
         if self.tablet_sound is None:
             capabilities = capabilities - {"audio.tablet_capture"}
         hs = HostHandshake(
@@ -422,6 +451,9 @@ class HostServer:
             conn.audio_task = asyncio.create_task(self._pump_audio(conn))
         if "control.volume" in session.capabilities:
             conn.volume_task = asyncio.create_task(self._watch_volume(conn))
+        if "video.camera" in session.capabilities and self.camera is not None:
+            conn.camera_sink = self.camera.push
+            await self.camera.attach(conn.send)
         if "video.mirror" in session.capabilities and self.mirror is not None:
             conn.mirror_sink = self.mirror.push
             await conn.send(self._displays_message())
@@ -429,6 +461,8 @@ class HostServer:
             assert self.sound is not None
             self.sound_outputs, self.sound_default = await self.sound.read(self._monitor_names())
             await conn.send(outputs_message(self.sound_outputs, self.sound_default))
+        if "input.text_focus" in session.capabilities and self._text_finder is not None:
+            conn.text_watch = TextWatch(self._text_finder(), self._monitor_area, conn.send)
         await self._run_session(conn)
 
     @property
@@ -601,6 +635,22 @@ class HostServer:
         log.info("opening a link on the PC", extra={"fields": {"host": url[8:].split("/")[0]}})
         await self._open_url(url)
 
+    async def _on_camera_start(self, conn: Connection, message: dict[str, Any]) -> None:
+        if conn.camera_sink is None or self.camera is None:
+            raise ProtocolError("capability_missing", "video.camera not granted")
+        epoch = message.get("stream_epoch")
+        if type(epoch) is not int or epoch < 0 or message.get("codec") != "h264":
+            raise ProtocolError("invalid_message", "camera_start needs stream_epoch and h264")
+        rotation = message.get("rotation", 0)
+        if type(rotation) is not int or rotation not in (0, 90, 180, 270):
+            raise ProtocolError("invalid_message", "camera rotation must be 0, 90, 180 or 270")
+        if problem := self._camera_problem():
+            await conn.send({"type": "camera_state", "state": "failed", "detail": problem,
+                             "stream_epoch": epoch})  # fmt: skip
+            return
+        await self.camera.start(epoch, rotation)
+        self._on_change()
+
     async def _on_mirror_start(self, conn: Connection, message: dict[str, Any]) -> None:
         if conn.mirror_sink is None or self.mirror is None:
             raise ProtocolError("capability_missing", "video.mirror not granted")
@@ -629,17 +679,28 @@ class HostServer:
                         raise
                     await conn.send(exc.to_message())
                     continue
+                conn.working = True
                 try:
                     await self._dispatch(conn, message)
                 except ProtocolError as exc:
                     if exc.fatal:
                         raise
                     await conn.send(exc.to_message())
+                finally:
+                    conn.working = False
+                    conn.last_rx = time.monotonic()
         finally:
             heartbeat.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await heartbeat
             await self._stop_video(conn)
+            if self.second_screen is not None and self.second_screen.serves(conn.send):
+                await self.second_screen.stop(None)  # also when a new connection took over
+                self._on_change()
+            if conn.camera_sink is not None and self.camera is not None:
+                conn.camera_sink = None
+                if self.active in (None, conn):
+                    await self.camera.detach()
             if conn.mirror_sink is not None and self.mirror is not None:
                 conn.mirror_sink = None
                 if self.active in (None, conn):
@@ -654,6 +715,8 @@ class HostServer:
                     task.cancel()
                     with contextlib.suppress(asyncio.CancelledError):
                         await task
+            if conn.text_watch is not None:
+                await conn.text_watch.close()
             injector = self._touch()
             if injector is not None and self.active in (None, conn):
                 injector.release_all()
@@ -678,6 +741,14 @@ class HostServer:
             await self._on_geometry(conn, message)
         elif kind == "touch":
             await self._on_touch(conn, message)
+        elif kind in ("key", "text"):
+            await self._on_typed(conn, message)
+        elif kind == "camera_start":
+            await self._on_camera_start(conn, message)
+        elif kind == "camera_stop":
+            if conn.camera_sink is not None and self.camera is not None:
+                await self.camera.stop("stopped on the tablet", message.get("stream_epoch"))
+                self._on_change()
         elif kind == "mirror_start":
             if self.second_screen is not None and self.second_screen.active:
                 await self.second_screen.stop("replaced by mirroring")
@@ -785,6 +856,8 @@ class HostServer:
             try:
                 injector.apply(contacts)
                 status = "accepted"
+                if conn.text_watch is not None:
+                    conn.text_watch.touched(contacts)
             except ValueError as exc:
                 raise ProtocolError("invalid_message", str(exc)) from None
             except Exception as exc:
@@ -796,6 +869,9 @@ class HostServer:
             points = [(c.get("action"), injector.to_monitor(c.get("x", 0), c.get("y", 0)))
                       for c in contacts]  # fmt: skip
             log.debug("touch", extra={"fields": {"seq": seq, "status": status, "points": points}})
+        await self._acknowledge(conn, seq, status, received)
+
+    async def _acknowledge(self, conn: Connection, seq: int, status: str, received: int) -> None:
         await conn.send({
             "type": "input_ack",
             "up_to_seq": seq,
@@ -803,6 +879,30 @@ class HostServer:
             "host_latency_us": (time.monotonic_ns() - received) // 1000,
             "dropped": conn.input_dropped,
         })  # fmt: skip
+
+    async def _on_typed(self, conn: Connection, message: dict[str, Any]) -> None:
+        """``key`` and ``text`` (§8). What is typed never reaches the log."""
+        received = time.monotonic_ns()
+        kind = message["type"]
+        self._granted(conn, "input.keyboard" if kind == "key" else "input.text")
+        seq = message.get("seq")
+        if not isinstance(seq, int):
+            raise ProtocolError("invalid_message", f"{kind} needs seq")
+        injector, status = self._touch(), "unavailable"
+        if injector is not None:
+            try:
+                if kind == "key":
+                    injector.keys.key(message.get("keysym"), message.get("pressed"))
+                else:
+                    injector.keys.text(message.get("text"))
+                status = "accepted"
+            except ValueError as exc:
+                raise ProtocolError("invalid_message", str(exc)) from None
+            except Exception as exc:
+                log.warning("typing failed", extra={"fields": {"detail": str(exc)}})
+        if status != "accepted":
+            conn.input_dropped += 1
+        await self._acknowledge(conn, seq, status, received)
 
     async def restart_stream(self, info: dict[str, Any], *, start_waiting: bool = False) -> None:
         """Announce a new stream epoch to a streaming client (§7.2). With ``start_waiting``,
@@ -839,9 +939,14 @@ class HostServer:
         control = BitrateControl(self._bitrate_kbps, info["fps"] if info else 30)
         try:
             await asyncio.sleep(FIT_AFTER_SECONDS)
+            made, still = -1, 0
             while True:
                 await asyncio.sleep(SAMPLE_SECONDS)
                 stats = self.video.stats
+                made, still = stats.units_in, still + 1 if stats.units_in == made else 0
+                if still * SAMPLE_SECONDS > NO_VIDEO_SECONDS:
+                    control.pause()  # a mirror or second screen runs instead
+                    continue
                 kbps = control.sample(self.video.waiting, stats.bytes_in, stats.bytes_sent)
                 if kbps is not None:
                     self._set_bitrate(kbps)
@@ -874,7 +979,9 @@ class HostServer:
         interval = self.heartbeat_ms / 1000
         while not conn.closed.is_set():
             await asyncio.sleep(interval)
-            if time.monotonic() - conn.last_rx > 5 * interval:
+            # Nothing is read while a message is handled, which takes seconds for a second screen.
+            limit = max(WORK_SECONDS, 5 * interval) if conn.working else 5 * interval
+            if time.monotonic() - conn.last_rx > limit:
                 await conn.close("heartbeat timeout")
                 return
             # Bounded: a send to a peer that is gone never ends, and this loop must notice it.

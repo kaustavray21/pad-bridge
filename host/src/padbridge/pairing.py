@@ -8,12 +8,13 @@ import os
 import secrets
 from pathlib import Path
 
+from padbridge.platform import is_private, replace, state_dir
+
 KEY_SIZE = 32
 
 
 def default_state_dir() -> Path:
-    base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(base) / "padbridge"
+    return state_dir()
 
 
 class KeyStore:
@@ -24,7 +25,7 @@ class KeyStore:
         """Returns (key_id -> base64 key, device serial -> key_id)."""
         if not self.path.exists():
             return {}, {}
-        if self.path.stat().st_mode & 0o077:
+        if not is_private(self.path):
             raise PermissionError(f"{self.path} must not be readable by other users (chmod 600)")
         data = json.loads(self.path.read_text())
         keys = {k: v for k, v in data.get("keys", {}).items() if isinstance(v, str)}
@@ -74,4 +75,4 @@ class KeyStore:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as fh:
             json.dump({"version": 1, "keys": keys, "devices": devices or {}}, fh, indent=2)
-        os.replace(tmp, self.path)
+        replace(tmp, self.path)

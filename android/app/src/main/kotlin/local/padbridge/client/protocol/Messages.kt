@@ -12,11 +12,12 @@ object Messages {
         "challenge", "hello", "welcome", "geometry", "geometry_ack", "stream_config",
         "keyframe_request", "mode", "status", "ping", "pong", "error", "bye",
         "volume", "volume_state",
+        "camera_start", "camera_stop", "camera_state", "camera_wanted", "camera_keyframe_request",
         "displays", "mirror_start", "mirror_stop", "mirror_state", "mirror_keyframe_request",
         "audio_outputs", "audio_output", "open_url",
         "second_screen_start", "second_screen_state", "second_screen_stop", "second_screen_app",
         "second_screen_key",
-        "tablet_audio", "tablet_audio_state",
+        "tablet_audio", "tablet_audio_state", "text_focus",
         "pair_request", "pair_nonce", "pair_reveal", "pair_confirm", "pair_result",
     )
     val INPUT_TYPES = setOf("touch", "pointer", "key", "text", "input_ack")

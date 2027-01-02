@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Protocol
 
+from padbridge.input.typing import Typist
+
 log = logging.getLogger("padbridge.input")
 
 MAX_SLOT = 31
@@ -15,6 +17,7 @@ class TouchBackend(Protocol):
     def touch_down(self, slot: int, x: float, y: float) -> None: ...
     def touch_motion(self, slot: int, x: float, y: float) -> None: ...
     def touch_up(self, slot: int) -> None: ...
+    def type_key(self, keysym: int, pressed: bool) -> None: ...
 
 
 def clamp01(value: Any) -> float:
@@ -35,6 +38,7 @@ class TouchInjector:
         # Mutter takes stream coordinates in logical pixels: encoded pixels / monitor scale.
         self.scale = 1.0
         self.active: set[int] = set()
+        self.keys = Typist(backend)
 
     def to_monitor(self, x: Any, y: Any) -> tuple[float, float]:
         # Pixel centres: N 0..1 covers 0..width, kept strictly inside the monitor.
@@ -86,7 +90,8 @@ class TouchInjector:
         self._backend.touch_up(MAX_SLOT)
 
     def release_all(self) -> None:
-        """Lift every active contact (disconnect, PROTOCOL.md §5.4)."""
+        """Lift every active contact and key (disconnect, PROTOCOL.md §5.4)."""
+        self.keys.release_all()
         for slot in sorted(self.active):
             try:
                 self._backend.touch_up(slot)

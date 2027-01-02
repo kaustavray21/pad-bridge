@@ -41,3 +41,10 @@ git.txt
 # Signing keys: whoever has one can replace the app on a device.
 *.keystore
 *.jks
+
+# Windows build
+/dist/
+/host/src/padbridge/windows/PadBridgeCamera.dll
+
+# Windows cache files that a program once wrote into the project folder
+/%SystemDrive%/

@@ -7,6 +7,7 @@ import asyncio
 import base64
 import json
 import logging
+import os
 import platform
 import re
 import sys
@@ -25,6 +26,7 @@ from padbridge.config import (
 )
 from padbridge.logging_setup import configure_logging
 from padbridge.pairing import KeyStore
+from padbridge.platform import WINDOWS, own_gstreamer_list
 from padbridge.transport.adb import Adb, AdbError
 
 log = logging.getLogger("padbridge.cli")
@@ -68,15 +70,31 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--source", dest="video_source", choices=("virtual", "test"))
     run.add_argument("--no-adb", action="store_true", help="do not manage adb reverse (testing)")
     run.add_argument("--no-display", action="store_true", help="do not create a virtual monitor")
-    sub.add_parser("gui", help="open the PadBridge control window")
+    gui = sub.add_parser("gui", help="open the PadBridge control window")
+    if WINDOWS:
+        gui.add_argument("--hidden", action="store_true", help="only show the tray icon")
     sub.add_parser(
         "fetch-display-server",
         help="download scrcpy's server (pinned, checksum-verified) for the second screen",
     )
+    camera_setup = sub.add_parser("camera-setup", help="set up PadBridge's cameras on this PC")
+    if WINDOWS:
+        actions = ("install", "remove")
+        camera_setup.add_argument("camera_action", choices=actions, nargs="?", default="install")
+    sub.add_parser("camera", help="run the PC's virtual cameras (used by the host)")
     viewer = sub.add_parser("viewer", help="show a mirror stream from stdin (used by the host)")
     viewer.add_argument("--monitor", required=True, help="connector, e.g. HDMI-1")
     viewer.add_argument("--decoder", choices=("auto", "cpu"), default="auto")
     viewer.add_argument("--input", action="store_true", help="forward mouse and keyboard")
+    if WINDOWS:
+        sub.add_parser("loopback", help="write the PC's sound to stdout (used by the host)")
+        sub.add_parser("play", help="play sound from stdin (used by the host)")
+        driver = sub.add_parser("driver", help="set up the extra monitor (as administrator)")
+        driver.add_argument("driver_action", choices=("install", "remove"))
+        driver.add_argument(
+            "--without-restore-point", action="store_true",
+            help="install even when Windows makes no restore point first",
+        )  # fmt: skip
     wireless = sub.add_parser("wireless", help="turn connections over the local network on or off")
     wireless.add_argument("switch", choices=("on", "off", "status"))
     desktop = sub.add_parser("desktop", help="add PadBridge to the application grid")
@@ -257,7 +275,9 @@ def wireless_command(config: Config, action: str) -> int:
     print(f"wireless is {'on' if switch.on else 'off'}")
     if not switch.on:
         return 0
-    if action == "on":
+    if action == "on" and WINDOWS:
+        print("Allow PadBridge in Windows Firewall once, in PadBridge, Settings")
+    elif action == "on":
         print(
             "If a firewall is active, allow the port once, for example:\n"
             f"  sudo ufw allow from 192.168.0.0/16 to any port {config.wireless_port} proto tcp"
@@ -271,7 +291,10 @@ def wireless_command(config: Config, action: str) -> int:
 
 
 def service_command(action: str) -> int:
-    from padbridge import service
+    if WINDOWS:
+        from padbridge.windows import service
+    else:
+        from padbridge.linux import service
     from padbridge.diagnostics.report import host_running
     from padbridge.pairing import default_state_dir
 
@@ -296,7 +319,8 @@ def service_command(action: str) -> int:
     except RuntimeError as exc:
         print(f"padbridge: {exc}", file=sys.stderr)
         return 1
-    print(f"installed and started {path}\nlogs: journalctl --user -u {service.UNIT_NAME} -f")
+    logs = service.log_path() if WINDOWS else f"journalctl --user -u {service.UNIT_NAME} -f"
+    print(f"installed and started {path}\nlogs: {logs}")
     return 0
 
 
@@ -307,10 +331,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     if command == "version":
         print(version_string())
         return 0
+    own_gstreamer_list(os.environ)
     if command == "service":
         return service_command(args.action)
     if command == "gui":
-        from padbridge.gui import main as gui_main
+        if WINDOWS:
+            from padbridge.windows.gui import main as windows_gui
+
+            return windows_gui(hidden=args.hidden)
+        from padbridge.linux.gui import main as gui_main
 
         return gui_main()
     if command == "fetch-display-server":
@@ -322,12 +351,38 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"padbridge: {exc}", file=sys.stderr)
             return 1
         return 0
+    if command in ("loopback", "play"):
+        from padbridge.windows import loopback
+
+        return loopback.capture() if command == "loopback" else loopback.play()
+    if command == "driver":
+        from padbridge.windows import driver
+
+        return driver.main(args.driver_action, restore_point=not args.without_restore_point)
+    if command == "camera-setup":
+        if WINDOWS:
+            from padbridge.windows.camera_setup import main as set_up
+
+            return set_up(args.camera_action)
+        from padbridge.linux.camera_setup import run as set_up_camera
+
+        return set_up_camera()
+    if command == "camera":
+        if WINDOWS:
+            from padbridge.windows.camera import run as run_camera
+        else:
+            from padbridge.camera import run as run_camera
+
+        return run_camera()
     if command == "viewer":
-        from padbridge.mirror.viewer import run as run_viewer
+        if WINDOWS:
+            from padbridge.windows.viewer import run as run_viewer
+        else:
+            from padbridge.mirror.viewer import run as run_viewer
 
         return run_viewer(args.monitor, args.decoder, args.input)
     if command == "desktop":
-        from padbridge.gui import install_desktop_entry
+        from padbridge.linux.gui import install_desktop_entry
 
         print(f"installed {install_desktop_entry()}")
         return 0

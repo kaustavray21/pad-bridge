@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from padbridge.config import Config, VideoConfig, with_overrides
-from padbridge.gui import desktop_entry, source
+from padbridge.gui import state
 from padbridge.gui.choices import QUALITIES, RATES, SIZES, position, with_current
 from padbridge.gui.text import (
     device_subtitle,
@@ -14,7 +14,9 @@ from padbridge.gui.text import (
     summary,
     wireless_subtitle,
 )
+from padbridge.linux.gui import desktop_entry
 from padbridge.nearby import AVAILABLE, CONNECTED, NEW, OFFLINE, Listed
+from padbridge.search import FINISHED, IDLE, SEARCHING
 
 
 def test_summary_when_stopped_and_running():
@@ -77,6 +79,15 @@ def test_the_empty_search_says_what_to_check():
     assert "same network" in search_hint("", True)[1]
 
 
+def test_the_hint_follows_the_search():
+    hints = [search_hint("", True, state) for state in (IDLE, SEARCHING, FINISHED)]
+    assert "click Search" in hints[0][1]
+    assert hints[1][0] == "Searching…"
+    assert hints[2] == search_hint("", True) and len(set(hints)) == 3
+    assert "Turn on Wireless" in search_hint("", False, SEARCHING)[1]
+    assert "does not work" in search_hint("no Avahi", True, FINISHED)[0]
+
+
 def test_every_picture_choice_is_a_valid_setting():
     for size in SIZES:
         assert size.value[0] % 128 == 0  # the Intel encoder garbles other widths
@@ -123,15 +134,15 @@ def test_a_restart_is_due_only_while_the_host_runs_other_settings():
 
 def test_installing_the_app_also_compiles_it(monkeypatch):
     ran = []
-    monkeypatch.setattr(source, "run", lambda *cmd: ran.append(cmd) or "")
-    assert source.install_app() == ""
-    assert ran[0] == ("adb", "-d", "install", "-r", str(source.APK))
+    monkeypatch.setattr(state, "run", lambda *cmd: ran.append(cmd) or "")
+    assert state.install_app() == ""
+    assert ran[0][1:] == ("-d", "install", "-r", str(state.APK))
     assert "compile" in ran[1]
     assert ran[1][-1] == Config().android_package
 
 
 def test_a_failed_install_is_reported_and_a_failed_compile_is_not(monkeypatch):
-    monkeypatch.setattr(source, "run", lambda *cmd: "no device" if "install" in cmd else "")
-    assert source.install_app() == "no device"
-    monkeypatch.setattr(source, "run", lambda *cmd: "" if "install" in cmd else "no compiler")
-    assert source.install_app() == ""
+    monkeypatch.setattr(state, "run", lambda *cmd: "no device" if "install" in cmd else "")
+    assert state.install_app() == "no device"
+    monkeypatch.setattr(state, "run", lambda *cmd: "" if "install" in cmd else "no compiler")
+    assert state.install_app() == ""

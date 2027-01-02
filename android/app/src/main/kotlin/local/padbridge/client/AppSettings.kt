@@ -22,7 +22,25 @@ class AppSettings(private val context: Context) {
             )
         }
 
+    /** Offer the small keyboard when a text box on the PC picture is tapped. */
+    var keyboard: Boolean
+        get() = prefs.getBoolean(KEYBOARD, true)
+        set(value) = prefs.edit().putBoolean(KEYBOARD, value).apply()
+
+    /** The small keyboard's size, as a factor of its normal one. */
+    var keyboardScale: Float
+        get() = prefs.getFloat(KEYBOARD_SCALE, 1f)
+        set(value) = prefs.edit().putFloat(KEYBOARD_SCALE, value).apply()
+
+    /** The camera turns on by itself when an app on the PC uses it; the user chose that. */
+    var cameraAutomatic: Boolean
+        get() = prefs.getBoolean(CAMERA_AUTOMATIC, false)
+        set(value) = prefs.edit().putBoolean(CAMERA_AUTOMATIC, value).apply()
+
     private companion object {
+        const val CAMERA_AUTOMATIC = "camera_automatic"
+        const val KEYBOARD_SCALE = "keyboard_scale"
+        const val KEYBOARD = "keyboard"
         const val THEME = "theme"
     }
 }

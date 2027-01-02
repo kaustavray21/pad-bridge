@@ -40,7 +40,7 @@ fun SecondScreenPage(ui: AppUi, actions: UiActions) {
     val status = ui.secondScreen
     val displayName = ui.displays.firstOrNull { it.id == status?.display }?.name ?: ui.chosenDisplay?.name ?: "the PC display"
     Page(maxWidth = 960.dp) {
-        PageHeader("Second screen") { if (!LocalNarrow.current) ConnectionButton(ui.state, actions::openDevices) }
+        PageHeader("Second screen") { if (!LocalNarrow.current) ConnectionButton(ui, actions::openDevices) }
         RunningPanel(
             Mode.SECOND_SCREEN, displayName,
             when (status?.state) {

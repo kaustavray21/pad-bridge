@@ -62,7 +62,7 @@ def test_successful_handshake_negotiates_session():
     session = client.receive_welcome(wire(welcome))
     assert session == host.session
     assert session.capabilities == {"video.h264", "input.touch"}  # stylus not offered by host
-    assert (session.minor, session.key_id, session.session_id) == (8, "pad-01", "sess-0001")
+    assert (session.minor, session.key_id, session.session_id) == (10, "pad-01", "sess-0001")
 
 
 def test_handshake_messages_satisfy_schema():

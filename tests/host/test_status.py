@@ -10,6 +10,7 @@ from padbridge.diagnostics.status import (
     status_message,
 )
 from padbridge.encode.probe import choose_encoder, probe_encoders
+from padbridge.platform import WINDOWS
 
 ROOT = Path(__file__).resolve().parents[2]
 ALL = {"vah264enc": True, "x264enc": True, "openh264enc": True}
@@ -25,11 +26,11 @@ ALL = {"vah264enc": True, "x264enc": True, "openh264enc": True}
         ("vah264enc", {"vah264enc": False}, None),
     ],
 )
-def test_choose_encoder(pref, probed, expected):
+def test_choose_encoder(linux_encoders, pref, probed, expected):
     assert choose_encoder(pref, probed) == expected
 
 
-def test_probe_uses_injected_checker():
+def test_probe_uses_injected_checker(linux_encoders):
     assert probe_encoders(lambda name: name == "x264enc") == {
         "vah264enc": False,
         "x264enc": True,
@@ -37,7 +38,7 @@ def test_probe_uses_injected_checker():
     }
 
 
-def test_initial_components_are_honest_about_missing_pieces():
+def test_initial_components_are_honest_about_missing_pieces(linux_encoders):
     comps = initial_components("auto", ALL)
     assert {k: c.state for k, c in comps.items()} == {
         "display": "unavailable",
@@ -71,7 +72,7 @@ def test_status_file_is_private_and_atomic(tmp_path):
     assert sf.read() is None
     sf.write({"a": 1})
     assert sf.read() == {"a": 1}
-    assert sf.path.stat().st_mode & 0o077 == 0
+    assert WINDOWS or sf.path.stat().st_mode & 0o077 == 0
     sf.remove()
     sf.remove()
     assert sf.read() is None
@@ -134,3 +135,9 @@ def test_report_lists_paired_devices():
     text = format_report(SNAPSHOT | {"devices": devices}, running=True, offline={})
     assert "Tablet · last seen now" in text
     assert "? · last seen never" in text
+
+
+def test_a_host_without_a_first_report_is_starting():
+    from padbridge.diagnostics.report import format_report
+
+    assert "starting" in format_report(None, running=True, offline={})

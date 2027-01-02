@@ -11,15 +11,18 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from padbridge.backends import (
+    VirtualDisplay,
+    capture_detail,
+    make_pipeline,
+    virtual_descriptions,
+)
 from padbridge.capture.pipeline import (
     EncodedUnit,
-    make_pipeline,
     pipeline_description,
-    virtual_descriptions,
 )
 from padbridge.diagnostics.status import Component
 from padbridge.display.consumer import ConsumerError
-from padbridge.display.manager import VirtualDisplay
 
 log = logging.getLogger("padbridge.capture")
 
@@ -110,6 +113,16 @@ class VideoService:
         """Touch/pointer backend for the virtual monitor, or None (test source, failures)."""
         return self._display.input_backend if self._display is not None else None
 
+    def connector(self) -> str | None:
+        """The virtual monitor's name on the desktop."""
+        monitor = getattr(self._display, "monitor", None)
+        return monitor.connector if monitor is not None else None
+
+    def area(self) -> tuple[float, float, float, float] | None:
+        """Where the virtual monitor is on the desktop: x, y, width, height."""
+        display = self._display
+        return display.area() if display is not None else None
+
     @property
     def input_scale(self) -> float:
         return getattr(self._display, "scale", 1.0)
@@ -161,7 +174,7 @@ class VideoService:
         fault.settle(now)
         if fault.error:
             return Component("failed", fault.error)
-        return Component("ok", f"PipeWire virtual monitor {self.size}")
+        return Component("ok", f"{capture_detail} {self.size}")
 
     @property
     def size(self) -> str:
@@ -218,7 +231,7 @@ class VideoService:
         self._display_base = display
         return {
             "display": self._display_component(display),
-            "capture": Component("ok", f"PipeWire virtual monitor {self.size}"),
+            "capture": Component("ok", f"{capture_detail} {self.size}"),
             "encoder": self._encoder_component(),
         }
 

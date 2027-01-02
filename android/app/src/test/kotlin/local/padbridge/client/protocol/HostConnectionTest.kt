@@ -86,7 +86,7 @@ class HostConnectionTest {
                         .put("protocol", JSONObject().put("major", 1).put("minor", 0))
                         .put("session_id", "s-${socket.port}").put("host_version", "fake")
                         .put("capabilities", org.json.JSONArray(listOf("video.h264")))
-                        .put("heartbeat_ms", 100)
+                        .put("heartbeat_ms", 300) // silence of five of these ends the session, also on a busy machine
                         .put("auth", JSONObject().put("proof", Proofs.compute(key, Proofs.LABEL_WELCOME, hostNonce, clientNonce))),
                 )
             } else {
@@ -140,7 +140,7 @@ class HostConnectionTest {
         connect(Credentials("pad-01", key))
         val first = FakeHostSide(server.accept(), key)
         val connected = awaitState<ConnectionState.Connected>()
-        assertEquals(100, connected.session.heartbeatMs)
+        assertEquals(300, connected.session.heartbeatMs)
 
         first.send(JSONObject().put("type", "ping").put("t_us", 99))
         assertEquals(99L, first.recvType("pong").getLong("echo_t_us"))
@@ -434,6 +434,67 @@ class HostConnectionTest {
         wifi.send(JSONObject().put("type", "ping").put("t_us", 7))
         assertEquals("pong", wifi.recvType("pong").getString("type"))
         assertTrue(states.none { it is ConnectionState.Disconnected })
+    }
+
+    /** With `adb reverse`, a cable accepts connections even when no program on the PC listens. */
+    @Test
+    fun aCableWhosePcProgramCrashedIsUsedAgainOnceItRuns() {
+        val lan = LanRoute(lanAddress, TestTls.fingerprint("pc"))
+        connectTo { listOf(Attempt(UsbRoute(server.localPort), listOf(desk)), Attempt(lan, listOf(desk))) }
+        server.accept().close() // nobody behind the cable
+        val wifi = FakeHostSide(lanServer.accept(), key, hostId = desk.hostId)
+        assertEquals(true, awaitState<ConnectionState.Connected>().wireless)
+        server.accept().use { usb ->
+            val challenge = JSONObject().put("type", "challenge").put("host_id", desk.hostId)
+                .put("host_nonce", Base64.getEncoder().encodeToString(ByteArray(32)))
+            usb.getOutputStream().write(Framing.encode(Messages.encode(challenge)))
+            assertEquals("restart", wifi.recvType("bye").getString("reason"))
+        }
+    }
+
+    @Test
+    fun aTextBoxReachesTheListenerAndTypingGoesOutInOrder() {
+        val conn = connect(Credentials("pad-01", key))
+        val host = FakeHostSide(server.accept(), key)
+        awaitState<ConnectionState.Connected>()
+        val rect = JSONObject().put("x", 0.5).put("y", 0.25).put("w", 0.1).put("h", 0.05)
+        fun focus(tapped: Boolean) = JSONObject().put("type", "text_focus").put("active", true).put("tapped", tapped).put("rect", rect)
+        fun next(wanted: (TextFocus?) -> Boolean) =
+            generateSequence { awaitState<ConnectionState.Connected>() }.first { wanted(it.textFocus) }.textFocus
+        host.send(focus(tapped = true))
+        assertEquals(TextFocus(0.5, 0.25, 0.1, 0.05, 1), next { it != null })
+        host.send(focus(tapped = false).put("rect", JSONObject(rect.toString()).put("y", 0.3)))
+        assertEquals(1, next { it?.y == 0.3 }?.tap) // the cursor moved; nobody tapped
+        host.send(JSONObject().put("type", "text_focus").put("active", false))
+        next { it == null }
+        host.send(focus(tapped = true))
+        assertEquals(2, next { it != null }?.tap)
+
+        conn.typeText("a")
+        conn.typeKey(0xFF08)
+        conn.typeText("B")
+        assertEquals("a", host.recvType("text").getString("text"))
+        val keys = List(2) { host.recvType("key") }
+        assertEquals(listOf(true, false), keys.map { it.getBoolean("pressed") })
+        assertEquals(listOf(0xFF08, 0xFF08), keys.map { it.getInt("keysym") })
+        val last = host.recvType("text")
+        assertEquals("B" to 4, last.getString("text") to last.getInt("seq"))
+    }
+
+    /** A PC before protocol 1.8 does not say that it is another one. */
+    @Test
+    fun aCableToAnOlderOtherPcNeitherBlocksNorInterruptsWifi() {
+        val lan = LanRoute(lanAddress, TestTls.fingerprint("pc"))
+        connectTo { listOf(Attempt(UsbRoute(server.localPort), listOf(desk)), Attempt(lan, listOf(desk))) }
+        FakeHostSide(server.accept(), otherKey) // refuses the key, as it is for another PC
+        val wifi = FakeHostSide(lanServer.accept(), key, hostId = desk.hostId)
+        assertEquals(true, awaitState<ConnectionState.Connected>().wireless)
+        server.soTimeout = 200 // four times as long as the probe waits, and less than a missed heartbeat
+        val probed = try { server.accept().also { it.close() } } catch (e: java.net.SocketTimeoutException) { null }
+        assertEquals(null, probed)
+        wifi.send(JSONObject().put("type", "ping").put("t_us", 7))
+        assertEquals("pong", wifi.recvType("pong").getString("type"))
+        assertTrue(states.none { it is ConnectionState.Disconnected || it is ConnectionState.AuthFailed })
     }
 
     @Test

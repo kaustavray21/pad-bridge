@@ -1,5 +1,9 @@
 package local.padbridge.client
 
+import local.padbridge.client.protocol.MirrorStatus
+import local.padbridge.client.ui.CameraUse
+import local.padbridge.client.camera.CameraSession
+import local.padbridge.client.camera.endsCamera
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
@@ -77,6 +81,17 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     private val settings by lazy { AppSettings(this) }
     /** Mirror the user chose, waiting for Android's screen-capture consent. */
     private var pendingMirror: Pair<DisplayInfo, MirrorQuality>? = null
+    private val voice by lazy {
+        VoiceTyping(this, onState = { ui = ui.copy(voice = it) }, onText = ::typeText, onProblem = ::say)
+    }
+    private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) voice.start() else say("Voice typing needs the microphone. You can allow it in Android's settings.")
+    }
+    private var wantedCamera = CameraUse.OFF
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) chooseCamera(wantedCamera) else say("The PC can only use the camera if you allow it in Android's settings.")
+    }
+
     private val screenCapture = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val (display, quality) = pendingMirror ?: return@registerForActivityResult
         pendingMirror = null
@@ -108,7 +123,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
             ui = ui.copy(deviceName = s.identity.name)
             if (screen == Screen.DEVICES) s.choosePc(true)
             s.addListener(this@MainActivity)
-            onPairAsk(s.pairAsk)
+            onAsk(s.ask)
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
@@ -170,6 +185,9 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
             tvSize = prefs.getString("tv_size", null) ?: "compact",
             tvRecents = local.padbridge.client.tv.TvApps.recents(this),
             keepStats = prefs.getBoolean("keep_stats", false),
+            keyboard = settings.keyboard,
+            keyboardScale = settings.keyboardScale,
+            camera = if (settings.cameraAutomatic) CameraUse.AUTO else CameraUse.OFF,
             quality = prefs.getString("quality", null)?.let { q -> MirrorQuality.entries.firstOrNull { it.name == q } }
                 ?: MirrorQuality.BALANCED,
         )
@@ -208,6 +226,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
     override fun onStart() {
         super.onStart()
+        getSystemService(android.hardware.display.DisplayManager::class.java).registerDisplayListener(turns, null)
         root.postDelayed(refreshMirror, 1_000)
         val intent = Intent(this, PadBridgeService::class.java)
         startForegroundService(intent)
@@ -215,6 +234,9 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     }
 
     override fun onStop() {
+        stopCamera()
+        getSystemService(android.hardware.display.DisplayManager::class.java).unregisterDisplayListener(turns)
+        voice.cancel()
         root.removeCallbacks(refreshMirror)
         // The connection stays up in the service (audio, mirror); only the picture stops.
         service?.let {
@@ -233,7 +255,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
     override fun onDisconnect() = finish()
 
-    override fun onPcsFound(pcs: List<FoundPc>) = showPcs()
+    override fun onSearch() = showPcs()
 
     override fun onNetwork(connected: Boolean) = showPcs()
 
@@ -241,20 +263,21 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     private fun showPcs() {
         val s = service ?: return
         if (screen != Screen.DEVICES) return
-        val pcs = pcList(s.pcs(), s.finder.found, state, s.chosen, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
-        ui = ui.copy(pcs = pcs, wifi = s.onNetwork, pairing = s.pairingState)
+        val pcs = pcList(s.pcs(), s.search.results, state, s.awaited?.keyId, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
+        ui = ui.copy(pcs = pcs, wifi = s.onNetwork, search = s.search.state, pairing = s.pairingState)
     }
 
     override fun onPairing(state: PairingState) = showPcs()
 
-    override fun onPairAsk(ask: PcAsk?) {
-        ui = ui.copy(pairAsk = ask)
+    override fun onAsk(ask: PcAsk?) {
+        ui = ui.copy(ask = ask, chosenPc = service?.selected?.name)
     }
 
-    override fun answerAsk(pair: Boolean) {
+    override fun answerAsk(yes: Boolean) {
         val s = service ?: return
-        if (pair) openDevices()
-        s.answerAsk(pair)
+        if (yes && s.ask?.action == PcAsk.PAIR) openDevices() // the code is compared there
+        s.answerAsk(yes)
+        refresh()
     }
 
     /** Leaving the Devices page ends its search, and a pairing with it. */
@@ -292,26 +315,22 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
     }
 
     override fun closePairing() {
-        service?.run {
-            choosePc(false)
-            choosePc(true) // keep searching
-        }
+        service?.endPairing()
         showPcs()
+    }
+
+    override fun searchPcs() {
+        service?.search?.search()
     }
 
     override fun connectTo(keyId: String) {
         service?.connectTo(keyId)
-        showPcs()
-    }
-
-    override fun setAuto(keyId: String, on: Boolean) {
-        service?.setAuto(keyId, on)
-        showPcs()
+        refresh()
     }
 
     override fun forgetPc(keyId: String) {
         service?.forget(keyId)
-        showPcs()
+        refresh()
     }
 
     override fun renameDevice(name: String) {
@@ -355,6 +374,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         ui = ui.copy(
             state = state,
             screen = screen,
+            waitingFor = s?.awaited?.let { it.name.ifEmpty { "the PC" } },
             mirror = session?.let {
                 MirrorRun(
                     it.display,
@@ -434,6 +454,111 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         ui = ui.copy(keepStats = keep)
         render()
     }
+
+    override fun setKeyboard(on: Boolean) {
+        settings.keyboard = on
+        ui = ui.copy(keyboard = on)
+    }
+
+    override fun setKeyboardScale(scale: Float) {
+        settings.keyboardScale = scale
+        ui = ui.copy(keyboardScale = scale)
+    }
+
+    override fun typeText(text: String) {
+        service?.connection?.typeText(text)
+    }
+
+    override fun typeKey(keysym: Int) {
+        service?.connection?.typeKey(keysym)
+    }
+
+    override fun toggleVoice() = when {
+        ui.voice != null -> voice.finish()
+        checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED -> voice.start()
+        else -> microphone.launch(android.Manifest.permission.RECORD_AUDIO)
+    }
+
+    override fun cancelVoice() = voice.cancel()
+
+    override fun useCamera(use: CameraUse) {
+        wantedCamera = use
+        when {
+            use == CameraUse.OFF -> chooseCamera(use)
+            checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED -> chooseCamera(use)
+            else -> cameraPermission.launch(android.Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun chooseCamera(use: CameraUse) {
+        settings.cameraAutomatic = use == CameraUse.AUTO
+        stopCamera()
+        ui = ui.copy(camera = use)
+        if (use == CameraUse.AUTO) followCamera(state as? ConnectionState.Connected) else if (use != CameraUse.OFF) startCamera(use)
+    }
+
+    private fun startCamera(use: CameraUse) {
+        val s = service ?: return
+        stopCamera()
+        lateinit var session: CameraSession
+        session = CameraSession(
+            this, front = use != CameraUse.BACK, control = s.connection::cameraControl, sink = s.connection::cameraUnit,
+            onEnded = { reason ->
+                root.post {
+                    if (s.camera !== session) return@post
+                    s.camera = null
+                    ui = ui.copy(camera = restingCamera())
+                    if (reason != null) say(reason)
+                }
+            },
+        )
+        s.camera = session
+        ui = ui.copy(camera = use)
+        session.start(turnedBy())
+    }
+
+    /** What stays chosen when the camera is off. */
+    private fun restingCamera() = if (settings.cameraAutomatic) CameraUse.AUTO else CameraUse.OFF
+
+    private fun stopCamera() {
+        val s = service ?: return
+        s.camera?.stop()
+        s.camera = null
+        ui = ui.copy(camera = restingCamera())
+    }
+
+    /** Also hears of half a turn, which changes nothing else for an app. */
+    private val turns = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayChanged(id: Int) {
+            if (id == display?.displayId) service?.camera?.turned(turnedBy())
+        }
+
+        override fun onDisplayAdded(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) = Unit
+    }
+
+    /** How far this screen is turned, in degrees. */
+    private fun turnedBy() = (display?.rotation ?: 0) * 90
+
+    /** The PC ended the camera, or is gone. */
+    private fun followCamera(connected: ConnectionState.Connected?) {
+        val automatic = settings.cameraAutomatic
+        val session = service?.camera
+        if (session == null) {
+            val allowed = checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (automatic && allowed && connected?.cameraWanted == true && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                startCamera(CameraUse.AUTO)
+            }
+            return
+        }
+        if (automatic && connected?.cameraWanted == false) return stopCamera()
+        val host = connected?.camera
+        val over = endsCamera(host, session.firstEpoch)
+        if (connected == null || over) stopCamera()
+        if (over && host?.state == "failed") say(host.detail.ifEmpty { "The PC could not use the camera" })
+    }
+
+    private fun say(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
 
     override fun openOnPc(url: String) {
         service?.connection?.openOnPc(url)
@@ -526,6 +651,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
 
     override fun onState(newState: ConnectionState) {
         state = newState
+        followCamera(newState as? ConnectionState.Connected)
         val hostVolume = (newState as? ConnectionState.Connected)?.volume
         if (hostVolume == null) {
             pcVolume = null
@@ -558,6 +684,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
             leftMargin = box.x
             topMargin = box.y
         }
+        ui = ui.copy(picture = box)
         @Suppress("DEPRECATION")
         val rotation = (if (Build.VERSION.SDK_INT >= 30) display?.rotation else windowManager.defaultDisplay.rotation) ?: 0
         val next = Geometry(w, h, box, rotation * 90, resources.displayMetrics.densityDpi)
@@ -655,6 +782,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
         if (screen != Screen.EXTEND) return true // only the PC picture sends touch to the PC
         val g = geometry ?: return true
         if (state !is ConnectionState.Connected) return true
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) ui = ui.copy(tapX = event.x.toInt())
         val action = when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> TouchAction.DOWN
             MotionEvent.ACTION_POINTER_DOWN -> TouchAction.POINTER_DOWN

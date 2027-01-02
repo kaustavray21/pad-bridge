@@ -25,9 +25,15 @@
       "mirror_stop",
       "mirror_state",
       "mirror_keyframe_request",
+      "camera_start",
+      "camera_stop",
+      "camera_state",
+      "camera_keyframe_request",
+      "camera_wanted",
       "audio_outputs",
       "audio_output",
       "open_url",
+      "text_focus",
       "second_screen_start",
       "second_screen_state",
       "second_screen_stop",
@@ -169,6 +175,24 @@
     },
     {
       "$ref": "#/$defs/pair_result"
+    },
+    {
+      "$ref": "#/$defs/text_focus"
+    },
+    {
+      "$ref": "#/$defs/camera_start"
+    },
+    {
+      "$ref": "#/$defs/camera_stop"
+    },
+    {
+      "$ref": "#/$defs/camera_state"
+    },
+    {
+      "$ref": "#/$defs/camera_keyframe_request"
+    },
+    {
+      "$ref": "#/$defs/camera_wanted"
     }
   ],
   "$defs": {
@@ -230,6 +254,7 @@
           "control.open_url",
           "display.second_screen",
           "audio.tablet_capture",
+          "input.text_focus",
           "input.stylus",
           "clipboard.text",
           "control.calibration"
@@ -1576,7 +1601,7 @@
     },
     "pair_request": {
       "type": "object",
-      "description": "Protocol 1.7, TLS only: ask to pair (\u00a75.5)",
+      "description": "Protocol 1.7, TLS only: ask to pair (§5.5)",
       "required": [
         "type",
         "protocol",
@@ -1711,6 +1736,182 @@
         },
         "key": {
           "$ref": "#/$defs/b64_32"
+        }
+      }
+    },
+    "text_focus": {
+      "type": "object",
+      "required": [
+        "type",
+        "active"
+      ],
+      "properties": {
+        "type": {
+          "const": "text_focus"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "tapped": {
+          "type": "boolean"
+        },
+        "rect": {
+          "type": "object",
+          "required": [
+            "x",
+            "y",
+            "w",
+            "h"
+          ],
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/normalized"
+            },
+            "y": {
+              "$ref": "#/$defs/normalized"
+            },
+            "w": {
+              "$ref": "#/$defs/normalized"
+            },
+            "h": {
+              "$ref": "#/$defs/normalized"
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "active": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "rect"
+        ]
+      }
+    },
+    "camera_start": {
+      "type": "object",
+      "required": [
+        "type",
+        "stream_epoch",
+        "codec",
+        "width",
+        "height"
+      ],
+      "description": "Protocol 1.3, video.mirror: the client starts (or restarts) sending its screen",
+      "properties": {
+        "type": {
+          "const": "camera_start"
+        },
+        "stream_epoch": {
+          "$ref": "#/$defs/uint32"
+        },
+        "codec": {
+          "const": "h264"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 8192
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 8192
+        },
+        "fps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120
+        },
+        "rotation": {
+          "enum": [
+            0,
+            90,
+            180,
+            270
+          ]
+        }
+      }
+    },
+    "camera_stop": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "description": "Protocol 1.3, video.mirror: either side ends the mirror",
+      "properties": {
+        "type": {
+          "const": "camera_stop"
+        },
+        "stream_epoch": {
+          "$ref": "#/$defs/uint32"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 128
+        }
+      }
+    },
+    "camera_state": {
+      "type": "object",
+      "required": [
+        "type",
+        "state"
+      ],
+      "description": "Protocol 1.3, video.mirror: what the host's viewer is doing",
+      "properties": {
+        "type": {
+          "const": "camera_state"
+        },
+        "stream_epoch": {
+          "$ref": "#/$defs/uint32"
+        },
+        "state": {
+          "enum": [
+            "starting",
+            "showing",
+            "failed",
+            "stopped"
+          ]
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 256
+        }
+      }
+    },
+    "camera_keyframe_request": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "description": "Protocol 1.3, video.mirror: the host asks the client for a keyframe",
+      "properties": {
+        "type": {
+          "const": "camera_keyframe_request"
+        },
+        "stream_epoch": {
+          "$ref": "#/$defs/uint32"
+        }
+      }
+    },
+    "camera_wanted": {
+      "type": "object",
+      "required": [
+        "type",
+        "wanted"
+      ],
+      "description": "Protocol 1.3, video.mirror: the host asks the client for a keyframe",
+      "properties": {
+        "type": {
+          "const": "camera_wanted"
+        },
+        "wanted": {
+          "type": "boolean"
         }
       }
     }

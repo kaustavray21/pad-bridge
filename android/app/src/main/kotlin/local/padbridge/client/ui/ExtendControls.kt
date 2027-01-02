@@ -90,7 +90,9 @@ fun ExtendControls(ui: AppUi, actions: UiActions) {
         }
     }
     val shown = buttonOut || !canHide
+    SmallKeyboard(ui, actions)
     Box(Modifier.fillMaxSize()) {
+        ui.waitingFor?.let { WaitingFor(it, actions::openDevices, Modifier.align(Alignment.Center)) }
         AnimatedVisibility(
             visible = !shown,
             modifier = Modifier.align(Alignment.BottomStart),
@@ -115,6 +117,14 @@ fun ExtendControls(ui: AppUi, actions: UiActions) {
         ControlsSheet(ui, actions) { open = false }
     }
 }
+
+/** Instead of the picture: the tablet keeps to one PC, so say which one is missing. */
+@Composable
+private fun WaitingFor(pc: String, chooseAnother: () -> Unit, modifier: Modifier) =
+    Column(modifier.padding(Space.xl), Arrangement.spacedBy(Space.l), Alignment.CenterHorizontally) {
+        Text("Waiting for $pc", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+        FilledTonalButton(onClick = chooseAnother) { Text(CHOOSE_ANOTHER) }
+    }
 
 /** Everything in the sheet. It scrolls, because a phone held sideways is too low for it. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -145,6 +155,8 @@ fun ControlsSheet(ui: AppUi, actions: UiActions, close: () -> Unit) {
             Text("Show connection details", Modifier.weight(1f))
             Switch(checked = ui.keepStats, onCheckedChange = null)
         }
+        if (ui.can("video.camera")) CameraChooser(ui, actions)
+        if (ui.can("input.text_focus")) KeyboardSwitch(ui.keyboard, actions)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
             FilledTonalButton(onClick = { close(); actions.goHome() }) {
                 Icon(Icons.Rounded.Home, null)
@@ -159,6 +171,31 @@ fun ControlsSheet(ui: AppUi, actions: UiActions, close: () -> Unit) {
             }
         }
     }
+}
+
+/** This device's camera as a camera of the PC. */
+@Composable
+fun CameraChooser(ui: AppUi, actions: UiActions) = Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+    SectionTitle("Camera for the PC")
+    Choice(CameraUse.entries.map { it to it.label }, ui.camera, actions::useCamera)
+    Text(
+        when {
+            ui.camera == CameraUse.OFF -> "Meeting apps on the PC can use this device's camera."
+            ui.camera == CameraUse.AUTO && ui.connected?.cameraWanted != true -> "The front camera turns on when an app on the PC uses it."
+            ui.connected?.camera?.state == "showing" -> "On. The PC lists it as “PadBridge Tablet”. It stops when you leave this app."
+            else -> "Starting…"
+        },
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+fun KeyboardSwitch(on: Boolean, actions: UiActions) = Row(
+    Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = actions::setKeyboard),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text("Keyboard when a text box is tapped", Modifier.weight(1f))
+    Switch(checked = on, onCheckedChange = null)
 }
 
 /**
@@ -212,7 +249,7 @@ fun PadBridgeApp(ui: AppUi, actions: UiActions) {
             }
         }
         PadBridgeTheme(if (ui.screen == Screen.EXTEND) ThemeChoice.DARK else ui.theme) {
-            ui.pairAsk?.let { PairAskDialog(it, actions) }
+            ui.ask?.let { if (it.action == PcAsk.PAIR) PairAskDialog(it, actions) else UseAskDialog(it, ui.chosenPc, actions) }
         }
     }
 }
@@ -241,3 +278,15 @@ private fun PairAskDialog(ask: PcAsk, actions: UiActions) = AlertDialog(
     confirmButton = { Button(onClick = { actions.answerAsk(true) }) { Text("Pair") } },
     dismissButton = { TextButton(onClick = { actions.answerAsk(false) }) { Text("Not now") } },
 )
+
+/** The tablet belongs to one PC, and only its user gives it to another. */
+@Composable
+private fun UseAskDialog(ask: PcAsk, chosen: String?, actions: UiActions) = AlertDialog(
+    onDismissRequest = { actions.answerAsk(false) },
+    title = { Text(useQuestion(ask.pcName, chosen)) },
+    text = { Text("${ask.pcName} asks for this ${LocalDevice.current}. It then stays with that PC until you choose another one.") },
+    confirmButton = { Button(onClick = { actions.answerAsk(true) }) { Text("Use ${ask.pcName}") } },
+    dismissButton = { TextButton(onClick = { actions.answerAsk(false) }) { Text("No") } },
+)
+
+fun useQuestion(pc: String, chosen: String?): String = if (chosen.isNullOrEmpty()) "Use $pc?" else "Use $pc instead of $chosen?"

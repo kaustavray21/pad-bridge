@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import fcntl
 import os
 from pathlib import Path
 from typing import Any
 
 from padbridge import PROTOCOL_MAJOR, PROTOCOL_MINOR, __version__
 from padbridge.diagnostics.status import COMPONENTS
+from padbridge.platform import try_lock
 
 
 def host_running(lock_path: Path) -> bool:
@@ -17,12 +17,9 @@ def host_running(lock_path: Path) -> bool:
         return False
     fd = os.open(lock_path, os.O_RDONLY)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return True
+        return not try_lock(fd)
     finally:
         os.close(fd)
-    return False
 
 
 def _duration(seconds: float) -> str:
@@ -39,7 +36,9 @@ def format_report(
     snapshot: dict[str, Any] | None, *, running: bool, offline: dict[str, Any]
 ) -> str:
     header = f"PadBridge host {__version__} (protocol {PROTOCOL_MAJOR}.{PROTOCOL_MINOR})"
-    if not running or snapshot is None:
+    if running and snapshot is None:
+        return f"{header} — starting"
+    if snapshot is None or not running:
         lines = [f"{header} — not running"]
         lines.append(_row("paired", str(offline.get("paired_tablets", 0)), "tablet key(s)"))
         lines.append(_row("adb", offline.get("adb", "unknown")))

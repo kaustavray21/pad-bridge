@@ -34,6 +34,11 @@ class Listed:
     route: str = ""
     rtt_ms: float | None = None
 
+    @property
+    def can_ask(self) -> bool:
+        """It can be asked to connect. No search needs to have seen it, only its ID is needed."""
+        return self.state in (AVAILABLE, OFFLINE) and self.device_id is not None
+
 
 def device_list(
     known: Iterable[dict[str, Any]], nearby: Iterable[Nearby], session: dict[str, Any] | None

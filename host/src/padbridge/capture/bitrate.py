@@ -60,6 +60,11 @@ class BitrateControl:
         self._raised = True
         return self._change(self.kbps * RAISE)
 
+    def pause(self) -> None:
+        """No video is made, so what waits says nothing about the link."""
+        self._backlogs.clear()
+        self._totals.clear()
+
     def _cut(self) -> int | None:
         (made_before, sent_before), (made, sent) = self._totals[0], self._totals[-1]
         fits = (sent - sent_before) / max(1, made - made_before)

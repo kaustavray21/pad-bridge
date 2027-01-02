@@ -17,6 +17,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from padbridge import platform
 from padbridge.display.outputs import Output
 from padbridge.mirror.relay import MirrorRelay
 from padbridge.second_screen import scrcpy
@@ -77,10 +78,15 @@ class SecondScreen:
         self._send: Send | None = None
         self._mapper = InputMapper(1, 1)
         self.display: str | None = None
+        self._shown: tuple[Any, ...] | None = None
 
     @property
     def active(self) -> bool:
         return self._session is not None
+
+    def serves(self, send: Send) -> bool:
+        """Whether the connection with this ``send`` started the second screen."""
+        return self._session is not None and self._send == send
 
     async def _state(self, send: Send, state: str, display: str, detail: str = "") -> None:
         message: dict[str, Any] = {
@@ -95,6 +101,10 @@ class SecondScreen:
             await send(message)
 
     async def start(self, send: Send, output: Output, quality: str, size: str = "compact") -> None:
+        wanted = (output.id, *display_spec(output, quality, size))
+        if self.serves(send) and self._relay.active and wanted == self._shown:
+            await self._state(send, self._relay.state, output.id)  # tapped again meanwhile
+            return
         await self.stop(None)
         jar = self._jar()
         if jar is None:
@@ -117,7 +127,7 @@ class SecondScreen:
             on_unit=self._relay.push_unit, on_size=self._on_size,
             on_end=lambda reason: asyncio.get_running_loop().create_task(self._ended(reason)),
         )  # fmt: skip
-        self._send, self.display = send, output.id
+        self._send, self.display, self._shown = send, output.id, wanted
         self._session = session
         # The first capture session is epoch 1; the relay is ready before its first unit.
         await self._relay.start(
@@ -126,10 +136,15 @@ class SecondScreen:
         try:
             await session.start()
         except Exception as exc:
+            if self._session is not session:
+                return  # stopped or replaced while it started
             log.warning("second screen failed to start", extra={"fields": {"detail": str(exc)}})
             self._session = None
             await self._relay.stop(None)
             await self._state(send, "failed", output.id, f"could not start on the tablet: {exc}")
+            return
+        if self._session is not session:
+            await session.stop()
             return
         self._watch = asyncio.create_task(self._watch_relay(session))
         log.info("second screen started", extra={"fields": {"display": output.id, "spec": spec}})
@@ -313,6 +328,7 @@ class TabletSound:
             self._proc = await asyncio.create_subprocess_exec(
                 *self._player(sink), stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+                creationflags=platform.NO_WINDOW,
             )  # fmt: skip
         except OSError as exc:
             self.state, self.detail = "failed", f"pw-play unavailable: {exc}"
