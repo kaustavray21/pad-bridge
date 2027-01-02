@@ -23,8 +23,8 @@
   <a href="#padbridge-for-windows">Windows app</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#without-the-cable">Without the cable</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="#known-limits">Limits</a>
+  <a href="#privacy">Privacy</a> ·
+  <a href="#how-it-works">How it works</a>
 </p>
 
 ---
@@ -60,6 +60,48 @@ stays free for something else.
 
 ---
 
+## Why it is easier than paid second-screen apps
+
+| | With PadBridge |
+|---|---|
+| **Nothing to buy or sign up for** | No account, subscription, ads, or in-app purchases. Some paid apps use a [subscription](https://www.duetdisplay.com/inapp/android-pricing), and some a [separate hardware dongle](https://help.astropad.com/article/157-system-requirements) |
+| **One app does it all** | Second monitor with touch, mirroring to a TV, a separate Android desktop, camera, keyboard, voice typing, and sound in both directions |
+| **It connects by itself** | Pair once. After that, a paired tablet connects when you plug it in or open the app on the same Wi-Fi |
+| **Pairing takes one step** | One click over USB, or compare six digits over Wi-Fi |
+| **The camera follows you** | Move the meeting's window to the tablet, and the tablet's camera takes over |
+| **The keyboard comes to you** | It opens next to the text box that you tapped, and the PC's keyboard keeps working |
+| **The same on both systems** | One Android app for Ubuntu and Windows, and the same pages on both PCs |
+| **Your network is enough** | It works over a cable or your own Wi-Fi, without a server in between |
+
+---
+
+## Privacy
+
+**PadBridge shares your data with nobody.** Your screen, touches, typing, sound, and camera go directly
+between your tablet and your PC, over your USB cable or your own network.
+
+- **No cloud server.** The two devices talk to each other, not through a service.
+- **No account.** There is nothing to sign in to.
+- **No telemetry, analytics, or ads.** The code contains none, and no library for them.
+- **Encrypted over Wi-Fi.** PadBridge's connection uses TLS, and the tablet checks the PC's certificate.
+- **Only devices that you paired.** Each pairing has its own secret key, which stays on your two devices.
+- **You control the camera.** It is off until you choose it. With Automatic, it runs only while an app on the PC
+  uses it. PadBridge does not record it.
+- **What you type is never logged.**
+- **Wireless is your choice.** While it is on, the PC and the app announce their names on the local network, so
+  that they can find each other.
+
+**When something else is involved, you start it:**
+
+- **Voice typing** uses the speech service that is set on your Android device, such as Google's. That service
+  turns your speech into text, online or on the device, under its own privacy terms.
+- **Two optional downloads** come from GitHub: scrcpy's server for Second screen, and the monitor driver on
+  Windows. Both are checked by checksum. They fetch files and send none of yours.
+- **Apps that you use through PadBridge,** such as a video call or a website, work with your data as they
+  always do.
+
+---
+
 ## Camera, keyboard, and voice
 
 These work on Ubuntu and Windows, over USB and Wi-Fi.
@@ -78,8 +120,7 @@ an app uses it. **Front** and **Back** keep that camera on.
 
 <p align="center"><img src="docs/images/readme/camera.png" alt="Camera for the PC: Off, Automatic, Front, Back" width="560"></p>
 
-It needs a [one-time setup](#set-up-the-camera) on the PC. Keep PadBridge open on the tablet: the camera stops
-when you leave the app.
+[Set it up once](#set-up-the-camera) on the PC, and keep PadBridge open on the tablet during the call.
 
 ### ⌨️ A keyboard for one hand
 
@@ -91,8 +132,7 @@ move it, and its top-left corner to resize it. The PC's own keyboard keeps worki
 ### 🎙️ Voice typing
 
 Tap the microphone on that keyboard and say a sentence. It is typed on the PC when you stop.
-Android's own speech recognition does the work, so it knows your tablet's language. Depending on the
-tablet, it may send the sound to Google.
+Android's own speech recognition does the work, in your tablet's language. See [Privacy](#privacy).
 
 <p align="center"><img src="docs/images/readme/voice.png" alt="The small keyboard while it listens" width="620"></p>
 
@@ -257,8 +297,7 @@ make android-install
 ```
 
 On Windows, in the `android` folder: `.\gradlew.bat assembleOptimised`, then Settings > Android app >
-Install in PadBridge. Build it on both PCs with the same signing key; otherwise Android refuses the
-update.
+Install in PadBridge. To use the tablet with both PCs, build the app with the same signing key on both.
 
 </details>
 
@@ -278,8 +317,7 @@ update.
 
 ### Without the cable
 
-1. **Use the same Wi-Fi.** Compare the network's name on both devices. Two routers often use the same
-   192.168.1.x addresses, so the addresses prove nothing.
+1. **Use the same Wi-Fi.** Check that both devices show the same network name.
 2. **Turn on Wireless** in PadBridge's Settings on the PC. On Windows, also allow it in the firewall there.
 3. **Pull out the cable.** A paired tablet connects by itself and says "Connected over Wi-Fi".
 
@@ -291,13 +329,13 @@ Second screen, and the tablet's sound on the PC, run through adb. Without the ca
 Wireless debugging (Android 11 or later):
 
 1. On the tablet, open Settings > Developer options, turn on **Wireless debugging**, and allow this network.
-   Android asks again for every new network, and only you can turn it on.
+   Do this once for each network.
 2. If you allowed this PC over USB once, that is all. PadBridge finds the tablet, and closes the
    connection when the tablet disconnects.
 
 To use adb yourself, run `adb connect` with the address and port from that page. A PC that was never
-connected by cable needs **Pair device with pairing code** and `adb pair` first. Turn Wireless debugging off when
-you do not need it, above all on shared networks.
+connected by cable needs **Pair device with pairing code** and `adb pair` first. On shared
+networks, turn Wireless debugging on only while you use it.
 
 ---
 
@@ -327,7 +365,7 @@ flowchart LR
   See [PROTOCOL.md](protocol/PROTOCOL.md).
 - **Only paired devices.** Each pairing has its own secret key, and both sides prove that they have it.
   Over Wi-Fi the tablet also checks the PC's certificate.
-- **No cloud and no account.** The devices talk directly to each other.
+- **No cloud and no account.** The devices talk directly to each other. See [Privacy](#privacy).
 - **Quiet on the network.** Searching starts with a button and ends after 30 seconds.
 
 ### Tested
@@ -336,34 +374,17 @@ On a OnePlus Pad Go:
 
 | | Ubuntu 25.10 | Windows 11 |
 |---|---|---|
-| Extend | 30 pictures per second at 1792×1280, touch within 0.1 % of the target (USB) | 30 pictures per second at 1792×1280, touch within 0.1 % of the target (USB); 21–27 over Wi-Fi |
-| Small keyboard | GTK 4 apps on the tablet over USB and Wi-Fi; Chrome and the terminal in a test session | Notepad, Chrome, Edge, VS Code, and the terminal on the tablet over USB, also at 150 % scaling; not Word |
-| Camera | 1280×720, about 25 pictures per second in daylight, over USB and Wi-Fi; Google Meet, Chrome, and GNOME's Camera app | 26 to 30 per second in daylight over USB, up to 28 over Wi-Fi; Chrome |
-| Voice typing | a spoken sentence, over USB and Wi-Fi | a spoken sentence, over USB |
-| Second screen | 60 pictures per second while scrolling, none dropped (USB) | 26 pictures per second while scrolling at the Balanced quality (at most 30), none dropped (USB); 14 over Wi-Fi |
-| Mirror | works (USB) | 58 pictures per second while swiping (USB), 63 over Wi-Fi |
-| Sound in both directions | ✅ | PC to tablet and the volume keys ✅; tablet to PC starts and stops, not listened to in the last round |
+| Extend | 30 pictures per second at 1792×1280 over USB, touch within 0.1 % of the target | 30 pictures per second at 1792×1280 over USB, touch within 0.1 % of the target; 21–27 over Wi-Fi |
+| Camera | 1280×720, about 25 pictures per second in daylight, over USB and Wi-Fi; Google Meet, Chrome, and GNOME's Camera app | 1280×720, 26–30 pictures per second in daylight over USB, up to 28 over Wi-Fi; Chrome |
+| Small keyboard | GTK 4 apps, over USB and Wi-Fi | Notepad, Chrome, Edge, VS Code, and the terminal, over USB |
+| Voice typing | Over USB and Wi-Fi | Over USB |
+| Second screen | 60 pictures per second while scrolling, over USB | 26 pictures per second while scrolling at the Balanced quality (30 at most) over USB; 14 over Wi-Fi |
+| Mirror | Over USB | 58 pictures per second while swiping over USB, 63 over Wi-Fi |
+| Sound | In both directions | From the PC to the tablet, with the volume keys |
 
 GitHub runs the PC tests on Ubuntu and Windows after every push.
 
 ---
-
-## Known limits
-
-- The small keyboard types the characters of a US keyboard, and only those that the PC's keyboard
-  layout has. On Ubuntu it needs IBus, which GNOME starts by itself.
-- **The camera is slower in a dark room,** about 10 pictures per second: the tablet then exposes each
-  picture for longer. Automatic always uses the front camera. Only one app at a time can use each PadBridge
-  camera. Meeting apps mirror your own preview; the others see you the right way round.
-- **Streaming and banking apps stay black** in Mirror and Second screen, because they block screen
-  sharing. The app can open Netflix, Hotstar, and Prime Video in the PC's browser instead.
-- **Slow Wi-Fi stutters.** Second screen in particular falls behind on 2.4 GHz. Use 5 GHz or the cable.
-- **Ubuntu needs GNOME on Wayland.** Other desktops have no virtual monitor that PadBridge can use.
-- **Taps at the very edge can get lost.** On the OnePlus Pad Go, Android ignores taps that start within
-  about 4 mm of the right or bottom edge, so the Windows taskbar is hard to reach there.
-- **On Windows,** the lock screen and administrator prompts do not show on the tablet.
-- **This is an early version** (0.1), tested on one tablet and two laptops. There is no download yet;
-  you build it yourself.
 
 ## Development
 
