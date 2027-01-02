@@ -1,6 +1,5 @@
 """Smoke checks: the checkout is complete and the host Python runtime is usable."""
 
-import json
 import sys
 
 import pytest
@@ -9,8 +8,7 @@ pytestmark = pytest.mark.smoke
 
 REQUIRED_PATHS = [
     "README.md",
-    "PROJECT_CONTEXT.json",
-    "CUSTOM_PAD_DISPLAY_TOUCH_TV_PLAN.md",
+    "SETUP_PROMPT.md",
     "host",
     "android",
     "protocol/PROTOCOL.md",
@@ -21,11 +19,6 @@ REQUIRED_PATHS = [
 @pytest.mark.parametrize("relpath", REQUIRED_PATHS)
 def test_repository_layout(repo_root, relpath):
     assert (repo_root / relpath).exists(), f"missing {relpath}"
-
-
-def test_project_context_is_valid_json(repo_root):
-    data = json.loads((repo_root / "PROJECT_CONTEXT.json").read_text())
-    assert data["project"]["name"] == "PadBridge"
 
 
 def test_python_version():

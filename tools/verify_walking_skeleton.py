@@ -1,4 +1,4 @@
-"""P1.10 walking-skeleton verification (see docs/P1.10_CHECKLIST.md).
+"""P1.10 walking-skeleton verification.
 
     .venv/bin/python tools/verify_walking_skeleton.py            # read-only
     .venv/bin/python tools/verify_walking_skeleton.py --pair     # also replaces the pairing key

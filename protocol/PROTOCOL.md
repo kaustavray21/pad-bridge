@@ -345,8 +345,7 @@ streaming service whose app blocks screen capture.
 ### 7.8 Second screen (protocol 1.5)
 
 Only with `display.second_screen` granted. The host creates a second Android display on
-the client over adb (scrcpy's server, run as the shell user; see
-`investigations/exp-006.md`), shows it fullscreen on a PC display, and forwards the PC's
+the client over adb (scrcpy's server, run as the shell user), shows it fullscreen on a PC display, and forwards the PC's
 mouse and keyboard to it. None of this travels on the PadBridge connection. In a session over
 the local network the host uses Android's Wireless debugging, only at the address of that
 session, and closes that adb connection when the session ends; the same goes for §7.9.

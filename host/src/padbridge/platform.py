@@ -1,4 +1,4 @@
-"""What differs between Linux and Windows, kept in one place (WINDOWS_PLAN.md §3)."""
+"""What differs between Linux and Windows, kept in one place."""
 
 from __future__ import annotations
 

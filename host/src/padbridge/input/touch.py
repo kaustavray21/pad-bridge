@@ -79,7 +79,7 @@ class TouchInjector:
         return applied
 
     def prime(self) -> None:
-        """Make Mutter create its virtual touchscreen now (exp-004).
+        """Make Mutter create its virtual touchscreen now.
 
         Mutter creates it on the first touch, and apps only start listening for touch once
         it exists, so that first real tap was always lost. This touch is far outside every

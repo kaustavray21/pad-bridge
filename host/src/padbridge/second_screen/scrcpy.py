@@ -1,6 +1,6 @@
 """A client for scrcpy's server (v5.0.1) running on the tablet as the adb shell user.
 
-See exp-006 and scrcpy's doc/develop.md. One session is one server process and up to
+See scrcpy's doc/develop.md. One session is one server process and up to
 three sockets over an ``adb forward`` (video, audio, control, in that order). The server
 deletes its jar when it starts, so each session pushes its own copy. The session's random
 ``scid`` names the abstract socket; nothing else on the PC listens for it.

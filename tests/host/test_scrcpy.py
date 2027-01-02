@@ -1,4 +1,4 @@
-"""The second screen's client for scrcpy's server (exp-006), against a fake server."""
+"""The second screen's client for scrcpy's server, against a fake server."""
 
 import asyncio
 import struct

@@ -390,7 +390,6 @@ make help     # all commands
 | [host/README.md](host/README.md) | The PC program: settings, commands, and logs, for Ubuntu and Windows |
 | [android/README.md](android/README.md) | Building the Android app |
 | [PROTOCOL.md](protocol/PROTOCOL.md) | What the two send each other |
-| [docs/README.md](docs/README.md) | Plans, decisions, and the results of all tests |
 
 ## License
 

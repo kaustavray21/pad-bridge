@@ -61,7 +61,7 @@ import local.padbridge.client.video.DecoderStats
 import org.json.JSONObject
 
 /**
- * The app: a Home page to choose a mode (MODES_SECOND_SCREEN_PLAN.md §6), the PC picture in
+ * The app: a Home page to choose a mode, the PC picture in
  * Extend mode, and a control page while mirroring. Rotation is handled in place
  * (configChanges in the manifest), so it only changes the geometry, not the connection.
  * The connection itself lives in [PadBridgeService], which outlives this activity.

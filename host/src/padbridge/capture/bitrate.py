@@ -1,7 +1,7 @@
 """Fits the video bitrate to a wireless link (PROTOCOL.md §7.2).
 
 The signal is how many frames wait to be sent. A good link also stalls for up to half a
-second now and then, whatever the bitrate is (exp-007), so only a queue that stays long for
+second now and then, whatever the bitrate is, so only a queue that stays long for
 more than a second counts as a slow link. The speed at which frames then leave is the link's
 own speed. It is compared with what the encoder really makes, which can be a third more than
 it was asked for.

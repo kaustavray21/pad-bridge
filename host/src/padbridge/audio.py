@@ -3,7 +3,7 @@
 ``pw-record`` with media.class=Audio/Sink *is* the output device: apps and GNOME's sound
 settings see a normal speaker, and its volume slider scales the PCM it records. It runs as
 a separate process so a PipeWire problem cannot stall the host (in-process GStreamer
-PipeWire audio hung during testing, exp-004).
+PipeWire audio hung during testing).
 
 The device exists while a tablet that can play audio is connected, and for a short grace
 period after, so a quick replug does not switch the sound to the laptop speakers. PipeWire

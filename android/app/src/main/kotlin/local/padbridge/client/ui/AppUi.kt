@@ -17,7 +17,7 @@ import local.padbridge.client.protocol.TabletAudioStatus
 import local.padbridge.client.protocol.TextFocus
 import local.padbridge.client.protocol.VolumeState
 
-/** What the user wants PadBridge to do (MODES_SECOND_SCREEN_PLAN.md §3). */
+/** What the user wants PadBridge to do. */
 enum class Mode { EXTEND, MIRROR, SECOND_SCREEN }
 
 /** Which page the app shows. */

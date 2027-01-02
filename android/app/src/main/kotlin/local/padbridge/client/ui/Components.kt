@@ -322,7 +322,7 @@ fun RunningPanel(mode: Mode, display: String, status: String, stopLabel: String,
     }
 }
 
-/** Streaming services we can hand to the PC's browser (MODES_SECOND_SCREEN_PLAN.md §2). */
+/** Streaming services we can hand to the PC's browser. */
 val STREAMING_SITES = listOf(
     "Netflix" to "https://www.netflix.com/",
     "Hotstar" to "https://www.hotstar.com/",

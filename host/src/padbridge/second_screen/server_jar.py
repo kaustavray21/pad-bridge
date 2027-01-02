@@ -1,4 +1,4 @@
-"""scrcpy's server, which PadBridge runs on the tablet for the second screen (exp-006).
+"""scrcpy's server, which PadBridge runs on the tablet for the second screen.
 
 scrcpy (Apache-2.0, https://github.com/Genymobile/scrcpy) runs as the adb shell user, which
 may create trusted displays, inject input, and capture sound; ordinary apps may not. The
