@@ -187,11 +187,21 @@ Windows 11, 2027-01-02:
 | A test video through "PadBridge Tablet", read by another program | 1280x720, right colours, 30 pictures per second |
 | Chrome | Lists both cameras, also while the tablet's is off |
 | The window of Chrome moved to the tablet and back, over Wi-Fi | PadBridge changed the camera within 0.5 to 1 s; the tablet's went on and off by itself; up to 28 pictures per second in a dim room |
+| The same with the tablet on USB | The tablet's pictures after about 1 s, then 26 to 30 per second in daylight |
+| Voice typing | A sentence spoken in the room was typed in a text box in Chrome, on USB. A computer voice from the laptop's speakers was not heard by the tablet |
 | The laptop's own camera | Opens only while it is shown, and needs about 4 s, as it does without PadBridge |
 | `padbridge camera` killed | The cameras disappear at once; an app that used one gets no more pictures |
 | Two apps use the same PadBridge camera | Only the first gets pictures |
 | The app on the tablet is not open | "PadBridge Camera" is black while the window is on the tablet |
 
-**Fixed on both PCs:** after a pause, the camera first repeated its first picture for all the time it
-had been off: 5 s frozen after a minute, and longer after more. `videorate` made up for the missing
-pictures; now it does not after a gap of more than half a second.
+**Fixed on both PCs:** the camera first repeated its first picture for all the time without pictures:
+5 s frozen after a minute, and the whole test when PadBridge had run for longer before the first
+use. `videorate` made up for what was missing; now it starts with the first picture, and leaves out
+pauses of more than half a second.
+
+**Fixed on Windows:** PadBridge could not be updated while `adb` ran, because `adb` keeps the folder
+that it was started in. PadBridge now starts in its data folder, and the installer waits up to 10 s
+for its programs to close.
+
+Not tested on Windows: the back camera, turning the tablet, a real meeting, long calls, voice typing
+over Wi-Fi, and a PC where PadBridge is not administrator.

@@ -1,5 +1,6 @@
 import subprocess
 import sys
+import threading
 
 import pytest
 
@@ -55,3 +56,14 @@ def test_the_installed_app_gets_no_folders_of_the_python_that_installs_it():
     assert installed._without_this_python(environment) == {
         "PATH": r"C:\Windows;C:\Tools", "LOCALAPPDATA": r"C:\Local",
     }  # fmt: skip
+
+
+def test_the_folder_is_moved_once_the_last_program_has_closed(tmp_path):
+    folder, moved = tmp_path / "PadBridge", tmp_path / "PadBridge.old"
+    folder.mkdir()
+    used = (folder / "used").open("w")
+    with pytest.raises(PermissionError):
+        installed._move_when_free(folder, moved, 0.2)
+    threading.Timer(0.3, used.close).start()
+    installed._move_when_free(folder, moved, 5)
+    assert moved.exists() and not folder.exists()

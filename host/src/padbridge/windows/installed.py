@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import winreg
 from collections.abc import Mapping
 from ctypes import wintypes
@@ -17,6 +18,7 @@ from padbridge import __version__, platform
 
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PadBridge"
 YES, YES_NO, QUESTION = 6, 0x4, 0x20
+CLOSING_SECONDS = 10.0
 
 
 def default_folder() -> Path:
@@ -92,6 +94,19 @@ def _list_plugins(target: Path) -> None:
         )  # fmt: skip
 
 
+def _move_when_free(source: Path, target: Path, seconds: float = CLOSING_SECONDS) -> None:
+    """PadBridge's programs close a moment after they are told to."""
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            source.rename(target)
+            return
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+        time.sleep(0.1)
+
+
 def install(source: Path, target: Path | None = None) -> Path:
     """Replaces an older copy, and keeps it if the new one cannot be put in place."""
     from padbridge.windows import service
@@ -107,7 +122,7 @@ def install(source: Path, target: Path | None = None) -> Path:
             shutil.rmtree(left)
     shutil.copytree(source, new)
     if target.exists():
-        target.rename(old)  # fails while it is in use, before anything is changed
+        _move_when_free(target, old)  # fails while in use, before anything is changed
     new.rename(target)
     shutil.rmtree(old, ignore_errors=True)
     program = target / "PadBridge.exe"

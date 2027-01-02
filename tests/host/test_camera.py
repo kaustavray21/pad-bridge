@@ -182,7 +182,7 @@ def test_the_setup_copies_the_extension(tmp_path):
 
 
 def test_a_camera_that_was_off_for_long_does_not_start_with_old_pictures():
-    """The pictures that were not there meanwhile are not made up for."""
+    """Neither at its first use, long after PadBridge started, nor after a pause."""
     gi = pytest.importorskip("gi")
     gi.require_version("Gst", "1.0")
     from gi.repository import Gst
@@ -200,7 +200,7 @@ def test_a_camera_that_was_off_for_long_does_not_start_with_old_pictures():
     end = pipeline.get_by_name("end").get_static_pad("sink")
     end.add_probe(Gst.PadProbeType.BUFFER, count)
     pipeline.set_state(Gst.State.PLAYING)
-    for second in (0, 60, 60.1):
+    for second in (60, 120, 120.1):  # the first time, and after a pause
         picture = Gst.Buffer.new_wrapped(bytes(size))
         picture.pts = int(second * Gst.SECOND)
         pipeline.get_by_name("src").emit("push-buffer", picture)

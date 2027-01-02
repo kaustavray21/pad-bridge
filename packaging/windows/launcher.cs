@@ -14,15 +14,19 @@ static class Launcher
     static int Main(string[] args)
     {
         string home = AppDomain.CurrentDomain.BaseDirectory;
+        // Not `home`: adb keeps the folder it is started in, and then PadBridge cannot be updated.
+        string data = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PadBridge");
         string module = args.Length > 0 && args[0] == "--uninstall"
             ? "-m padbridge.windows.installed"
             : "-m padbridge gui" + (args.Length > 0 && args[0] == "--hidden" ? " --hidden" : "");
         try
         {
+            Directory.CreateDirectory(data);
             Process.Start(new ProcessStartInfo(Path.Combine(home, "python", "pythonw.exe"), "-I " + module)
             {
                 UseShellExecute = false,
-                WorkingDirectory = home,
+                WorkingDirectory = data,
             });
             return 0;
         }
