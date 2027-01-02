@@ -6,14 +6,14 @@ from collections.abc import Callable
 
 from gi.repository import Adw, GLib, Gtk
 
-from padbridge import service
 from padbridge.config import ConfigError, save_settings
-from padbridge.gui.devices import DevicesPage
-from padbridge.gui.display import DisplayPage
-from padbridge.gui.pages import DiagnosticsPage, SettingsPage
-from padbridge.gui.sound import SoundPage
-from padbridge.gui.source import HostState, Poller, in_background, read_state, run
 from padbridge.gui.text import restart_needed
+from padbridge.linux import service
+from padbridge.linux.gui.devices import DevicesPage
+from padbridge.linux.gui.display import DisplayPage
+from padbridge.linux.gui.pages import DiagnosticsPage, SettingsPage
+from padbridge.linux.gui.sound import SoundPage
+from padbridge.linux.gui.source import HostState, Poller, in_background, read_state, run
 
 PAGES = (
     ("Devices", "tablet-symbolic", DevicesPage),

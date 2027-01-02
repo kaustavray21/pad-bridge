@@ -10,11 +10,11 @@ from gi.repository import Adw, GLib, Gtk
 
 from padbridge.audio_outputs import SoundOutput, SoundOutputs
 from padbridge.display.outputs import physical_outputs
-from padbridge.gui.source import HostState, in_background
+from padbridge.linux.gui.source import HostState, in_background
 from padbridge.volume import SystemVolume, VolumeState
 
 if TYPE_CHECKING:
-    from padbridge.gui.window import Window
+    from padbridge.linux.gui.window import Window
 
 READ_MS = 2000
 ICONS = {

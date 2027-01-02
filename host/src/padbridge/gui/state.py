@@ -18,7 +18,7 @@ from padbridge.transport.lan import WirelessSwitch
 if platform.WINDOWS:
     from padbridge.windows import service
 else:
-    from padbridge import service
+    from padbridge.linux import service
 
 APK = (
     Path(__file__).resolve().parents[4]

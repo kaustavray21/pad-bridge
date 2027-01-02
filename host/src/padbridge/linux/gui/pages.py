@@ -9,14 +9,14 @@ from typing import TYPE_CHECKING
 
 from gi.repository import Adw, GLib, Gtk
 
-from padbridge import service
-from padbridge.gui.source import APK, HostState, in_background, install_app, run
 from padbridge.gui.text import summary, wireless_subtitle
+from padbridge.linux import service
+from padbridge.linux.gui.source import APK, HostState, in_background, install_app, run
 from padbridge.transport.discovery import host_name
 from padbridge.transport.lan import WirelessSwitch
 
 if TYPE_CHECKING:
-    from padbridge.gui.window import Window
+    from padbridge.linux.gui.window import Window
 
 
 def button(label: str, handler: Callable[[], object], *classes: str) -> Gtk.Button:

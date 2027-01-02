@@ -1,5 +1,5 @@
 import pytest
-from padbridge.display.conflicts import WOBBLY_WINDOWS, desktop_warning
+from padbridge.linux.display.conflicts import WOBBLY_WINDOWS, desktop_warning
 
 
 @pytest.mark.parametrize(

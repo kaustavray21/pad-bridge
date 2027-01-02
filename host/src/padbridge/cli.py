@@ -294,7 +294,7 @@ def service_command(action: str) -> int:
     if WINDOWS:
         from padbridge.windows import service
     else:
-        from padbridge import service
+        from padbridge.linux import service
     from padbridge.diagnostics.report import host_running
     from padbridge.pairing import default_state_dir
 
@@ -339,7 +339,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             from padbridge.windows.gui import main as windows_gui
 
             return windows_gui(hidden=args.hidden)
-        from padbridge.gui import main as gui_main
+        from padbridge.linux.gui import main as gui_main
 
         return gui_main()
     if command == "fetch-display-server":
@@ -364,7 +364,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             from padbridge.windows.camera_setup import main as set_up
 
             return set_up(args.camera_action)
-        from padbridge.camera_setup import run as set_up_camera
+        from padbridge.linux.camera_setup import run as set_up_camera
 
         return set_up_camera()
     if command == "camera":
@@ -382,7 +382,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         return run_viewer(args.monitor, args.decoder, args.input)
     if command == "desktop":
-        from padbridge.gui import install_desktop_entry
+        from padbridge.linux.gui import install_desktop_entry
 
         print(f"installed {install_desktop_entry()}")
         return 0

@@ -1,4 +1,4 @@
-from padbridge.display.layout import LayoutMemory, read_screen
+from padbridge.linux.display.layout import LayoutMemory, read_screen
 from padbridge.platform import WINDOWS
 
 LAPTOP = ("eDP-1", "AUO", "panel", "0")

@@ -9,16 +9,16 @@ from typing import TYPE_CHECKING
 from gi.repository import Adw, GLib, Gtk
 
 from padbridge.control import run_command
-from padbridge.gui.pages import button, pair_over_usb, row, start_stop
-from padbridge.gui.pairing import PairDialog
-from padbridge.gui.source import HostState
 from padbridge.gui.text import device_subtitle, search_hint
+from padbridge.linux.gui.pages import button, pair_over_usb, row, start_stop
+from padbridge.linux.gui.pairing import PairDialog
+from padbridge.linux.gui.source import HostState
 from padbridge.nearby import CONNECTED, NEW, Listed, NearbyBrowser, device_list
 from padbridge.search import FINISHED, IDLE, SEARCHING, Search
 from padbridge.transport.lan import WirelessSwitch
 
 if TYPE_CHECKING:
-    from padbridge.gui.window import Window
+    from padbridge.linux.gui.window import Window
 
 SEARCH_LABELS = {IDLE: "Search", SEARCHING: "Stop", FINISHED: "Search again"}
 

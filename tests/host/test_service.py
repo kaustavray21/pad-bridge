@@ -1,7 +1,7 @@
 import subprocess
 
 import pytest
-from padbridge import service
+from padbridge.linux import service
 
 
 class FakeSystemctl:

@@ -9,13 +9,13 @@ from typing import Any
 
 from padbridge.diagnostics.status import Component
 from padbridge.display.consumer import ConsumerError, PipeWireConsumer
-from padbridge.display.displayconfig import (
+from padbridge.linux.display.displayconfig import (
     MonitorInfo,
     current_state,
     logical_area,
     virtual_monitors,
 )
-from padbridge.display.mutter import MutterUnavailable, MutterVirtualMonitor
+from padbridge.linux.display.mutter import MutterUnavailable, MutterVirtualMonitor
 
 log = logging.getLogger("padbridge.display")
 

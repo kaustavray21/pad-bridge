@@ -7,9 +7,9 @@ from typing import ClassVar
 
 import pytest
 from padbridge.display.consumer import ConsumerError, caps_for, pipeline_description
-from padbridge.display.displayconfig import MonitorInfo, parse_virtual_monitors
-from padbridge.display.manager import VirtualDisplay
-from padbridge.display.mutter import (
+from padbridge.linux.display.displayconfig import MonitorInfo, parse_virtual_monitors
+from padbridge.linux.display.manager import VirtualDisplay
+from padbridge.linux.display.mutter import (
     BUS_NAME,
     SCREENCAST_IFACE,
     SESSION_IFACE,

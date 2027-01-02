@@ -2,9 +2,9 @@ import asyncio
 import os
 
 import pytest
-from padbridge.display.displayconfig import logical_area
-from padbridge.input.ibus_focus import CursorState, address
 from padbridge.input.text_focus import Rect, TextWatch, message
+from padbridge.linux.display.displayconfig import logical_area
+from padbridge.linux.ibus_focus import CursorState, address
 from padbridge.transport.server import HostServer
 
 from tests.host.test_touch import FakeBackend

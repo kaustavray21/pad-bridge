@@ -7,11 +7,11 @@ from typing import TYPE_CHECKING
 from gi.repository import Adw, GLib, Gtk
 
 from padbridge.gui.choices import QUALITIES, RATES, SIZES, Choice, position, with_current
-from padbridge.gui.source import HostState
 from padbridge.gui.text import display_status
+from padbridge.linux.gui.source import HostState
 
 if TYPE_CHECKING:
-    from padbridge.gui.window import Window
+    from padbridge.linux.gui.window import Window
 
 
 class ChoiceRow(Adw.ComboRow):

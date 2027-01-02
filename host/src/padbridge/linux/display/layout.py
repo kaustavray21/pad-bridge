@@ -21,7 +21,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from padbridge.display.displayconfig import apply_monitors, current_state
+from padbridge.linux.display.displayconfig import apply_monitors, current_state
 
 log = logging.getLogger("padbridge.display")
 

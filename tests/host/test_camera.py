@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from padbridge import camera
 from padbridge.camera_hub import CameraHub, users
-from padbridge.camera_setup import install_extension
+from padbridge.linux.camera_setup import install_extension
 from padbridge.protocol.framing import Channel, encode_frame
 from padbridge.protocol.handshake import ClientHandshake
 from padbridge.protocol.video import chunk_access_unit

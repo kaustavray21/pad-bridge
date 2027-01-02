@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from padbridge.config import Config, VideoConfig, with_overrides
-from padbridge.gui import desktop_entry, state
+from padbridge.gui import state
 from padbridge.gui.choices import QUALITIES, RATES, SIZES, position, with_current
 from padbridge.gui.text import (
     device_subtitle,
@@ -14,6 +14,7 @@ from padbridge.gui.text import (
     summary,
     wireless_subtitle,
 )
+from padbridge.linux.gui import desktop_entry
 from padbridge.nearby import AVAILABLE, CONNECTED, NEW, OFFLINE, Listed
 from padbridge.search import FINISHED, IDLE, SEARCHING
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from padbridge.display.displayconfig import current_state
+from padbridge.linux.display.displayconfig import current_state
 
 
 @dataclass(frozen=True)

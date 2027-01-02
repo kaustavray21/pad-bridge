@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from padbridge.display.mutter import _gio
+from padbridge.linux.display.mutter import _gio
 
 DISPLAY_BUS = "org.gnome.Mutter.DisplayConfig"
 DISPLAY_PATH = "/org/gnome/Mutter/DisplayConfig"

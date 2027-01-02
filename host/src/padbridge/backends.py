@@ -35,12 +35,12 @@ else:
     from padbridge.camera import problem as camera_problem
     from padbridge.camera_hub import app_is_on as camera_app_on
     from padbridge.capture.pipeline import make_pipeline, virtual_descriptions
-    from padbridge.display.conflicts import desktop_warning
-    from padbridge.display.layout import LayoutMemory
-    from padbridge.display.manager import VirtualDisplay
     from padbridge.display.outputs import physical_outputs
-    from padbridge.input.ibus_focus import IBusTextFinder as TextFinder
     from padbridge.input.touch import TouchInjector
+    from padbridge.linux.display.conflicts import desktop_warning
+    from padbridge.linux.display.layout import LayoutMemory
+    from padbridge.linux.display.manager import VirtualDisplay
+    from padbridge.linux.ibus_focus import IBusTextFinder as TextFinder
     from padbridge.second_screen.session import pw_play_command as play_command
     from padbridge.transport.discovery import AvahiAnnouncer as Announcer
     from padbridge.transport.discovery import AvahiAsk as Ask
