@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://padbridge.local/protocol/v1/messages.schema.json",
-  "title": "PadBridge protocol v1 JSON messages",
+  "title": "Konkatter protocol v1 JSON messages",
   "description": "Payloads for the control (0) and input (1) channels. See protocol/PROTOCOL.md.",
   "x-channels": {
     "control": [

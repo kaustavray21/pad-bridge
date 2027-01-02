@@ -54,7 +54,7 @@ fun SettingsScreen(ui: AppUi, actions: UiActions) {
             DeviceName(ui.deviceName, actions::renameDevice)
         }
         Text(
-            "PadBridge ${BuildConfig.VERSION_NAME} · protocol ${ProtocolVersion.STRING}",
+            "Konkatter ${BuildConfig.VERSION_NAME} · protocol ${ProtocolVersion.STRING}",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

@@ -107,4 +107,4 @@ object PinnedTls {
 }
 
 /** Something answered at the PC's address, but it is not the PC this device was paired with. */
-class WrongHostException : IOException("this is not the PC you paired with; pair again if its PadBridge was reinstalled")
+class WrongHostException : IOException("this is not the PC you paired with; pair again if its Konkatter was reinstalled")

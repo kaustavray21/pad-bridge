@@ -1,6 +1,6 @@
-"""Decides what PadBridge's cameras on this PC show, and runs ``padbridge camera``.
+"""Decides what Konkatter's cameras on this PC show, and runs ``padbridge camera``.
 
-"PadBridge Tablet" always shows the tablet's camera. "PadBridge Camera" shows the tablet's while
+"Konkatter Tablet" always shows the tablet's camera. "Konkatter Camera" shows the tablet's while
 the window of the app that uses it is on the tablet, and this PC's own otherwise. The tablet is
 told when its camera is wanted; whether it then turns it on is the choice of its user.
 """
@@ -65,7 +65,7 @@ def users(
 
 
 def window_is_on(connector: str, pids: list[int]) -> bool | None:  # pragma: no cover - needs GNOME
-    """Asks PadBridge's GNOME extension; None when it is not there or sees no such window."""
+    """Asks Konkatter's GNOME extension; None when it is not there or sees no such window."""
     from gi.repository import Gio, GLib
 
     with contextlib.suppress(GLib.Error):
@@ -79,7 +79,7 @@ def window_is_on(connector: str, pids: list[int]) -> bool | None:  # pragma: no 
 
 
 def app_is_on(connector: str) -> bool | None:
-    """Whether the app that uses "PadBridge Camera" is on that monitor. None without an answer."""
+    """Whether the app that uses "Konkatter Camera" is on that monitor. None without an answer."""
     device = camera.devices().get("auto")
     return window_is_on(connector, users(device)) if device is not None else None
 

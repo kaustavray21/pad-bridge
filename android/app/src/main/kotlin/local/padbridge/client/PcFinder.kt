@@ -6,7 +6,7 @@ import android.os.Build
 import java.net.Inet4Address
 import local.padbridge.client.protocol.HostAddress
 
-/** A PC announcing PadBridge on this network. [id] is a hint, never proof (PROTOCOL.md §1.1). */
+/** A PC announcing Konkatter on this network. [id] is a hint, never proof (PROTOCOL.md §1.1). */
 data class FoundPc(val name: String, val id: String, val address: HostAddress)
 
 /** Finds PCs with DNS-SD while started. Main thread only, except [found]. */

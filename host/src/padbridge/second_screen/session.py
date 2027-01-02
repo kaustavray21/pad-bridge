@@ -151,7 +151,7 @@ class SecondScreen:
         self._announce = asyncio.create_task(self._announce_display(session))
 
     async def _announce_display(self, session: ScrcpySession) -> None:
-        """Once Android names the display: tell the tablet, and open PadBridge's launcher there."""
+        """Once Android names the display: tell the tablet, and open Konkatter's launcher there."""
         for _ in range(60):
             if session.display_id is not None or self._session is not session:
                 break

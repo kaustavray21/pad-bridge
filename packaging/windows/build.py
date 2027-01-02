@@ -1,4 +1,4 @@
-"""Builds PadBridge for Windows: a folder with PadBridge.exe and its own Python.
+"""Builds Konkatter for Windows: a folder with Konkatter.exe and its own Python.
 
     .venv\\Scripts\\python packaging\\windows\\build.py [--install]
 
@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "dist" / "PadBridge"
 CAMERA = ROOT / "host/src/padbridge/windows/PadBridgeCamera.dll"  # also for the source copy
-# Large parts that PadBridge never loads.
+# Large parts that Konkatter never loads.
 UNUSED = (
     "gstreamer_cli*", "gstreamer_gtk*", "PySide6/qml", "PySide6/translations", "PySide6/*.exe",
     "PySide6/Qt6Quick*", "PySide6/Qt6Qml*", "PySide6/Qt6Designer*", "PySide6/Qt6Pdf*",
@@ -39,7 +39,7 @@ def make_icon(target: Path) -> None:
     picture = QImage(256, 256, QImage.Format.Format_ARGB32)
     picture.fill(Qt.GlobalColor.transparent)
     painter = QPainter(picture)
-    QSvgRenderer(str(ROOT / "host/src/padbridge/windows/gui/icon.svg")).render(painter)
+    QSvgRenderer(str(ROOT / "host/src/padbridge/gui/icon.svg")).render(painter)
     painter.end()
     if not picture.save(str(target), "ICO"):
         raise SystemExit("could not write the icon")
@@ -78,12 +78,12 @@ def build() -> None:
     build_camera(CAMERA)
     shutil.copy(CAMERA, packages / "padbridge/windows")
     shutil.rmtree(python / "Scripts", ignore_errors=True)
-    icon = DIST / "PadBridge.ico"
+    icon = DIST / "Konkatter.ico"
     make_icon(icon)
     compiler = Path(os.environ["SYSTEMROOT"], "Microsoft.NET/Framework64/v4.0.30319/csc.exe")
     run(
         compiler, "/nologo", "/target:winexe", f"/win32icon:{icon}",
-        f"/out:{DIST / 'PadBridge.exe'}", "/r:System.Windows.Forms.dll",
+        f"/out:{DIST / 'Konkatter.exe'}", "/r:System.Windows.Forms.dll",
         ROOT / "packaging/windows/launcher.cs",
     )  # fmt: skip
     run(exe, "-I", "-m", "compileall", "-q", "-j", "4", packages / "padbridge")

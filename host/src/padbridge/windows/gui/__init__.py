@@ -1,4 +1,4 @@
-"""PadBridge's window and tray icon on Windows (Qt). Run with ``padbridge gui``."""
+"""Konkatter's window and tray icon on Windows (Qt). Run with ``padbridge gui``."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ def main(hidden: bool = False) -> int:
     # Its own taskbar button and icon, not Python's.
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
     app = QApplication(sys.argv[:1])
-    app.setApplicationName("PadBridge")
+    app.setApplicationName("Konkatter")
     app.setQuitOnLastWindowClosed(False)
     app.setStyle(QStyleFactory.create("Fusion"))
     app.setFont(QFont("Segoe UI", 10))

@@ -29,7 +29,7 @@ class AppAnnouncer(context: Context, private val identity: DeviceIdentity) {
             override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
             override fun onUnregistrationFailed(info: NsdServiceInfo, error: Int) = Unit
             override fun onRegistrationFailed(info: NsdServiceInfo, error: Int) {
-                Log.w("PadBridge", "not announced: $error") // PCs cannot list it; all else works
+                Log.w("Konkatter", "not announced: $error") // PCs cannot list it; all else works
             }
         }.also { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, it) }
     }

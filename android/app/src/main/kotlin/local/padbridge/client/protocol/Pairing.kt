@@ -130,7 +130,7 @@ class Pairing(
     }
 
     private fun explain(e: ProtocolException): String = when (e.code) {
-        "pairing_closed" -> "On the PC, open PadBridge and click Pair next to \"Pair a device\". Then try again."
+        "pairing_closed" -> "On the PC, open Konkatter and click Pair next to \"Pair a device\". Then try again."
         "pairing_failed" -> "Pairing failed: ${e.detail.ifEmpty { "it was refused" }}."
         else -> "Pairing failed (${e.message})."
     }

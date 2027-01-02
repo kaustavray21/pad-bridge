@@ -21,7 +21,7 @@ def unit_dir() -> Path:
 def unit_text(python: str = sys.executable) -> str:
     """Starts with the GNOME session; the host waits for the tablet on its own."""
     return f"""[Unit]
-Description=PadBridge host (tablet as a wired touch display)
+Description=Konkatter host (tablet as a wired touch display)
 Documentation=file://{Path(__file__).resolve().parents[4] / "README.md"}
 After=graphical-session.target
 PartOf=graphical-session.target

@@ -50,6 +50,9 @@ def run() -> int:
     if len(camera.devices()) < len(camera.NAMES):
         print("Cameras: run this once:")
         print(f"  {COMMAND}")
+    elif camera.old_names():
+        print("Cameras: ready, with their old names. For the new ones, run this once and restart:")
+        print(f"  {COMMAND}")
     else:
         print("Cameras: ready")
     print("Restart the PC after the first setup, so that both are loaded.")

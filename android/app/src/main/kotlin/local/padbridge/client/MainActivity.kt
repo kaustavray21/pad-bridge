@@ -828,7 +828,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
             val rtt = state.rttMs?.let { "%.1f ms".format(Locale.ROOT, it) } ?: "–"
             val stream = state.stream?.let { "${it.width}x${it.height} ${it.encoder}" } ?: "–"
             val touch = state.inputStatus?.let { " · touch $it" } ?: ""
-            return "PadBridge · rtt $rtt · $stream · %.1f fps · %d frames · %d dropped%s"
+            return "Konkatter · rtt $rtt · $stream · %.1f fps · %d frames · %d dropped%s"
                 .format(Locale.ROOT, stats.fps, stats.decoded, stats.dropped, touch)
         }
 
@@ -843,7 +843,7 @@ class MainActivity : ComponentActivity(), PadBridgeService.Listener, UiActions {
                 is ConnectionState.AuthFailed -> "pairing rejected — run `padbridge pair` again"
             }
             val lines = mutableListOf(
-                "PadBridge $versionName · protocol ${ProtocolVersion.STRING}",
+                "Konkatter $versionName · protocol ${ProtocolVersion.STRING}",
                 "",
                 row("host", host),
             )

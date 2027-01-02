@@ -81,7 +81,7 @@ class AudioPlayer : AudioSink {
     }
 
     private companion object {
-        const val TAG = "PadBridge"
+        const val TAG = "Konkatter"
         const val RATE = 48_000
         const val BYTES_PER_FRAME = 4
         const val BYTES_PER_MS = RATE * BYTES_PER_FRAME / 1000

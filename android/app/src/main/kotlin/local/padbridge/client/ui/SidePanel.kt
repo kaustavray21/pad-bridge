@@ -82,7 +82,7 @@ private fun PanelItems(ui: AppUi, actions: UiActions, close: () -> Unit) {
     Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = Space.m)) {
         Row(Modifier.padding(start = Space.m, bottom = Space.m), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-            Text("PadBridge", style = MaterialTheme.typography.titleLarge)
+            Text("Konkatter", style = MaterialTheme.typography.titleLarge)
         }
         item("Home", Icons.Rounded.Home, ui.screen !in setOf(Screen.DEVICES, Screen.SETTINGS), actions::goHome)
         item("Devices", Icons.Rounded.Devices, ui.screen == Screen.DEVICES, actions::openDevices)

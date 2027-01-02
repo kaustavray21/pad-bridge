@@ -1,7 +1,7 @@
-// PadBridge's cameras for Windows 11. Windows' camera service loads this DLL for the apps that
+// Konkatter's cameras for Windows 11. Windows' camera service loads this DLL for the apps that
 // use one. It only shows pictures that `padbridge camera` sends through a pipe: 1280x720 NV12,
 // one after the other. The pipe is open exactly while an app uses the camera, which is how
-// PadBridge knows. Without PadBridge the picture is black.
+// Konkatter knows. Without Konkatter the picture is black.
 #include <initguid.h>
 #include <windows.h>
 #include <mfapi.h>

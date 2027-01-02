@@ -29,6 +29,6 @@ class PairingReceiver : BroadcastReceiver() {
     }
 
     private companion object {
-        const val TAG = "PadBridge"
+        const val TAG = "Konkatter"
     }
 }

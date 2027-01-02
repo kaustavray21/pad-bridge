@@ -1,4 +1,4 @@
-"""PadBridge's cameras on this PC (PROTOCOL.md §7.10), on Linux: ``padbridge camera``.
+"""Konkatter's cameras on this PC (PROTOCOL.md §7.10), on Linux: ``padbridge camera``.
 
 Two v4l2loopback devices, which browsers list as cameras: one always shows the tablet's camera,
 the other the tablet's or this PC's own, as the host decides. The process runs all the time,
@@ -22,10 +22,11 @@ import threading
 import time
 from pathlib import Path
 
-NAMES = {"auto": "PadBridge Camera", "tablet": "PadBridge Tablet"}  # v4l2loopback's card_label
+NAMES = {"auto": "Konkatter Camera", "tablet": "Konkatter Tablet"}  # v4l2loopback's card_label
+OLD_NAMES = {"auto": "PadBridge Camera", "tablet": "PadBridge Tablet"}  # set up before the rename
 WIDTH, HEIGHT = 1280, 720
 CLASS = Path("/sys/class/video4linux")
-MISSING = "The PC has no PadBridge camera yet. Its setup is in the README."
+MISSING = "The PC has no Konkatter camera yet. Its setup is in the README."
 HEADER = struct.Struct("!I")
 CONTROL = 0x80000000
 FLIPS = {0: "none", 90: "clockwise", 180: "rotate-180", 270: "counterclockwise"}
@@ -38,22 +39,31 @@ EVENT = struct.Struct("=I4xI")
 
 
 def devices(root: Path = CLASS) -> dict[str, str]:
-    """PadBridge's loopback devices, by what they show."""
+    """Konkatter's loopback devices, by what they show."""
     found = {}
     for name in sorted(root.glob("video*/name")):
         with contextlib.suppress(OSError):
             label = name.read_text().strip()
-            for kind, wanted in NAMES.items():
-                if label == wanted:
+            for kind in NAMES:
+                if label in (NAMES[kind], OLD_NAMES[kind]):
                     found[kind] = f"/dev/{name.parent.name}"
     return found
+
+
+def old_names(root: Path = CLASS) -> bool:
+    """Whether the devices still have the names from before the rename."""
+    labels = set()
+    for name in root.glob("video*/name"):
+        with contextlib.suppress(OSError):
+            labels.add(name.read_text().strip())
+    return not labels.isdisjoint(OLD_NAMES.values())
 
 
 def own_camera(root: Path = CLASS) -> str | None:
     """This PC's first real camera."""
     for name in sorted(root.glob("video*/name"), key=lambda p: int(p.parent.name[5:])):
         with contextlib.suppress(OSError):
-            if name.read_text().strip() not in NAMES.values():
+            if name.read_text().strip() not in {*NAMES.values(), *OLD_NAMES.values()}:
                 return f"/dev/{name.parent.name}"
     return None
 

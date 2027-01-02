@@ -31,15 +31,15 @@ class Tray(QSystemTrayIcon):
         self._menu.setWindowFlag(Qt.WindowType.FramelessWindowHint)
         self._menu.setWindowFlag(Qt.WindowType.NoDropShadowWindowHint)
         self._menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self._status = self._menu.addAction("PadBridge")
+        self._status = self._menu.addAction("Konkatter")
         self._status.setEnabled(False)
         self._menu.addSeparator()
-        self._menu.addAction("Open PadBridge", self.open)
+        self._menu.addAction("Open Konkatter", self.open)
         self._switch = self._menu.addAction("Stop", self._start_stop)
         self._menu.addSeparator()
         self._menu.addAction("Quit", self.quit)
         self.setContextMenu(self._menu)
-        self.setToolTip("PadBridge")
+        self.setToolTip("Konkatter")
         self.activated.connect(self._on_activated)
         window.on_state = self.show_state
         start_stop = window.start_stop
@@ -72,7 +72,7 @@ class Tray(QSystemTrayIcon):
         def done(problem: str) -> None:
             self._starting = False
             if problem:
-                self._window.notify_user(f"PadBridge did not start: {problem}")
+                self._window.notify_user(f"Konkatter did not start: {problem}")
             self._window.poll()
 
         in_background(work, done)
@@ -80,7 +80,7 @@ class Tray(QSystemTrayIcon):
     def show_state(self, state: HostState) -> None:
         title, _ = display_status(state.snapshot, state.active)
         self._status.setText(title)
-        self.setToolTip(f"PadBridge\n{title}")
+        self.setToolTip(f"Konkatter\n{title}")
         self._switch.setText("Stop" if state.active else "Start")
         if state.active or self._starting or not self._wanted:
             return
@@ -92,7 +92,7 @@ class Tray(QSystemTrayIcon):
             self.start_host()
         elif not self._told:
             self._told = True
-            self.showMessage("PadBridge stopped", "Open Diagnostics to see why.")
+            self.showMessage("Konkatter stopped", "Open Diagnostics to see why.")
 
     def _start_stop(self) -> None:
         self._window.start_stop(not self._window.state.active)

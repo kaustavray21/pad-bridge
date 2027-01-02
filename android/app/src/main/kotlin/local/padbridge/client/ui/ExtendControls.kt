@@ -109,7 +109,7 @@ fun ExtendControls(ui: AppUi, actions: UiActions) {
                 onClick = { open = true },
                 modifier = Modifier.size(BUTTON_AREA).padding(12.dp).alpha(0.7f),
                 colors = IconButtonDefaults.filledTonalIconButtonColors(),
-            ) { Icon(Icons.Rounded.Tune, "PadBridge controls") }
+            ) { Icon(Icons.Rounded.Tune, "Konkatter controls") }
         }
     }
     if (!open) return
@@ -182,7 +182,7 @@ fun CameraChooser(ui: AppUi, actions: UiActions) = Column(verticalArrangement = 
         when {
             ui.camera == CameraUse.OFF -> "Meeting apps on the PC can use this device's camera."
             ui.camera == CameraUse.AUTO && ui.connected?.cameraWanted != true -> "The front camera turns on when an app on the PC uses it."
-            ui.connected?.camera?.state == "showing" -> "On. The PC lists it as “PadBridge Tablet”. It stops when you leave this app."
+            ui.connected?.camera?.state == "showing" -> "On. The PC lists it as “Konkatter Tablet”. It stops when you leave this app."
             else -> "Starting…"
         },
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -210,7 +210,7 @@ private fun HiddenLine(onTap: () -> Unit) {
         Modifier
             .size(BUTTON_AREA)
             .systemGestureExclusion()
-            .clickable(interactionSource = null, indication = null, onClickLabel = "Show PadBridge controls", onClick = onTap),
+            .clickable(interactionSource = null, indication = null, onClickLabel = "Show Konkatter controls", onClick = onTap),
         contentAlignment = Alignment.Center,
     ) {
         Box(

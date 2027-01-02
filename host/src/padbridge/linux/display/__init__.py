@@ -1,4 +1,4 @@
-"""Display backends for PadBridge."""
+"""Display backends for Konkatter."""
 
 from padbridge.display.consumer import ConsumerError, PipeWireConsumer
 from padbridge.linux.display.displayconfig import MonitorInfo, virtual_monitors

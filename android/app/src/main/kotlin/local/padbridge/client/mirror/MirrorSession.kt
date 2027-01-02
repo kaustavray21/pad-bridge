@@ -166,7 +166,7 @@ class MirrorSession(
         val vd = virtualDisplay
         if (vd == null) {
             virtualDisplay = projection.createVirtualDisplay(
-                "PadBridge mirror", w, h, densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, handler,
+                "Konkatter mirror", w, h, densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, handler,
             )
         } else {
             vd.resize(w, h, densityDpi)

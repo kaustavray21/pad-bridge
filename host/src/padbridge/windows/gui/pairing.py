@@ -58,7 +58,7 @@ class PairDialog(w.Dialog):
         else:
             self._say(
                 "Waiting for a device",
-                "Open PadBridge on the device and choose this PC. "
+                "Open Konkatter on the device and choose this PC. "
                 "Both must be on the same network.",
             )
         self.finished.connect(self._on_closed)

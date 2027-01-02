@@ -1,4 +1,4 @@
-# PadBridge protocol v1
+# Konkatter protocol v1
 
 Status: **draft 1.9**. This document is the contract between the Ubuntu host and the Android client. Host and client code must follow it; any change to it is a separate `docs(protocol)` or `feat(protocol)` commit.
 
@@ -307,7 +307,7 @@ Only with `video.mirror` granted. The picture flows the other way: the client ca
 own screen and the host shows it fullscreen on one of its physical displays.
 
 - After `welcome`, and whenever its monitors change, the host sends `displays`: every
-  physical output it can show the mirror on (never PadBridge's own virtual monitor). `id`
+  physical output it can show the mirror on (never Konkatter's own virtual monitor). `id`
   is the connector name (for example `HDMI-1`); at most one entry has `default: true`.
 - The client sends `mirror_start` with the target `display`, the `codec` (`h264`), the
   encoded `width` and `height`, `fps`, and a new `stream_epoch`. A rotation or a resize is a
@@ -346,7 +346,7 @@ streaming service whose app blocks screen capture.
 
 Only with `display.second_screen` granted. The host creates a second Android display on
 the client over adb (scrcpy's server, run as the shell user), shows it fullscreen on a PC display, and forwards the PC's
-mouse and keyboard to it. None of this travels on the PadBridge connection. In a session over
+mouse and keyboard to it. None of this travels on the Konkatter connection. In a session over
 the local network the host uses Android's Wireless debugging, only at the address of that
 session, and closes that adb connection when the session ends; the same goes for §7.9.
 

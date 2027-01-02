@@ -1,4 +1,4 @@
-/// Measures a link with PadBridge's video pattern: 30 frames a second, a keyframe every 60.
+/// Measures a link with Konkatter's video pattern: 30 frames a second, a keyframe every 60.
 namespace linkprobe
 
 pub const PORT: u16 = 27209

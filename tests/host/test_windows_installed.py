@@ -59,7 +59,7 @@ def test_the_installed_app_gets_no_folders_of_the_python_that_installs_it():
 
 
 def test_the_folder_is_moved_once_the_last_program_has_closed(tmp_path):
-    folder, moved = tmp_path / "PadBridge", tmp_path / "PadBridge.old"
+    folder, moved = tmp_path / "Konkatter", tmp_path / "PadBridge.old"
     folder.mkdir()
     used = (folder / "used").open("w")
     with pytest.raises(PermissionError):
@@ -67,3 +67,22 @@ def test_the_folder_is_moved_once_the_last_program_has_closed(tmp_path):
     threading.Timer(0.3, used.close).start()
     installed._move_when_free(folder, moved, 5)
     assert moved.exists() and not folder.exists()
+
+
+def test_start_at_login_survives_the_rename(tmp_path, monkeypatch):
+    import winreg
+
+    from padbridge.windows import service
+
+    key = rf"Software\PadBridgeTest{tmp_path.name}"
+    monkeypatch.setattr(service, "RUN_KEY", key)
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as run:
+        old = subprocess.list2cmdline([str(tmp_path / "PadBridge.exe"), "--hidden"])
+        winreg.SetValueEx(run, service.UNIT_NAME, 0, winreg.REG_SZ, old)
+    try:
+        service.keep_at_login(tmp_path / "Konkatter.exe")
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as run:
+            command = winreg.QueryValueEx(run, service.UNIT_NAME)[0]
+        assert command == subprocess.list2cmdline([str(tmp_path / "Konkatter.exe"), "--hidden"])
+    finally:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)

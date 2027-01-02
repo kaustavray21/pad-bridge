@@ -76,7 +76,7 @@ import local.padbridge.client.ui.icons.VolumeUp
 import local.padbridge.client.ui.soundIcon
 
 /**
- * PadBridge's home screen for the second screen (started there by the PC over adb). It
+ * Konkatter's home screen for the second screen (started there by the PC over adb). It
  * replaces OxygenOS's cramped drawer: a clock, search, the apps recently opened on the TV,
  * and all apps, sized for a mouse. Apps open on this same display.
  * Started with `--es show recents`, it opens on the recent apps.
@@ -87,7 +87,7 @@ class TvLauncherActivity : ComponentActivity(), PadBridgeService.Listener {
     /** What is searched for. Gone once an app opens or Home is pressed, so all apps show again. */
     private var query by mutableStateOf("")
     private var theme by mutableStateOf(ThemeChoice.SYSTEM)
-    /** The PadBridge connection (same app): sound outputs and volume for the TV's sound menu. */
+    /** The Konkatter connection (same app): sound outputs and volume for the TV's sound menu. */
     private var service: PadBridgeService? = null
     private var connected by mutableStateOf<ConnectionState.Connected?>(null)
     private val serviceConnection = object : ServiceConnection {

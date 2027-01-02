@@ -222,7 +222,7 @@ _users = CameraUsers(NAMES["auto"])
 
 
 def app_is_on(display: str) -> bool | None:
-    """Whether the app that uses "PadBridge Camera" is on that display. None without an answer."""
+    """Whether the app that uses "Konkatter Camera" is on that display. None without an answer."""
     users = _users()
     window = window_of(users, processes(), windows()) if users else None
     return None if window is None else screens.display_of(window) == display

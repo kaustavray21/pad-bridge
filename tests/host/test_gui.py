@@ -14,13 +14,14 @@ from padbridge.gui.text import (
     summary,
     wireless_subtitle,
 )
+from padbridge.linux import gui as linux_gui
 from padbridge.linux.gui import desktop_entry
 from padbridge.nearby import AVAILABLE, CONNECTED, NEW, OFFLINE, Listed
 from padbridge.search import FINISHED, IDLE, SEARCHING
 
 
 def test_summary_when_stopped_and_running():
-    assert summary(None, False)[0] == ("Host", "stopped", "Start PadBridge to use the tablet")
+    assert summary(None, False)[0] == ("Host", "stopped", "Start Konkatter to use the tablet")
     snap = {"pid": 7, "session": {"client": {"model": "OPD2305"}, "rtt_ms": 6.0},
             "components": {"display": {"state": "ok", "detail": "Meta-0"}}}  # fmt: skip
     rows = summary(snap, True)
@@ -30,7 +31,15 @@ def test_summary_when_stopped_and_running():
 
 def test_desktop_entry_launches_gui():
     text = desktop_entry("/venv/bin/python")
-    assert "Exec=/venv/bin/python -m padbridge gui" in text and "Name=PadBridge" in text
+    assert "Exec=/venv/bin/python -m padbridge gui" in text and "Name=Konkatter" in text
+
+
+def test_the_app_grid_gets_the_icon(tmp_path, monkeypatch):
+    monkeypatch.setattr(linux_gui, "DESKTOP_FILE", tmp_path / "apps/padbridge.desktop")
+    monkeypatch.setattr(linux_gui, "ICON_FILE", tmp_path / "icons/app.svg")
+    linux_gui.install_desktop_entry()
+    assert "<svg" in (tmp_path / "icons/app.svg").read_text()
+    assert f"Icon={linux_gui.APP_ID}" in linux_gui.DESKTOP_FILE.read_text()
 
 
 def test_wireless_subtitle():
@@ -114,7 +123,7 @@ def test_a_value_set_by_hand_is_shown_and_not_replaced():
 def test_display_status_in_plain_words():
     ok = {"components": {"display": {"state": "ok", "detail": "virtual monitor Meta-0"}}}
     here = ok | {"session": {"client": {"name": "Tab"}}}
-    assert display_status(None, False)[0] == "PadBridge is stopped"
+    assert display_status(None, False)[0] == "Konkatter is stopped"
     assert display_status(None, True)[0] == "Starting"
     assert display_status(ok, True)[0] == "No device connected"
     assert display_status(here, True)[0] == "Tab is a screen of this PC"

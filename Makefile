@@ -1,4 +1,4 @@
-# PadBridge developer commands. Run `make help` for a summary.
+# Konkatter developer commands. Run `make help` for a summary.
 #
 # The host needs PyGObject/GStreamer from Ubuntu packages, so the venv is
 # built from the system interpreter with --system-site-packages.
@@ -16,7 +16,7 @@ GRADLE         = cd $(ANDROID_DIR) && JAVA_HOME="$(ANDROID_JDK)" ./gradlew --qui
 .DEFAULT_GOAL := help
 
 .PHONY: install
-install: venv ## Install the launcher and start PadBridge at login
+install: venv ## Install the launcher and start Konkatter at login
 	$(PY) -m padbridge desktop install
 	$(PY) -m padbridge service install
 
@@ -82,7 +82,7 @@ android-debug: ## Build the debug APK: quicker to build, slower to use
 	$(GRADLE) assembleDebug
 	@ls $(ANDROID_DIR)/app/build/outputs/apk/debug/*.apk
 
-# Development only: PadBridge itself never needs Blood. BLOOD_CC defaults to the newest NDK's clang.
+# Development only: Konkatter itself never needs Blood. BLOOD_CC defaults to the newest NDK's clang.
 linkprobe: ## Test and build the Wi-Fi link probe for the PC and Android (needs Blood and the NDK)
 	@cc="$${BLOOD_CC:-$$(ls -d $(ANDROID_HOME)/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/clang | sort -V | tail -1)}"; \
 	export BLOOD_CC="$$cc"; mkdir -p tools/linkprobe/build && cd tools/linkprobe && \

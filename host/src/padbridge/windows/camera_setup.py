@@ -1,4 +1,4 @@
-"""Puts PadBridge's cameras into Windows, once and as administrator: ``padbridge camera-setup``.
+"""Puts Konkatter's cameras into Windows, once and as administrator: ``padbridge camera-setup``.
 
 Windows' camera service runs as another user, so it only finds a DLL that is registered for the
 whole PC, in a folder that everyone may read.
@@ -25,8 +25,8 @@ CLASSES = {
 }
 KEY = r"SOFTWARE\Classes\CLSID"
 FIRST_BUILD = 22000  # Windows 11
-MISSING = "The PC has no PadBridge camera yet. Install it there in PadBridge's Settings."
-TOO_OLD = "PadBridge's camera needs Windows 11."
+MISSING = "The PC has no Konkatter camera yet. Install it there in Konkatter's Settings."
+TOO_OLD = "Konkatter's camera needs Windows 11."
 
 
 def folder() -> Path:
@@ -55,7 +55,7 @@ def name_of(dll: Path) -> str:
 
 
 def up_to_date(dll: Path = DLL) -> bool:
-    """Also when this copy of PadBridge comes without the DLL."""
+    """Also when this copy of Konkatter comes without the DLL."""
     if not dll.exists():
         return True
     return all((path := registered(kind)) and path.name == name_of(dll) for kind in CLASSES)
@@ -86,7 +86,7 @@ def install(dll: Path = DLL) -> None:
         with winreg.OpenKey(
             winreg.HKEY_LOCAL_MACHINE, rf"{KEY}\{number}", 0, winreg.KEY_SET_VALUE
         ) as key:
-            winreg.SetValueEx(key, "", 0, winreg.REG_SZ, f"PadBridge camera ({kind})")
+            winreg.SetValueEx(key, "", 0, winreg.REG_SZ, f"Konkatter camera ({kind})")
     for old in target.parent.glob("PadBridgeCamera-*.dll"):
         if old != target:
             _delete(old)

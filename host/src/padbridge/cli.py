@@ -49,7 +49,7 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--log-format", choices=LOG_FORMATS, default=argparse.SUPPRESS)
 
     parser = argparse.ArgumentParser(
-        prog="padbridge", description="PadBridge host", parents=[common]
+        prog="padbridge", description="Konkatter host", parents=[common]
     )
     parser.add_argument("--version", action="version", version=version_string())
     sub = parser.add_subparsers(dest="command")
@@ -70,14 +70,14 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--source", dest="video_source", choices=("virtual", "test"))
     run.add_argument("--no-adb", action="store_true", help="do not manage adb reverse (testing)")
     run.add_argument("--no-display", action="store_true", help="do not create a virtual monitor")
-    gui = sub.add_parser("gui", help="open the PadBridge control window")
+    gui = sub.add_parser("gui", help="open the Konkatter control window")
     if WINDOWS:
         gui.add_argument("--hidden", action="store_true", help="only show the tray icon")
     sub.add_parser(
         "fetch-display-server",
         help="download scrcpy's server (pinned, checksum-verified) for the second screen",
     )
-    camera_setup = sub.add_parser("camera-setup", help="set up PadBridge's cameras on this PC")
+    camera_setup = sub.add_parser("camera-setup", help="set up Konkatter's cameras on this PC")
     if WINDOWS:
         actions = ("install", "remove")
         camera_setup.add_argument("camera_action", choices=actions, nargs="?", default="install")
@@ -97,7 +97,7 @@ def build_parser() -> argparse.ArgumentParser:
         )  # fmt: skip
     wireless = sub.add_parser("wireless", help="turn connections over the local network on or off")
     wireless.add_argument("switch", choices=("on", "off", "status"))
-    desktop = sub.add_parser("desktop", help="add PadBridge to the application grid")
+    desktop = sub.add_parser("desktop", help="add Konkatter to the application grid")
     desktop.add_argument("desktop_action", choices=("install",))
     service = sub.add_parser("service", help="run the host automatically at login (systemd user)")
     service.add_argument("action", choices=("install", "uninstall", "status"))
@@ -182,7 +182,7 @@ def pair_wireless() -> int:
         for event in client.events():
             kind, detail = event.get("event"), event.get("detail", "")
             if kind == "open":
-                print("In PadBridge on the device, open Devices and choose this PC.")
+                print("In Konkatter on the device, open Devices and choose this PC.")
             elif kind == "code":
                 code = f"{event['code'][:3]} {event['code'][3:]}"
                 question = f"Does {event['device'] or 'the device'} show {code}? [y/N] "
@@ -276,7 +276,7 @@ def wireless_command(config: Config, action: str) -> int:
     if not switch.on:
         return 0
     if action == "on" and WINDOWS:
-        print("Allow PadBridge in Windows Firewall once, in PadBridge, Settings")
+        print("Allow Konkatter in Windows Firewall once, in Konkatter, Settings")
     elif action == "on":
         print(
             "If a firewall is active, allow the port once, for example:\n"

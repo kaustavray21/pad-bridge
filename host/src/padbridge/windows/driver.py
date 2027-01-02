@@ -105,7 +105,7 @@ def make_restore_point() -> None:
     """Windows makes at most one a day, so a recent one also counts."""
     script = (
         "$ErrorActionPreference='Stop';"
-        "Checkpoint-Computer -Description 'Before the PadBridge display driver'"
+        "Checkpoint-Computer -Description 'Before the Konkatter display driver'"
         " -RestorePointType DEVICE_DRIVER_INSTALL -WarningAction SilentlyContinue;"
         "$last=(Get-ComputerRestorePoint | Select-Object -Last 1).CreationTime;"
         "$made=[Management.ManagementDateTimeConverter]::ToDateTime($last);"
@@ -219,7 +219,7 @@ def _pnputil(*args: str) -> None:
 
 
 def detach_when_it_appears(seconds: float = APPEAR_SECONDS) -> None:
-    """Windows adds a new monitor to the desktop; PadBridge wants it only with a tablet."""
+    """Windows adds a new monitor to the desktop; Konkatter wants it only with a tablet."""
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         if screens.virtual_in_use():
@@ -256,10 +256,10 @@ def install(say: Callable[[str], None], *, restore_point: bool = True) -> None:
 
 
 def remove(say: Callable[[str], None]) -> None:
-    """Only what PadBridge installed: then its folder is there."""
+    """Only what Konkatter installed: then its folder is there."""
     target = folder()
     if not target.exists():
-        raise DriverError("PadBridge did not install this driver, so it does not remove it")
+        raise DriverError("Konkatter did not install this driver, so it does not remove it")
     for instance, inf in devices():
         say(f"removing {instance} {inf}")
         _pnputil("/remove-device", instance)

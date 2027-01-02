@@ -1,6 +1,6 @@
-# PadBridge Android client
+# Konkatter Android client
 
-The one Android app for both PadBridge for Ubuntu and PadBridge for Windows.
+The one Android app for both Konkatter for Ubuntu and Konkatter for Windows.
 
 ## Build
 
@@ -30,6 +30,6 @@ make android-install # build it and install it on the tablet connected by USB
 - **Mirroring**: after Android's "Start now", the app steps aside; everything on the
   tablet appears on the chosen PC display. Reopen the app for Stop mirroring or Switch
   display, or use the notification.
-- The connection runs in a foreground service ("PadBridge" notification), so PC audio and
+- The connection runs in a foreground service ("Konkatter" notification), so PC audio and
   the mirror continue while other apps are open. **Disconnect** in the notification ends it.
 

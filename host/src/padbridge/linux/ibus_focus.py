@@ -1,7 +1,7 @@
 """Which text box has the cursor, on GNOME.
 
 Every text box tells GNOME Shell where its cursor is, and GNOME Shell passes that to IBus, the
-input method service, on IBus's own D-Bus. PadBridge listens there to those three calls only
+input method service, on IBus's own D-Bus. Konkatter listens there to those three calls only
 (focus in, focus out, cursor place), so it never receives what is typed.
 """
 

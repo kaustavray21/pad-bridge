@@ -1,4 +1,4 @@
-# Set up PadBridge with a coding agent
+# Set up Konkatter with a coding agent
 
 Works with any coding agent that can run commands on your PC: ChatGPT (Codex), Claude Code, OpenCode,
 a DeepSeek agent, and others. Open the agent in the folder where the project should go, and paste
@@ -8,7 +8,7 @@ You need an Ubuntu (GNOME on Wayland) or Windows 11 PC, an Android 12+ tablet or
 that carries data, and about 5 GB of free space for the Android tools.
 
 ````text
-Set up PadBridge on this computer, from https://github.com/kaustavray21/pad-bridge (branch main).
+Set up Konkatter on this computer, from https://github.com/kaustavray21/pad-bridge (branch main).
 It turns an Android tablet or phone into a touch screen, camera, microphone keyboard and speaker of
 this PC. It has a PC program (Python, in host/) for Ubuntu and for Windows, and one Android app
 (Kotlin, in android/). There are no downloads to install; everything is built here.
@@ -34,7 +34,7 @@ Ubuntu (developed on 25.10; it must be GNOME on Wayland: `echo $XDG_CURRENT_DESK
      gstreamer1.0-plugins-ugly gstreamer1.0-libav
 2. git clone https://github.com/kaustavray21/pad-bridge.git && cd pad-bridge
 3. make doctor            # says what is missing
-4. make install           # adds PadBridge to the apps and starts it at login
+4. make install           # adds Konkatter to the apps and starts it at login
 5. make display-server    # once, for the Second screen mode
 6. Check: .venv/bin/python -m padbridge status   -> "running"
 
@@ -45,7 +45,7 @@ Windows 11, 64-bit (PowerShell)
 3. py -3.13 -m venv .venv
 4. .venv\Scripts\python -m pip install -r requirements-dev.txt ziglang -e "host[windows]"
 5. .venv\Scripts\python packaging\windows\build.py --install
-6. I open PadBridge from the Start menu. In its Settings I install the extra monitor (needed for
+6. I open Konkatter from the Start menu. In its Settings I install the extra monitor (needed for
    Extend) and "Camera of the device"; Windows asks for permission. Tell me to save my work first.
 
 STEP 2 - CONNECT THE DEVICE BY USB (needed once)
@@ -71,15 +71,15 @@ STEP 3 - BUILD AND INSTALL THE ANDROID APP
    another signing key. Do not uninstall it. Tell me, and explain my choices.
 
 STEP 4 - PAIR
-Over USB: in PadBridge on the PC, Devices > "Pair over USB". On Ubuntu also:
-.venv/bin/python -m padbridge pair . I then open PadBridge on the device; it says "Connected over USB".
+Over USB: in Konkatter on the PC, Devices > "Pair over USB". On Ubuntu also:
+.venv/bin/python -m padbridge pair . I then open Konkatter on the device; it says "Connected over USB".
 
 STEP 5 - WITHOUT THE CABLE
-PadBridge itself does not need adb for this. Extend, Mirror, camera, keyboard, and voice use Wi-Fi.
+Konkatter itself does not need adb for this. Extend, Mirror, camera, keyboard, and voice use Wi-Fi.
 1. PC and device must be on the SAME Wi-Fi: compare the network's NAME on both, not the addresses. Two
    routers often give out the same 192.168.1.x. Guest networks often keep devices apart.
-2. Turn on Wireless in PadBridge's Settings on the PC (Ubuntu also:
-   .venv/bin/python -m padbridge wireless on). On Windows allow PadBridge in the firewall there.
+2. Turn on Wireless in Konkatter's Settings on the PC (Ubuntu also:
+   .venv/bin/python -m padbridge wireless on). On Windows allow Konkatter in the firewall there.
 3. Pull out the cable. A paired device connects by itself. A new one: on the device, Devices > Search >
    Pair, and I compare the six digits on both screens.
 
@@ -88,7 +88,7 @@ Needed for the Second screen mode and the device's sound on the PC without the c
 adb commands. Android 11 or later. Tell me to do this on the device:
 1. Developer options > "Wireless debugging": on, and "Allow" for this network. Android asks again for
    each new network, and may turn it off when the Wi-Fi changes.
-2. If this PC was allowed over USB in step 2, it is enough: PadBridge finds the device by itself. For
+2. If this PC was allowed over USB in step 2, it is enough: Konkatter finds the device by itself. For
    your own adb: `adb connect ADDRESS:PORT`, as the Wireless debugging page shows it.
 3. If the PC was never connected by USB: tap "Pair device with pairing code", leave it open, and run
    `adb pair ADDRESS:PAIRING_PORT`; I tell you the code. Then `adb connect ADDRESS:PORT`. The two ports
@@ -101,8 +101,8 @@ STEP 7 - CAMERA, KEYBOARD, VOICE
   install v4l2loopback-dkms). Run .venv/bin/python -m padbridge camera-setup, give me the sudo command
   it prints, and ask me to restart the PC. Windows: done in step 1.
 - On the device: Home > "Camera for the PC" > Automatic, and allow the camera.
-- In a meeting app, "PadBridge Camera" follows the app's window: the device's camera while the window is on
-  the device, else the PC's own. "PadBridge Tablet" is always the device's camera.
+- In a meeting app, "Konkatter Camera" follows the app's window: the device's camera while the window is on
+  the device, else the PC's own. "Konkatter Tablet" is always the device's camera.
 - Keyboard: in Extend, I tap a text box on the device. Its microphone key types what I say.
 
 STEP 8 - CHECK IT WITH ME

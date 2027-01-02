@@ -43,7 +43,7 @@ class DevicesPage(Adw.PreferencesPage):
 
         self._stopped = Adw.PreferencesGroup(visible=False)
         start = button("Start", lambda: start_stop(window, True), "suggested-action")
-        self._stopped.add(row("PadBridge is stopped", "Devices cannot connect", start))
+        self._stopped.add(row("Konkatter is stopped", "Devices cannot connect", start))
         self.add(self._stopped)
         self._paired = Adw.PreferencesGroup(title="Your devices")
         self.add(self._paired)

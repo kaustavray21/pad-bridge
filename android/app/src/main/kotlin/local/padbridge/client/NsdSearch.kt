@@ -76,7 +76,7 @@ class NsdSearch<T : Any>(
         }
 
         override fun onStartDiscoveryFailed(type: String, error: Int) = post {
-            Log.w("PadBridge", "discovery failed: $error")
+            Log.w("Konkatter", "discovery failed: $error")
             run = null
             multicast?.release()
         }

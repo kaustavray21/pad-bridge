@@ -1,6 +1,6 @@
-"""PadBridge's cameras on Windows 11: ``padbridge camera``.
+"""Konkatter's cameras on Windows 11: ``padbridge camera``.
 
-Windows' camera service loads PadBridge's DLL (packaging/windows/camera) for an app that uses one
+Windows' camera service loads Konkatter's DLL (packaging/windows/camera) for an app that uses one
 of the cameras. The DLL takes the pictures from a pipe of this process, and holds it open exactly
 while the app looks. The cameras are there as long as this process is. Its stdin and stdout are
 those of the Linux side, in padbridge.camera.
@@ -30,7 +30,7 @@ WHO = "D:P(A;;GA;;;OW)(A;;GR;;;LS)(A;;GR;;;SY)"
 PICTURE = WIDTH * HEIGHT * 3 // 2
 BLACK = bytes([16]) * (WIDTH * HEIGHT) + bytes([128]) * (WIDTH * HEIGHT // 2)
 STALE = 0.9  # seconds without a picture until the camera is black
-REPEAT = 0.25  # also how soon PadBridge notices that an app has stopped looking
+REPEAT = 0.25  # also how soon Konkatter notices that an app has stopped looking
 OWN_AGAIN = 5.0
 RAW = camera.RAW.replace("YUY2", "NV12")
 
@@ -174,7 +174,7 @@ def start_media() -> None:
 
 
 def is_own(name: str) -> bool:
-    """A camera of this PC, and not one that a program made, such as PadBridge's."""
+    """A camera of this PC, and not one that a program made, such as Konkatter's."""
     return not name.startswith(tuple(NAMES.values())) and "virtual camera" not in name.lower()
 
 

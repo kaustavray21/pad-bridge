@@ -65,7 +65,7 @@ private val typography = Typography().run {
     )
 }
 
-/** Material You colours from the wallpaper (Android 12+), else PadBridge's blue. */
+/** Material You colours from the wallpaper (Android 12+), else Konkatter's blue. */
 @Composable
 fun PadBridgeTheme(choice: ThemeChoice = ThemeChoice.SYSTEM, content: @Composable () -> Unit) {
     val dark = choice.isDark(isSystemInDarkTheme())

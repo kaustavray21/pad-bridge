@@ -76,8 +76,8 @@ fun connectionLabel(state: ConnectionState, waitingFor: String? = null): String 
 /** Title and advice while no new PC is listed. */
 fun searchHint(wifi: Boolean, search: SearchState): Pair<String, String> = when {
     !wifi -> "No Wi-Fi" to "Connect this device to the PC's network, or plug in a USB cable."
-    search == SearchState.IDLE -> "Looking for a new PC?" to "On the PC, open PadBridge and turn on Wireless in Settings. Then tap Search here."
+    search == SearchState.IDLE -> "Looking for a new PC?" to "On the PC, open Konkatter and turn on Wireless in Settings. Then tap Search here."
     search == SearchState.SEARCHING -> "Searching…" to "This takes up to 30 seconds."
-    else -> "No other PC found" to "On the PC, open PadBridge and turn on Wireless in Settings. Both must be on the same network; " +
+    else -> "No other PC found" to "On the PC, open Konkatter and turn on Wireless in Settings. Both must be on the same network; " +
         "guest and office Wi-Fi often keep devices apart."
 }

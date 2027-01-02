@@ -48,7 +48,7 @@ NARROW = 720
 class Window(QMainWindow):
     def __init__(self, read: Callable[[], HostState] = read_state) -> None:
         super().__init__()
-        self.setWindowTitle("PadBridge")
+        self.setWindowTitle("Konkatter")
         self.setWindowIcon(QIcon(str(theme.ICON)))
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.resize(980, 700)
@@ -65,7 +65,7 @@ class Window(QMainWindow):
         head.setContentsMargins(8, 4, 0, 12)
         logo = QSvgWidget(str(theme.ICON))
         logo.setFixedSize(24, 24)
-        self._brand = w.label("PadBridge", "brand")
+        self._brand = w.label("Konkatter", "brand")
         head.addWidget(logo)
         head.addWidget(self._brand, 1)
         side.addLayout(head)
@@ -221,7 +221,7 @@ class Window(QMainWindow):
         if state.config_error:
             self._banner_text.setText(f"Settings: {state.config_error}")
         else:
-            self._banner_text.setText("Restart PadBridge to use the new settings")
+            self._banner_text.setText("Restart Konkatter to use the new settings")
         self._banner_button.setVisible(not state.config_error and state.active)
         needed = restart_needed(state.snapshot, state.config) and not self.restarting
         self._banner.setVisible(bool(state.config_error) or needed)
@@ -237,14 +237,14 @@ class Window(QMainWindow):
         def then() -> None:
             self.restarting = False
 
-        self.background(work, "PadBridge restarted", then)
+        self.background(work, "Konkatter restarted", then)
 
     def start_stop(self, start: bool) -> None:
         def work() -> str:
             (service.start if start else service.stop)()
             return ""
 
-        self.background(work, "PadBridge started" if start else "PadBridge stopped")
+        self.background(work, "Konkatter started" if start else "Konkatter stopped")
 
     def save(self, changes: dict[str, str | int]) -> None:
         """Save settings, which the host reads when it starts."""

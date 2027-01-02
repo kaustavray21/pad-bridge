@@ -1,7 +1,7 @@
 """Remember where the tablet's virtual monitor sits among the other displays.
 
 Mutter gives every virtual monitor a new serial, so the layout GNOME saves in monitors.xml
-never matches again and each new monitor lands at the far right. PadBridge keeps its own
+never matches again and each new monitor lands at the far right. Konkatter keeps its own
 copy, one arrangement per set of physical displays, and applies it as a *temporary*
 configuration: no confirmation dialog, and no new dead entries in monitors.xml.
 

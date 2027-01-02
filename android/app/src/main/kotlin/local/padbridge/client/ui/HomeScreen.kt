@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import local.padbridge.client.protocol.ConnectionState
 import local.padbridge.client.ui.icons.Devices
 
-/** Home: pick what PadBridge should do, set it up, and start it. */
+/** Home: pick what Konkatter should do, set it up, and start it. */
 @Composable
 fun HomeScreen(ui: AppUi, actions: UiActions) {
     val action = homeAction(ui)
@@ -68,7 +68,7 @@ fun HomeScreen(ui: AppUi, actions: UiActions) {
     }
 }
 
-/** What PadBridge can do: side by side, or below each other on a phone. */
+/** What Konkatter can do: side by side, or below each other on a phone. */
 @Composable
 private fun Modes(ui: AppUi, actions: UiActions) {
     @Composable
@@ -121,7 +121,7 @@ private fun MirrorOptions(ui: AppUi, actions: UiActions) {
     SectionTitle("Show this ${LocalDevice.current} on")
     when {
         ui.connected == null -> Text("Connect to a PC to see its displays.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        !ui.can("video.mirror") -> Text("Update PadBridge on the PC to mirror.")
+        !ui.can("video.mirror") -> Text("Update Konkatter on the PC to mirror.")
         ui.displays.isEmpty() -> Text("The PC has no display to show it on.")
         else -> DisplayChooser(ui.displays, ui.chosenDisplay?.id) { actions.selectDisplay(it) }
     }
@@ -139,7 +139,7 @@ private fun SecondScreenOptions(ui: AppUi, actions: UiActions) {
     SectionTitle("Give this display its own Android desktop")
     when {
         ui.connected == null -> Text("Connect to a PC to see its displays.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        !ui.can("display.second_screen") -> Text("Update PadBridge on the PC for the second screen.")
+        !ui.can("display.second_screen") -> Text("Update Konkatter on the PC for the second screen.")
         ui.displays.isEmpty() -> Text("The PC has no display to show it on.")
         else -> DisplayChooser(ui.displays, ui.chosenDisplay?.id) { actions.selectDisplay(it) }
     }
@@ -175,7 +175,7 @@ enum class LeadsTo { MODE, DEVICES, WIRELESS_DEBUGGING }
 fun homeAction(ui: AppUi): HomeAction {
     if (ui.connected == null) {
         if (ui.waitingFor != null && ui.state !is ConnectionState.AuthFailed) {
-            return HomeAction(CHOOSE_ANOTHER, "Waiting for ${ui.waitingFor}. It connects as soon as PadBridge runs there.", leadsTo = LeadsTo.DEVICES)
+            return HomeAction(CHOOSE_ANOTHER, "Waiting for ${ui.waitingFor}. It connects as soon as Konkatter runs there.", leadsTo = LeadsTo.DEVICES)
         }
         val hint = when (ui.state) {
             ConnectionState.NotPaired -> "Pair a PC first, over Wi-Fi or a USB cable."

@@ -19,7 +19,7 @@ object TestTls {
         try {
             val process = ProcessBuilder(
                 File(System.getProperty("java.home"), "bin/keytool").path, "-genkeypair", "-alias", "id",
-                "-keyalg", "EC", "-groupname", "secp256r1", "-dname", "CN=PadBridge", "-storetype", "PKCS12",
+                "-keyalg", "EC", "-groupname", "secp256r1", "-dname", "CN=Konkatter", "-storetype", "PKCS12",
                 "-keystore", file.path, "-storepass", String(password),
             ).redirectErrorStream(true).start()
             check(process.waitFor(30, TimeUnit.SECONDS) && process.exitValue() == 0) { process.inputStream.reader().readText() }

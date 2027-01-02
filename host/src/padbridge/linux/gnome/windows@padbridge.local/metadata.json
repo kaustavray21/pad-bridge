@@ -1,7 +1,7 @@
 {
   "uuid": "windows@padbridge.local",
-  "name": "PadBridge window finder",
-  "description": "Tells PadBridge whether an app that uses the camera is on the tablet. It shares no titles and no contents.",
+  "name": "Konkatter window finder",
+  "description": "Tells Konkatter whether an app that uses the camera is on the tablet. It shares no titles and no contents.",
   "shell-version": ["48", "49", "50"],
   "url": "https://github.com/kaustavray21/pad-bridge"
 }

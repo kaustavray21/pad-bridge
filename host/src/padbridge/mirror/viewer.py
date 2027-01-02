@@ -216,7 +216,7 @@ def run(
     bus.add_signal_watch()
     bus.connect("message", on_bus)
 
-    # GNOME may put the window elsewhere: when a monitor layout changes (PadBridge removes the
+    # GNOME may put the window elsewhere: when a monitor layout changes (Konkatter removes the
     # tablet's virtual monitor right after a mirror starts), fullscreen windows can be moved
     # to the primary monitor. Watch where it really is and ask for the right monitor again.
     placement = {"retries": 0, "pending": False}

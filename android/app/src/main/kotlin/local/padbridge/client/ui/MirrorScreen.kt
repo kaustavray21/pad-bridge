@@ -37,6 +37,6 @@ fun MirrorScreen(ui: AppUi, actions: UiActions) {
 
 private fun mirrorStatus(run: MirrorRun): String = when (run.status?.state) {
     null, "starting" -> "Starting the window on the PC…"
-    "showing" -> "On screen now. Leave PadBridge to use your apps; they appear there."
+    "showing" -> "On screen now. Leave Konkatter to use your apps; they appear there."
     else -> run.status.detail.ifEmpty { run.status.state }
 }

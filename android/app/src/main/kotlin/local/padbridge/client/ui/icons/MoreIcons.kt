@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// The Material icons PadBridge uses that are not in the small core library, copied from
+// The Material icons Konkatter uses that are not in the small core library, copied from
 // material-icons-extended 1.7.6. That library holds thousands more and made builds take minutes.
 package local.padbridge.client.ui.icons
 

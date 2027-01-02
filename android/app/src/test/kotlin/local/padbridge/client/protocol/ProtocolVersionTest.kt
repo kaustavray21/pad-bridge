@@ -20,13 +20,13 @@ class ProtocolVersionTest {
 
     @Test
     fun majorVersionMatchesSpec() {
-        assertTrue(spec.startsWith("# PadBridge protocol v${ProtocolVersion.MAJOR}"))
+        assertTrue(spec.startsWith("# Konkatter protocol v${ProtocolVersion.MAJOR}"))
     }
 
     @Test
     fun statusTextShowsVersions() {
         val text = MainActivity.statusText("0.1.0-dev", ConnectionState.NotPaired)
-        assertTrue(text.contains("PadBridge 0.1.0-dev"))
+        assertTrue(text.contains("Konkatter 0.1.0-dev"))
         assertTrue(text.contains("protocol 1.10"))
         assertTrue(text.contains("then Devices"))
     }

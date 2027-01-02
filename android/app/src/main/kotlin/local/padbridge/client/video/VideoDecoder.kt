@@ -195,7 +195,7 @@ class VideoDecoder(
     }
 
     private companion object {
-        const val TAG = "PadBridge"
+        const val TAG = "Konkatter"
         // A keyframe request replays the host's whole cached GOP (up to ~60 units at 30 fps,
         // 2 s keyframe interval) in one burst; the queue must hold it or every replay overflows.
         const val QUEUE_CAPACITY = 240

@@ -23,7 +23,7 @@ SHARING_RETRIES = 40
 
 
 def state_dir() -> Path:
-    """Where PadBridge keeps its keys and choices, out of reach of other users."""
+    """Where Konkatter keeps its keys and choices, out of reach of other users."""
     return _base("XDG_STATE_HOME", "LOCALAPPDATA", ".local/state")
 
 
@@ -93,18 +93,18 @@ def tls_context() -> ssl.SSLContext:
 
 
 def self_command(*args: str) -> list[str]:
-    """Runs PadBridge again as another process."""
+    """Runs Konkatter again as another process."""
     program = str(Path(sys.executable).with_name(python_name())) if WINDOWS else sys.executable
     return [program, "-m", "padbridge", *args]
 
 
 def packaged() -> bool:
     """Whether this is the installed Windows app and not a copy of the source."""
-    return WINDOWS and (Path(sys.executable).parent.parent / "PadBridge.exe").exists()
+    return WINDOWS and (Path(sys.executable).parent.parent / "Konkatter.exe").exists()
 
 
 def python_name() -> str:
-    """The program behind everything PadBridge runs on Windows. The window and the host must be
+    """The program behind everything Konkatter runs on Windows. The window and the host must be
     the same one: Windows Firewall asks about a program, and the user answers for both."""
     return "pythonw.exe" if packaged() else "python.exe"
 
@@ -127,7 +127,7 @@ def own_gstreamer_list(environment: MutableMapping[str, str]) -> None:
 
 
 def find_adb() -> str:
-    """adb on the PATH, else where Windows usually has it: with PadBridge or the Android SDK."""
+    """adb on the PATH, else where Windows usually has it: with Konkatter or the Android SDK."""
     if WINDOWS and not shutil.which("adb"):
         sdk = Path(os.environ.get("LOCALAPPDATA", "")) / "Android/Sdk"
         for folder in (Path(sys.executable).parent, data_dir(), sdk):

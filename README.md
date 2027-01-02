@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/readme/hero.jpg" alt="PadBridge: an Android tablet as a screen for Ubuntu and Windows" width="100%">
+  <img src="docs/images/readme/hero.jpg" alt="Konkatter: an Android tablet as a screen for Ubuntu and Windows" width="100%">
 </p>
 
 <p align="center">
@@ -7,20 +7,22 @@
   <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11-0078D4">
   <img alt="Android 12 or later" src="https://img.shields.io/badge/Android-12%2B-3DDC84?logo=android&logoColor=white">
   <img alt="Tests" src="https://github.com/kaustavray21/pad-bridge/actions/workflows/tests.yml/badge.svg?branch=main">
-  <img alt="All rights reserved" src="https://img.shields.io/badge/license-all%20rights%20reserved-555">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
 <p align="center">
   <b>Turn an Android tablet into a touch screen for your PC, over USB or Wi-Fi.</b><br>
-  One Android app for both systems, and a PadBridge app for Ubuntu and one for Windows.
+  One Android app for both systems, and a Konkatter app for Ubuntu and one for Windows.
 </p>
+
+> Konkatter was first called PadBridge. Its commands, folders, and some pictures still have that name.
 
 <p align="center">
   <a href="#three-ways-to-use-it">What it does</a> ·
   <a href="#camera-keyboard-and-voice">Camera, keyboard, voice</a> ·
   <a href="#the-android-app">Android app</a> ·
-  <a href="#padbridge-for-ubuntu">Ubuntu app</a> ·
-  <a href="#padbridge-for-windows">Windows app</a> ·
+  <a href="#konkatter-for-ubuntu">Ubuntu app</a> ·
+  <a href="#konkatter-for-windows">Windows app</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#without-the-cable">Without the cable</a> ·
   <a href="#privacy">Privacy</a> ·
@@ -62,7 +64,7 @@ stays free for something else.
 
 ## Why it is easier than paid second-screen apps
 
-| | With PadBridge |
+| | With Konkatter |
 |---|---|
 | **Nothing to buy or sign up for** | No account, subscription, ads, or in-app purchases. Some paid apps use a [subscription](https://www.duetdisplay.com/inapp/android-pricing), and some a [separate hardware dongle](https://help.astropad.com/article/157-system-requirements) |
 | **One app does it all** | Second monitor with touch, mirroring to a TV, a separate Android desktop, camera, keyboard, voice typing, and sound in both directions |
@@ -77,16 +79,16 @@ stays free for something else.
 
 ## Privacy
 
-**PadBridge shares your data with nobody.** Your screen, touches, typing, sound, and camera go directly
+**Konkatter shares your data with nobody.** Your screen, touches, typing, sound, and camera go directly
 between your tablet and your PC, over your USB cable or your own network.
 
 - **No cloud server.** The two devices talk to each other, not through a service.
 - **No account.** There is nothing to sign in to.
 - **No telemetry, analytics, or ads.** The code contains none, and no library for them.
-- **Encrypted over Wi-Fi.** PadBridge's connection uses TLS, and the tablet checks the PC's certificate.
+- **Encrypted over Wi-Fi.** Konkatter's connection uses TLS, and the tablet checks the PC's certificate.
 - **Only devices that you paired.** Each pairing has its own secret key, which stays on your two devices.
 - **You control the camera.** It is off until you choose it. With Automatic, it runs only while an app on the PC
-  uses it. PadBridge does not record it.
+  uses it. Konkatter does not record it.
 - **What you type is never logged.**
 - **Wireless is your choice.** While it is on, the PC and the app announce their names on the local network, so
   that they can find each other.
@@ -97,7 +99,7 @@ between your tablet and your PC, over your USB cable or your own network.
   turns your speech into text, online or on the device, under its own privacy terms.
 - **Two optional downloads** come from GitHub: scrcpy's server for Second screen, and the monitor driver on
   Windows. Both are checked by checksum. They fetch files and send none of yours.
-- **Apps that you use through PadBridge,** such as a video call or a website, work with your data as they
+- **Apps that you use through Konkatter,** such as a video call or a website, work with your data as they
   always do.
 
 ---
@@ -112,15 +114,15 @@ Google Meet and other apps on the PC can use the tablet's camera. The PC gets tw
 
 | Choose in the app | What it shows |
 |---|---|
-| **PadBridge Camera** | The tablet's camera while the app's window is on the tablet, and the PC's own camera otherwise. It changes within about two seconds of moving the window |
-| **PadBridge Tablet** | Always the tablet's camera |
+| **Konkatter Camera** | The tablet's camera while the app's window is on the tablet, and the PC's own camera otherwise. It changes within about two seconds of moving the window |
+| **Konkatter Tablet** | Always the tablet's camera |
 
 On the tablet, choose **Automatic** under "Camera for the PC", and its front camera turns on only while
 an app uses it. **Front** and **Back** keep that camera on.
 
 <p align="center"><img src="docs/images/readme/camera.png" alt="Camera for the PC: Off, Automatic, Front, Back" width="560"></p>
 
-[Set it up once](#set-up-the-camera) on the PC, and keep PadBridge open on the tablet during the call.
+[Set it up once](#set-up-the-camera) on the PC, and keep Konkatter open on the tablet during the call.
 
 ### ⌨️ A keyboard for one hand
 
@@ -182,7 +184,7 @@ to another PC to change it. A PC can only ask; the answer is given on the tablet
 
 ---
 
-## PadBridge for Ubuntu
+## Konkatter for Ubuntu
 
 A GNOME app for the pages you need now and then. The work is done by a background service that starts
 when you log in, so a paired tablet connects without opening anything.
@@ -190,7 +192,7 @@ when you log in, so a paired tablet connects without opening anything.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/ubuntu-devices-dark.png">
-    <img src="docs/images/readme/ubuntu-devices-light.png" alt="PadBridge for Ubuntu, Devices page" width="820">
+    <img src="docs/images/readme/ubuntu-devices-light.png" alt="Konkatter for Ubuntu, Devices page" width="820">
   </picture>
 </p>
 
@@ -210,14 +212,14 @@ one. PipeWire captures it, and the graphics chip encodes the video.
 
 ---
 
-## PadBridge for Windows
+## Konkatter for Windows
 
 The same pages in the style of Windows 11, with an icon in the notification area.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/windows-devices-dark.png">
-    <img src="docs/images/windows-devices-light.png" alt="PadBridge for Windows, Devices page" width="820">
+    <img src="docs/images/windows-devices-light.png" alt="Konkatter for Windows, Devices page" width="820">
   </picture>
 </p>
 
@@ -234,7 +236,7 @@ The same pages in the style of Windows 11, with an icon in the notification area
 
 **How it works for you**
 
-1. **Open PadBridge** from the Start menu. Closing the window leaves it running next to the clock.
+1. **Open Konkatter** from the Start menu. Closing the window leaves it running next to the clock.
 2. **Install the extra monitor** once under Settings, for Extend.
 3. **Pair the tablet** on the Devices page, by cable or over Wi-Fi.
 4. **Choose what to do on the tablet.** The large card on the Devices page shows what is going on, how
@@ -243,7 +245,7 @@ The same pages in the style of Windows 11, with an icon in the notification area
 <p align="center"><img src="docs/images/readme/windows-extend.gif" alt="Drawing in Paint on the tablet by touch" width="588"></p>
 
 **Behind it:** Extend needs an extra monitor, which comes from the free
-[Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver). PadBridge installs
+[Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver). Konkatter installs
 it after asking you. Mirror and Second screen work without it.
 
 ---
@@ -263,7 +265,7 @@ sudo apt install adb python3-venv python3-gi python3-cryptography pipewire-bin w
   gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav
 
 git clone https://github.com/kaustavray21/pad-bridge.git && cd pad-bridge
-make install          # adds PadBridge to your apps and starts it at login
+make install          # adds Konkatter to your apps and starts it at login
 make display-server   # once, for Second screen
 ```
 
@@ -280,7 +282,7 @@ py -3.13 -m venv .venv
 .venv\Scripts\python packaging\windows\build.py --install
 ```
 
-Then open PadBridge from the Start menu and install the extra monitor and the
+Then open Konkatter from the Start menu and install the extra monitor and the
 camera under Settings. More in
 [host/README.md](host/README.md#windows).
 
@@ -297,7 +299,7 @@ make android-install
 ```
 
 On Windows, in the `android` folder: `.\gradlew.bat assembleOptimised`, then Settings > Android app >
-Install in PadBridge. To use the tablet with both PCs, build the app with the same signing key on both.
+Install in Konkatter. To use the tablet with both PCs, build the app with the same signing key on both.
 
 </details>
 
@@ -305,20 +307,20 @@ Install in PadBridge. To use the tablet with both PCs, build the app with the sa
 
 | Over USB | Over Wi-Fi |
 |---|---|
-| Connect the cable, and click **Pair over USB** in PadBridge on the PC. No code is needed. | Turn on **Wireless** in PadBridge on the PC. On the tablet, open Devices, tap **Search**, then **Pair**, and compare the code on both screens. |
+| Connect the cable, and click **Pair over USB** in Konkatter on the PC. No code is needed. | Turn on **Wireless** in Konkatter on the PC. On the tablet, open Devices, tap **Search**, then **Pair**, and compare the code on both screens. |
 
 ### Set up the camera
 
 - **Ubuntu:** run `.venv/bin/python -m padbridge camera-setup`, then the `sudo` command that it prints, and
   restart the PC once. It uses the kernel module `v4l2loopback`, and adds a small GNOME extension that only
-  tells PadBridge which monitor an app's window is on. Browsers and GNOME's Camera app find both cameras.
-- **Windows:** in PadBridge, open Settings and install **Camera of the device**. Windows asks for permission
+  tells Konkatter which monitor an app's window is on. Browsers and GNOME's Camera app find both cameras.
+- **Windows:** in Konkatter, open Settings and install **Camera of the device**. Windows asks for permission
   once.
 
 ### Without the cable
 
 1. **Use the same Wi-Fi.** Check that both devices show the same network name.
-2. **Turn on Wireless** in PadBridge's Settings on the PC. On Windows, also allow it in the firewall there.
+2. **Turn on Wireless** in Konkatter's Settings on the PC. On Windows, also allow it in the firewall there.
 3. **Pull out the cable.** A paired tablet connects by itself and says "Connected over Wi-Fi".
 
 Extend, Mirror, the camera, the keyboard, and voice typing need nothing more.
@@ -330,7 +332,7 @@ Wireless debugging (Android 11 or later):
 
 1. On the tablet, open Settings > Developer options, turn on **Wireless debugging**, and allow this network.
    Do this once for each network.
-2. If you allowed this PC over USB once, that is all. PadBridge finds the tablet, and closes the
+2. If you allowed this PC over USB once, that is all. Konkatter finds the tablet, and closes the
    connection when the tablet disconnects.
 
 To use adb yourself, run `adb connect` with the address and port from that page. A PC that was never
@@ -414,6 +416,7 @@ make help     # all commands
 
 ## License
 
-Copyright (c) 2026-2027 Kaustav Kumar Sinha Ray. All rights reserved; see [LICENSE](LICENSE). The
-Material icons in `android/app/src/main/kotlin/local/padbridge/client/ui/icons/MoreIcons.kt` and the
-Gradle wrapper are under the Apache License 2.0.
+Konkatter is free to use, change, and share under the [MIT License](LICENSE). Copyright (c) 2026-2027
+Kaustav Kumar Sinha Ray. The "K" in the icon is from the font
+[Audiowide](https://fonts.google.com/specimen/Audiowide) (SIL Open Font License 1.1). The Material
+icons in `android/app/src/main/kotlin/local/padbridge/client/ui/icons/MoreIcons.kt` and the Gradle wrapper are under the Apache License 2.0.

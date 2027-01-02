@@ -20,7 +20,7 @@ build/
 *.iml
 .DS_Store
 
-# Local PadBridge state and secrets
+# Local Konkatter state and secrets
 .env
 *.pem
 *.key

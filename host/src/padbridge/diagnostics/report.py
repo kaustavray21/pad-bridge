@@ -35,7 +35,7 @@ def _row(label: str, state: str, detail: str = "") -> str:
 def format_report(
     snapshot: dict[str, Any] | None, *, running: bool, offline: dict[str, Any]
 ) -> str:
-    header = f"PadBridge host {__version__} (protocol {PROTOCOL_MAJOR}.{PROTOCOL_MINOR})"
+    header = f"Konkatter host {__version__} (protocol {PROTOCOL_MAJOR}.{PROTOCOL_MINOR})"
     if running and snapshot is None:
         return f"{header} — starting"
     if snapshot is None or not running:

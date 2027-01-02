@@ -1,12 +1,12 @@
-// PadBridge.exe: starts the window with the Python that lies beside it.
+// Konkatter.exe: starts the window with the Python that lies beside it.
 using System;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("PadBridge")]
-[assembly: AssemblyProduct("PadBridge")]
+[assembly: AssemblyTitle("Konkatter")]
+[assembly: AssemblyProduct("Konkatter")]
 
 static class Launcher
 {
@@ -14,7 +14,7 @@ static class Launcher
     static int Main(string[] args)
     {
         string home = AppDomain.CurrentDomain.BaseDirectory;
-        // Not `home`: adb keeps the folder it is started in, and then PadBridge cannot be updated.
+        // Not `home`: adb keeps the folder it is started in, and then Konkatter cannot be updated.
         string data = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PadBridge");
         string module = args.Length > 0 && args[0] == "--uninstall"
@@ -32,7 +32,7 @@ static class Launcher
         }
         catch (Exception e)
         {
-            MessageBox.Show("PadBridge could not start. Install it again.\n\n" + e.Message, "PadBridge");
+            MessageBox.Show("Konkatter could not start. Install it again.\n\n" + e.Message, "Konkatter");
             return 1;
         }
     }

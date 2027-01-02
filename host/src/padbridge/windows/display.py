@@ -1,6 +1,6 @@
 """The virtual monitor: the installed display driver's screen, in use only while wanted.
 
-The driver keeps one monitor. PadBridge adds it to the desktop when a tablet comes and takes
+The driver keeps one monitor. Konkatter adds it to the desktop when a tablet comes and takes
 it out again afterwards, which needs no administrator rights.
 """
 
@@ -25,7 +25,7 @@ from padbridge.windows.touch import WindowsTouch
 
 log = logging.getLogger("padbridge.display")
 
-NOT_INSTALLED = "the virtual display driver is not installed; open PadBridge, then Settings"
+NOT_INSTALLED = "the virtual display driver is not installed; open Konkatter, then Settings"
 
 
 def physical_outputs(read: Callable[[], list[Screen]] = screens.screens) -> list[Output]:

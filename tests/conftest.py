@@ -18,7 +18,7 @@ def repo_root() -> Path:
 
 @pytest.fixture(autouse=True)
 def real_desktop_stays(monkeypatch):
-    """A host that a test starts must not take away the monitor of the PadBridge in use."""
+    """A host that a test starts must not take away the monitor of the Konkatter in use."""
     if sys.platform == "win32":
         from padbridge.windows import display
 

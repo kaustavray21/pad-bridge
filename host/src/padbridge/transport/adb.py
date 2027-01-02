@@ -1,4 +1,4 @@
-"""Thin wrapper around the adb CLI. Only ever touches PadBridge's own reverse rule."""
+"""Thin wrapper around the adb CLI. Only ever touches Konkatter's own reverse rule."""
 
 from __future__ import annotations
 
@@ -134,7 +134,7 @@ class Adb:
         self._run("forward", f"tcp:{local_port}", remote)
 
     def remove_forward(self, local_port: int) -> None:
-        # Only PadBridge's own rule; the rule may already be gone (device unplugged).
+        # Only Konkatter's own rule; the rule may already be gone (device unplugged).
         with contextlib.suppress(AdbError):
             self._run("forward", "--remove", f"tcp:{local_port}")
 

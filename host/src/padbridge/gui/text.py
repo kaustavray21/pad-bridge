@@ -15,7 +15,7 @@ def summary(snapshot: dict[str, Any] | None, service_active: bool) -> list[tuple
     """(label, state, detail) rows for the diagnostics page."""
     if snapshot is None:
         state = "starting" if service_active else "stopped"
-        return [("Host", state, "Start PadBridge to use the tablet")]
+        return [("Host", state, "Start Konkatter to use the tablet")]
     rows = [("Host", "running", f"pid {snapshot.get('pid')}")]
     session = snapshot.get("session")
     if session:
@@ -42,7 +42,7 @@ def wireless_subtitle(snapshot: dict[str, Any] | None, on: bool, port: int) -> s
         return f"On at {detail}. If a firewall is active, allow TCP port {port}"
     if state.get("state") == "failed":
         return f"Not working: {detail}"
-    return detail or "On once PadBridge is running"
+    return detail or "On once Konkatter is running"
 
 
 def display_status(snapshot: dict[str, Any] | None, service_active: bool) -> tuple[str, str]:
@@ -50,7 +50,7 @@ def display_status(snapshot: dict[str, Any] | None, service_active: bool) -> tup
     if snapshot is None:
         if service_active:
             return "Starting", "The screen is ready in a moment"
-        return "PadBridge is stopped", "Start it in Settings to use a device as a screen"
+        return "Konkatter is stopped", "Start it in Settings to use a device as a screen"
     session = snapshot.get("session")
     client = (session or {}).get("client") or {}
     name = client.get("name") or client.get("model") or "The device"
@@ -115,11 +115,11 @@ def search_hint(error: str, wireless_on: bool, state: str = FINISHED) -> tuple[s
     if not wireless_on:
         return "Nothing nearby", "Turn on Wireless in Settings to connect without a cable."
     if state == IDLE:
-        return "Looking for a new device?", "Open PadBridge on it, then click Search here."
+        return "Looking for a new device?", "Open Konkatter on it, then click Search here."
     if state == SEARCHING:
-        return "Searching…", "Open PadBridge on the device. This takes up to 30 seconds."
+        return "Searching…", "Open Konkatter on the device. This takes up to 30 seconds."
     return (
         "Nothing new nearby",
-        "Open PadBridge on the device. Both must be on the same network; "
+        "Open Konkatter on the device. Both must be on the same network; "
         "guest and office Wi-Fi often keep devices apart.",
     )

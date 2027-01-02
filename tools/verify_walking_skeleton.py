@@ -156,7 +156,7 @@ async def key_is_refused(port: int, key_id: str, key: bytes) -> bool:
 
 
 def decoder_starts(adb: Adb) -> list[str]:
-    log = adb._run("logcat", "-d", "-v", "time", "-s", "PadBridge:I")
+    log = adb._run("logcat", "-d", "-v", "time", "-s", "Konkatter:I")
     return [line for line in log.splitlines() if "decoder started" in line]
 
 

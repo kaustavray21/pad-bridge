@@ -41,7 +41,7 @@ def start_stop(window: Window, start: bool) -> None:
             return ""
         return run("systemctl", "--user", "start" if start else "stop", service.UNIT_NAME)
 
-    window.background(work, "PadBridge started" if start else "PadBridge stopped")
+    window.background(work, "Konkatter started" if start else "Konkatter stopped")
 
 
 class SettingsPage(Adw.PreferencesPage):
@@ -54,7 +54,7 @@ class SettingsPage(Adw.PreferencesPage):
 
         general = Adw.PreferencesGroup(title="General")
         self._start = button("Start", lambda: start_stop(window, not self._active))
-        self._host = row("PadBridge", "", self._start)
+        self._host = row("Konkatter", "", self._start)
         general.add(self._host)
         self._login = Adw.SwitchRow(
             title="Start at login", subtitle="Paired devices connect as soon as you log in"
@@ -81,7 +81,7 @@ class SettingsPage(Adw.PreferencesPage):
         )
         install.set_sensitive(built)
         note = "Install or update it over USB" if built else "Build it first"
-        app.add(row("PadBridge for Android", note, install))
+        app.add(row("Konkatter for Android", note, install))
         self.add(app)
 
     def show_state(self, state: HostState) -> None:
@@ -129,7 +129,7 @@ class DiagnosticsPage(Adw.PreferencesPage):
         self._rows: dict[str, Adw.ActionRow] = {}
         self.add(self._group)
         logs = Adw.PreferencesGroup(title="Logs")
-        logs.add(row("Recent messages", "From the PadBridge host", button("View", self._on_logs)))
+        logs.add(row("Recent messages", "From the Konkatter host", button("View", self._on_logs)))
         self.add(logs)
 
     def show_state(self, state: HostState) -> None:

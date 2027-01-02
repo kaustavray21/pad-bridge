@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QApplication
 
 from padbridge.windows.gui import frame
 
-ICON = Path(__file__).with_name("icon.svg")
+ICON = Path(__file__).parents[2] / "gui" / "icon.svg"
 GLYPH_FONTS = ["Segoe Fluent Icons", "Segoe MDL2 Assets"]
 
 

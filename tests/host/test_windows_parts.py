@@ -118,7 +118,7 @@ def test_the_capture_asks_for_the_size_and_the_bitrate(encoder):
 
 
 def test_stopping_waits_for_a_host_that_is_still_starting(monkeypatch):
-    answers = ["the PadBridge host is not running", ""]
+    answers = ["the Konkatter host is not running", ""]
     running = [True, True, True, False]
     monkeypatch.setattr(service, "is_active", lambda: running.pop(0))
     monkeypatch.setattr(service, "run_command", lambda *_: answers.pop(0))
@@ -159,7 +159,7 @@ def test_the_installed_window_and_host_are_one_program_for_the_firewall(tmp_path
     monkeypatch.setattr(sys, "executable", str(python))
     monkeypatch.setattr(sys, "_base_executable", str(python))
     assert platform.self_command("run")[0].endswith("python.exe")  # from the source
-    (tmp_path / "PadBridge.exe").touch()
+    (tmp_path / "Konkatter.exe").touch()
     assert platform.self_command("run")[0] == str(python)
     assert setup.firewall_program().lower() == str(python.resolve()).lower()
 

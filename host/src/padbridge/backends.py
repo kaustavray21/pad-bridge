@@ -1,4 +1,4 @@
-"""The parts that talk to the desktop, for the system PadBridge runs on.
+"""The parts that talk to the desktop, for the system Konkatter runs on.
 
 Both sides offer the same names, so only this module asks which system it is.
 """

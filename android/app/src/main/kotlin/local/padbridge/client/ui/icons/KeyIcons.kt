@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
-/** PadBridge's own drawings for its keyboard. */
+/** Konkatter's own drawings for its keyboard. */
 object KeyIcons {
     val Shift by lazy { line("Shift", "M12 4 L4.5 12 H8.5 V19 H15.5 V12 H19.5 Z") }
     val CapsLock by lazy { line("CapsLock", "M12 2.5 L4.5 10.5 H8.5 V16.5 H15.5 V10.5 H19.5 Z M8.5 20.5 H15.5") }

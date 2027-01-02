@@ -156,7 +156,7 @@ private fun TypedAddress(actions: UiActions) {
     var typed by rememberSaveable { mutableStateOf("") }
     val address = HostAddress.parse(typed)
     val go = { address?.let(actions::pairWith) ?: Unit }
-    Text("Type the address that the PC shows in PadBridge, under Settings > Wireless.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Type the address that the PC shows in Konkatter, under Settings > Wireless.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
             typed, { typed = it }, Modifier.weight(1f), label = { Text("Address") }, placeholder = { Text("192.168.1.4") }, singleLine = true,
@@ -199,7 +199,7 @@ private fun PairingDialog(pairing: PairingState, actions: UiActions) {
                     is PairingState.Paired -> Text("It connects by itself from now on.")
                     is PairingState.Failed -> {
                         Text(pairing.reason)
-                        Text("The PC must be waiting: open PadBridge there, then Devices, and click Pair.")
+                        Text("The PC must be waiting: open Konkatter there, then Devices, and click Pair.")
                     }
                 }
             }

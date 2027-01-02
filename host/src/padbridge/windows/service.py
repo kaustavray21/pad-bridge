@@ -55,6 +55,19 @@ def set_at_login(on: bool) -> None:
                 winreg.DeleteValue(key, UNIT_NAME)
 
 
+def keep_at_login(program: Path) -> None:
+    """After an update: the program had another name before the app was renamed."""
+    with contextlib.suppress(OSError):
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+            command = winreg.QueryValueEx(key, UNIT_NAME)[0]
+        if command == subprocess.list2cmdline(
+            [str(program.with_name("PadBridge.exe")), "--hidden"]
+        ):
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+                renamed = subprocess.list2cmdline([str(program), "--hidden"])
+                winreg.SetValueEx(key, UNIT_NAME, 0, winreg.REG_SZ, renamed)
+
+
 def recent_log(lines: int = 200) -> str:
     try:
         with log_path().open("rb") as log:

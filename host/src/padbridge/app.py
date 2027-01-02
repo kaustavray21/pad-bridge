@@ -67,7 +67,7 @@ class ReverseSupervisor:
     """Keeps `adb reverse tcp:<device_port> tcp:<host_port>` in place.
 
     adb drops reverse rules when the cable is unplugged, so the rule is re-added
-    whenever the tablet comes back. Only PadBridge's own rule is ever touched.
+    whenever the tablet comes back. Only Konkatter's own rule is ever touched.
     """
 
     def __init__(self, adb: Adb, device_port: int, host_port: int) -> None:
@@ -115,7 +115,7 @@ def single_instance(lock_path: Path | None = None) -> Iterator[None]:
             if try_lock(fd):
                 break
             if not attempts_left:
-                raise AlreadyRunning("another PadBridge host is already running")
+                raise AlreadyRunning("another Konkatter host is already running")
             time.sleep(0.05)
         os.ftruncate(fd, 0)
         os.write(fd, str(os.getpid()).encode())
@@ -383,7 +383,7 @@ async def run_host(
                     await asyncio.sleep(0.1)
         except TimeoutError:
             return (
-                "the device did not answer; open PadBridge on it, and if it uses another PC, "
+                "the device did not answer; open Konkatter on it, and if it uses another PC, "
                 "choose this one there under Devices"
             )
         finally:

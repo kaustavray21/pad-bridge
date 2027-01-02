@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report host prerequisites for PadBridge. Read-only; never changes system state."""
+"""Report host prerequisites for Konkatter. Read-only; never changes system state."""
 
 from __future__ import annotations
 

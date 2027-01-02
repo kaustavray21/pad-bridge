@@ -1,4 +1,4 @@
-// Answers one question for PadBridge: is the window of these processes on that monitor?
+// Answers one question for Konkatter: is the window of these processes on that monitor?
 import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';

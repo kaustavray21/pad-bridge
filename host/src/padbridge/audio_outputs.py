@@ -5,7 +5,7 @@ Read from ``pw-dump``: every Audio/Sink node, named the way a person would:
 - HDMI/DisplayPort outputs only when something is plugged in (the route is available), and
   named after the monitor whose product matches, e.g. ``Technical Concepts Ltd 42" (TV)``;
 - Bluetooth by device name, the laptop's speaker as ``Laptop speakers``;
-- PadBridge's own sink as ``Tablet speakers``.
+- Konkatter's own sink as ``Tablet speakers``.
 
 The chosen output becomes PipeWire's default with ``wpctl set-default``, which GNOME's
 sound settings show and remember.

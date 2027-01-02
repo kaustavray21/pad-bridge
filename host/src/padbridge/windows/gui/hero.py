@@ -57,13 +57,13 @@ def view(state: HostState) -> View:
         return View(title, detail, BROKEN)
     if not state.known:
         return View("Connect your first device",
-                    "Open PadBridge on it, then pair it with a cable or over Wi-Fi",
+                    "Open Konkatter on it, then pair it with a cable or over Wi-Fi",
                     action="pair")  # fmt: skip
     last = max(state.known, key=lambda d: d.get("last_seen") or "")
     name = last.get("name") or "your device"
     if not last.get("device_id"):  # an old pairing that cannot be called over
-        return View(title, f"Open PadBridge on {name} to use it as a screen")
-    return View(title, f"Open PadBridge on {name}, then connect", action="connect",
+        return View(title, f"Open Konkatter on {name} to use it as a screen")
+    return View(title, f"Open Konkatter on {name}, then connect", action="connect",
                 device=last["key_id"])  # fmt: skip
 
 
@@ -182,7 +182,7 @@ class Hero(w.Card):
         self._title, self._detail = w.label("", "hero", wrap=True), w.label("", "", wrap=True)
         self._facts = QHBoxLayout(spacing=8)
         self._buttons = {
-            "start": [w.button("Start PadBridge", lambda: act("start", None), "primary")],
+            "start": [w.button("Start Konkatter", lambda: act("start", None), "primary")],
             "disconnect": [w.button("Disconnect", lambda: self._for_device(act, "disconnect"))],
             "connect": [w.button("Connect", lambda: self._for_device(act, "connect"), "primary")],
             "pair": [

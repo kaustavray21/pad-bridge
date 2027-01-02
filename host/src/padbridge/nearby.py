@@ -1,4 +1,4 @@
-"""Devices running PadBridge: the paired ones and those seen on the network (PROTOCOL.md §1.2)."""
+"""Devices running Konkatter: the paired ones and those seen on the network (PROTOCOL.md §1.2)."""
 
 from __future__ import annotations
 

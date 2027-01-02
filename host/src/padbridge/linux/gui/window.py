@@ -27,7 +27,7 @@ PAGES = (
 class Window(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application, read: Callable[[], HostState] = read_state) -> None:
         super().__init__(
-            application=app, title="PadBridge", default_width=860, default_height=600,
+            application=app, title="Konkatter", default_width=860, default_height=600,
             width_request=360, height_request=300,
         )  # fmt: skip
         self._pages = [make(self) for _, _, make in PAGES]
@@ -52,7 +52,7 @@ class Window(Adw.ApplicationWindow):
         content.add_top_bar(self._banner)
         self._content = Adw.NavigationPage(title="Devices", child=content)
         self._split = Adw.NavigationSplitView(
-            sidebar=Adw.NavigationPage(title="PadBridge", child=side),
+            sidebar=Adw.NavigationPage(title="Konkatter", child=side),
             content=self._content, min_sidebar_width=220, max_sidebar_width=260,
             show_content=True,
         )  # fmt: skip
@@ -86,7 +86,7 @@ class Window(Adw.ApplicationWindow):
     def _restart(self) -> None:
         self._banner.set_revealed(False)
         self.background(
-            lambda: run("systemctl", "--user", "restart", service.UNIT_NAME), "PadBridge restarted"
+            lambda: run("systemctl", "--user", "restart", service.UNIT_NAME), "Konkatter restarted"
         )
 
     def _show_banner(self, state: HostState) -> None:
@@ -94,7 +94,7 @@ class Window(Adw.ApplicationWindow):
             self._banner.set_title(GLib.markup_escape_text(f"Settings: {state.config_error}"))
             self._banner.set_button_label(None)
         else:
-            self._banner.set_title("Restart PadBridge to use the new settings")
+            self._banner.set_title("Restart Konkatter to use the new settings")
             # Started by hand, it can only be restarted by hand.
             self._banner.set_button_label("Restart" if state.active else None)
         needed = restart_needed(state.snapshot, state.config)

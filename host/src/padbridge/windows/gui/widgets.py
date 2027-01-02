@@ -653,7 +653,7 @@ class Dialog(QDialog):
 
 
 def ask(parent: QWidget, title: str, text: str, action: str, kind: str = "danger") -> bool:
-    dialog = Dialog(parent, "PadBridge")
+    dialog = Dialog(parent, "Konkatter")
     dialog.body.addWidget(label(title, "hero", wrap=True))
     dialog.body.addWidget(label(text, wrap=True))
     cancel = button("Cancel", dialog.reject)

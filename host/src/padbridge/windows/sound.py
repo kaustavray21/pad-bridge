@@ -1,7 +1,7 @@
 """PC sound: outputs, volume, and playing it on the tablet.
 
 Windows has no way to add a speaker without a driver. "Tablet speakers" is therefore a choice
-that PadBridge remembers: the PC's own output is turned down very low, and what it plays is
+that Konkatter remembers: the PC's own output is turned down very low, and what it plays is
 captured, brought back to its real level (loopback.py), and sent to the tablet.
 """
 

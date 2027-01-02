@@ -1,7 +1,7 @@
 """Physical displays that can show the tablet's mirrored screen (PROTOCOL.md §7.5).
 
 Only outputs GNOME is currently using (part of a logical monitor) are listed: a window can
-only go fullscreen on one of those. PadBridge's own virtual monitors (``Meta-*``) are never
+only go fullscreen on one of those. Konkatter's own virtual monitors (``Meta-*``) are never
 listed, since the tablet itself is showing that one.
 """
 

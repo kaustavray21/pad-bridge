@@ -26,7 +26,7 @@ def desktop_warning() -> str:
 
 def prepare_process() -> None:
     be_dpi_aware()
-    leftover.remove()  # of a PadBridge that ended while the PC was locked
+    leftover.remove()  # of a Konkatter that ended while the PC was locked
 
 
 __all__ = [

@@ -59,7 +59,7 @@ def with_wireless(parent: QWidget, window: Window, then: Callable[[], object]) -
         then()
         return
     text = (
-        "Windows Firewall keeps devices on your network away from PadBridge. Windows may ask "
+        "Windows Firewall keeps devices on your network away from Konkatter. Windows may ask "
         "for your permission. Only devices that you pair can use this PC."
     )
     if w.ask(parent, "Let devices reach this PC?", text, "Allow", "primary"):
@@ -269,7 +269,7 @@ class DriverRow(w.Row):
 
     def _install(self) -> None:
         text = (
-            "PadBridge installs the open source Virtual Display Driver. Windows asks for your "
+            "Konkatter installs the open source Virtual Display Driver. Windows asks for your "
             "permission, and the screen may flicker for a moment. You can remove the driver "
             "in Settings."
         )
@@ -308,7 +308,7 @@ class CameraRow(w.Row):
             self.set_detail("Needs Windows 11")
         elif there:
             self.set_detail(
-                "Apps list it as PadBridge Tablet. PadBridge Camera changes to it while the app's "
+                "Apps list it as Konkatter Tablet. Konkatter Camera changes to it while the app's "
                 "window is on the device"
             )
         else:
@@ -457,7 +457,7 @@ class SettingsPage(w.Page):
         self._active = False
         self._name: str | None = None
         self._start = w.button("Start", lambda: window.start_stop(not self._active))
-        self._host = w.Row("PadBridge", "", self._start, icon=w.Glyph(w.POWER))
+        self._host = w.Row("Konkatter", "", self._start, icon=w.Glyph(w.POWER))
         self._login = w.Switch("Start with Windows")
         self._login.flipped.connect(self._on_login)
         self._rename = QLineEdit(maxLength=63)
@@ -489,7 +489,7 @@ class SettingsPage(w.Page):
         self._driver.layout().addWidget(self._remove)
         self._camera = CameraRow(window)
         self.group("Parts", w.Card(
-            w.Row("PadBridge for Android", note, install, icon=w.Glyph(w.PHONE)),
+            w.Row("Konkatter for Android", note, install, icon=w.Glyph(w.PHONE)),
             self._driver,
             self._camera,
         ))  # fmt: skip
@@ -519,8 +519,8 @@ class SettingsPage(w.Page):
             return
         self._firewall.setVisible(not allowed)
         self._firewall_row.set_detail(
-            "Devices on your network can reach PadBridge" if allowed
-            else "Blocks devices on your network. Allow PadBridge to connect without a cable"
+            "Devices on your network can reach Konkatter" if allowed
+            else "Blocks devices on your network. Allow Konkatter to connect without a cable"
         )  # fmt: skip
 
     def _on_rename(self) -> None:

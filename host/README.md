@@ -1,4 +1,4 @@
-# PadBridge host
+# Konkatter host
 
 The PC program, for Ubuntu (GNOME on Wayland) and Windows 11. Most of this page is about Ubuntu; [Windows](#windows) is at the end.
 
@@ -47,7 +47,7 @@ bitrate_kbps = 16000
 encoder = "auto"        # auto | vah264enc | x264enc | openh264enc
 ```
 
-The PadBridge window changes `name`, the size, `fps`, and `bitrate_kbps` in this file and keeps everything else in it. The host reads the file when it starts, so the window offers a restart.
+The Konkatter window changes `name`, the size, `fps`, and `bitrate_kbps` in this file and keeps everything else in it. The host reads the file when it starts, so the window offers a restart.
 
 `bind_host` must be a loopback address; protocol v1 must never listen on a network interface. Pairing keys are never stored in this file.
 
@@ -60,7 +60,7 @@ make android-install            # build the app and install it on the tablet
 ```
 
 - Keys are stored in `~/.local/state/padbridge/pairing-keys.json` (mode 0600). The key is passed to `adb shell am broadcast` once during pairing, so it is briefly visible in the host's process list.
-- Without the cable, the second screen and the tablet's sound use Android's Wireless debugging (Android 11+). Switch it on in the tablet's Developer options; the PC must have been allowed for USB debugging once. PadBridge opens that connection when it is needed and closes it when the tablet disconnects.
+- Without the cable, the second screen and the tablet's sound use Android's Wireless debugging (Android 11+). Switch it on in the tablet's Developer options; the PC must have been allowed for USB debugging once. Konkatter opens that connection when it is needed and closes it when the tablet disconnects.
 - The pairing receiver requires `android.permission.DUMP`, which the ADB shell holds but ordinary apps cannot obtain.
 - `run` only adds and removes its own `tcp:27200` reverse rule (never `--remove-all`) and re-adds it when the tablet is reconnected.
 - If host port 27200 is taken, the host listens on an ephemeral port and maps device port 27200 to it.
@@ -134,7 +134,7 @@ When the virtual monitor is running, the host links a Mutter RemoteDesktop sessi
 journalctl --user -u padbridge -f        # logs
 ```
 
-With the service installed there is nothing to run by hand: when the tablet is plugged in over USB the host sets up `adb reverse`, opens the PadBridge app on the tablet (`launch_tablet_app = true`, `android_package` in the config), creates the virtual monitor, and streams to it. The virtual monitor exists only while the tablet is plugged in; it is removed 10 s after unplugging (a quick replug keeps it). If GNOME removes the monitor on its own, the host recreates it.
+With the service installed there is nothing to run by hand: when the tablet is plugged in over USB the host sets up `adb reverse`, opens the Konkatter app on the tablet (`launch_tablet_app = true`, `android_package` in the config), creates the virtual monitor, and streams to it. The virtual monitor exists only while the tablet is plugged in; it is removed 10 s after unplugging (a quick replug keeps it). If GNOME removes the monitor on its own, the host recreates it.
 
 ## Mirror the tablet to a PC display
 
@@ -173,7 +173,7 @@ notification, or the display or tablet disconnecting).
 ```
 
 Restart the PC after the first setup. The command makes two `v4l2loopback` devices, `/dev/video10`
-("PadBridge Camera") and `/dev/video11` ("PadBridge Tablet"); if the module is missing, install
+("Konkatter Camera") and `/dev/video11` ("Konkatter Tablet"); if the module is missing, install
 `v4l2loopback-dkms`. The host also offers them in PipeWire, for GNOME's Camera app. The pictures of the
 tablet are only decoded while an app reads them.
 
@@ -181,7 +181,7 @@ tablet are only decoded while an app reads them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../docs/images/windows-devices-dark.png">
-  <img src="../docs/images/windows-devices-light.png" alt="PadBridge on Windows, with a tablet as a screen of the PC">
+  <img src="../docs/images/windows-devices-light.png" alt="Konkatter on Windows, with a tablet as a screen of the PC">
 </picture>
 
 Needs Windows 11, 64-bit, Python 3.13, and adb (Android platform-tools, or Android Studio's).
@@ -195,21 +195,21 @@ py -3.13 -m venv .venv
 
 The app has its own Python and appears in the Start menu. Windows' Settings, Apps removes it.
 
-1. **Extra monitor.** In PadBridge, Settings, install the driver. This is the
+1. **Extra monitor.** In Konkatter, Settings, install the driver. This is the
    [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) (MIT), one
    pinned release checked by SHA-256. Windows asks for permission, and a restore point is made
    first if System Restore is on. Mirror and Second screen work without it.
 2. **Camera.** In Settings, install "Camera of the device" to use the tablet's camera in meeting
-   apps. Windows asks for permission once. "PadBridge Tablet" is always the tablet's camera;
-   "PadBridge Camera" shows it while the app's window is on the tablet, and the PC's own camera
+   apps. Windows asks for permission once. "Konkatter Tablet" is always the tablet's camera;
+   "Konkatter Camera" shows it while the app's window is on the tablet, and the PC's own camera
    otherwise. On the tablet, choose Automatic under "Camera for the PC".
 3. **Pair** over USB, or over Wi-Fi with the code.
-4. **Wi-Fi.** Turn on Wireless in Settings, and allow PadBridge in Windows Firewall there.
+4. **Wi-Fi.** Turn on Wireless in Settings, and allow Konkatter in Windows Firewall there.
 5. **New devices** appear after a click on Search, which ends after 30 seconds. Paired devices
    connect without it.
 
 Keys, choices, and `host.log` are in `%LOCALAPPDATA%\PadBridge`, the configuration in
-`%APPDATA%\PadBridge\config.toml`.
+`%APPDATA%\Konkatter\config.toml`.
 
 If the screen stays black after the driver was installed or updated, start Windows in Safe Mode
 and remove "Virtual Display Driver" under Display adapters in Device Manager.

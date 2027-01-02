@@ -53,7 +53,7 @@ class Screen:
     device: str  # \\.\DISPLAY2
     attached: bool  # part of the desktop now
     primary: bool = False
-    virtual: bool = False  # PadBridge's own
+    virtual: bool = False  # Konkatter's own
     x: int = 0
     y: int = 0
     width: int = 0

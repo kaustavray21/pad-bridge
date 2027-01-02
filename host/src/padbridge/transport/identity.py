@@ -58,7 +58,7 @@ def _create(path: Path) -> None:
     except ImportError:
         raise OSError("wireless needs the python3-cryptography package") from None
     key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "PadBridge")])
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "Konkatter")])
     now = datetime.now(UTC)
     cert = (
         x509.CertificateBuilder()

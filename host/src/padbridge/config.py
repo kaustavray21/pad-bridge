@@ -163,7 +163,7 @@ def save_settings(changes: dict[str, str | int], path: Path | None = None) -> Co
         text = "\n".join(lines) + "\n"
         # Editing lines cannot handle every way to write TOML, so check what came out.
         if tomllib.loads(text) != wanted:
-            raise ConfigError(f"{path} is written in a way PadBridge cannot change; edit it there")
+            raise ConfigError(f"{path} is written in a way Konkatter cannot change; edit it there")
         config = _build(Config, wanted, "").validate()
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_name(f"{path.name}.{os.getpid()}")

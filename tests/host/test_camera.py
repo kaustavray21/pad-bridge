@@ -135,13 +135,24 @@ async def test_a_pc_without_the_camera_says_so(rig):
 
 
 def test_the_devices_are_found_by_their_names(tmp_path):
-    for name, label in (("video0", "HP HD Camera"), ("video10", "PadBridge Camera"),
-                        ("video11", "PadBridge Tablet")):  # fmt: skip
+    for name, label in (("video0", "HP HD Camera"), ("video10", "Konkatter Camera"),
+                        ("video11", "Konkatter Tablet")):  # fmt: skip
         (tmp_path / name).mkdir()
         (tmp_path / name / "name").write_text(label + "\n")
     assert camera.devices(tmp_path) == {"auto": "/dev/video10", "tablet": "/dev/video11"}
     assert camera.own_camera(tmp_path) == "/dev/video0"
     assert camera.devices(tmp_path / "none") == {}
+    assert not camera.old_names(tmp_path)
+
+
+def test_cameras_from_before_the_rename_still_work(tmp_path):
+    for name, label in (("video0", "PadBridge Camera"), ("video1", "PadBridge Tablet"),
+                        ("video2", "HP HD Camera")):  # fmt: skip
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "name").write_text(label + "\n")
+    assert camera.devices(tmp_path) == {"auto": "/dev/video0", "tablet": "/dev/video1"}
+    assert camera.own_camera(tmp_path) == "/dev/video2"
+    assert camera.old_names(tmp_path)
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux only")
@@ -182,7 +193,7 @@ def test_the_setup_copies_the_extension(tmp_path):
 
 
 def test_a_camera_that_was_off_for_long_does_not_start_with_old_pictures():
-    """Neither at its first use, long after PadBridge started, nor after a pause."""
+    """Neither at its first use, long after Konkatter started, nor after a pause."""
     gi = pytest.importorskip("gi")
     gi.require_version("Gst", "1.0")
     from gi.repository import Gst

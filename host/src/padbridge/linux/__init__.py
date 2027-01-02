@@ -1,1 +1,1 @@
-"""What only PadBridge for Ubuntu uses. The counterpart of ``padbridge.windows``."""
+"""What only Konkatter for Ubuntu uses. The counterpart of ``padbridge.windows``."""

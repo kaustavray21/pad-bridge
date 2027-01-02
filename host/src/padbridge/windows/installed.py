@@ -1,4 +1,4 @@
-"""PadBridge as an installed app of this user: its folder, Start menu entry, and removal."""
+"""Konkatter as an installed app of this user: its folder, Start menu entry, and removal."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from pathlib import Path
 from padbridge import __version__, platform
 
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PadBridge"
+PROGRAMS = ("Konkatter.exe", "PadBridge.exe")  # the second from before the app was renamed
 YES, YES_NO, QUESTION = 6, 0x4, 0x20
 CLOSING_SECONDS = 10.0
 
@@ -26,13 +27,18 @@ def default_folder() -> Path:
 
 
 def launcher() -> Path | None:
-    """PadBridge.exe, when this is the packaged app and not a copy of the source."""
-    program = Path(sys.executable).parent.parent / "PadBridge.exe"
+    """Konkatter.exe, when this is the packaged app and not a copy of the source."""
+    program = Path(sys.executable).parent.parent / "Konkatter.exe"
     return program if platform.packaged() else None
 
 
 def shortcut() -> Path:
-    return Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/PadBridge.lnk"
+    return Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Konkatter.lnk"
+
+
+def old_shortcut() -> Path:
+    """From before the app was renamed."""
+    return shortcut().with_name("PadBridge.lnk")
 
 
 def _make_shortcut(program: Path) -> None:
@@ -95,7 +101,7 @@ def _list_plugins(target: Path) -> None:
 
 
 def _move_when_free(source: Path, target: Path, seconds: float = CLOSING_SECONDS) -> None:
-    """PadBridge's programs close a moment after they are told to."""
+    """Konkatter's programs close a moment after they are told to."""
     deadline = time.monotonic() + seconds
     while True:
         try:
@@ -112,7 +118,7 @@ def install(source: Path, target: Path | None = None) -> Path:
     from padbridge.windows import service
 
     target = target or default_folder()
-    if target.exists() and not (target / "PadBridge.exe").exists():
+    if target.exists() and not any((target / name).exists() for name in PROGRAMS):
         raise OSError(f"{target} holds something else")
     close_window(target)
     service.stop()
@@ -125,12 +131,14 @@ def install(source: Path, target: Path | None = None) -> Path:
         _move_when_free(target, old)  # fails while in use, before anything is changed
     new.rename(target)
     shutil.rmtree(old, ignore_errors=True)
-    program = target / "PadBridge.exe"
+    program = target / "Konkatter.exe"
     _list_plugins(target)
     _make_shortcut(program)
+    service.keep_at_login(program)
+    old_shortcut().unlink(missing_ok=True)
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as key:
         for name, value in {
-            "DisplayName": "PadBridge", "DisplayVersion": __version__, "Publisher": "PadBridge",
+            "DisplayName": "Konkatter", "DisplayVersion": __version__, "Publisher": "Konkatter",
             "DisplayIcon": str(program), "InstallLocation": str(target),
             "UninstallString": f'"{program}" --uninstall',
         }.items():  # fmt: skip
@@ -142,7 +150,7 @@ def install(source: Path, target: Path | None = None) -> Path:
 
 def _ask(text: str) -> bool:
     kind = YES_NO | QUESTION
-    return bool(ctypes.windll.user32.MessageBoxW(None, text, "PadBridge", kind) == YES)
+    return bool(ctypes.windll.user32.MessageBoxW(None, text, "Konkatter", kind) == YES)
 
 
 def uninstall() -> int:
@@ -150,17 +158,18 @@ def uninstall() -> int:
     from padbridge.windows import camera_setup, driver, service, setup
 
     program = launcher()
-    if program is None or not _ask("Remove PadBridge from this PC?"):
+    if program is None or not _ask("Remove Konkatter from this PC?"):
         return 1
     close_window(program.parent)
     service.uninstall()
     if driver.folder().exists() and _ask("Also remove the extra monitor driver?"):
         with contextlib.suppress(OSError):
             setup.remove_driver()
-    if camera_setup.installed() and _ask("Also remove PadBridge's cameras?"):
+    if camera_setup.installed() and _ask("Also remove Konkatter's cameras?"):
         with contextlib.suppress(OSError):
             setup.remove_camera()
     shortcut().unlink(missing_ok=True)
+    old_shortcut().unlink(missing_ok=True)
     with contextlib.suppress(FileNotFoundError):
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY)
     # This Python runs from that folder, so Windows can only delete it a moment later.

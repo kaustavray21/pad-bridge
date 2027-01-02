@@ -172,7 +172,7 @@ class PairingClient:
                 self._socket.connect(str(path))
         except (OSError, ValueError):
             self._socket.close()
-            raise OSError("the PadBridge host is not running") from None
+            raise OSError("the Konkatter host is not running") from None
 
     def events(self, device: str | None = None) -> Iterator[Event]:
         """Open pairing, for one device only if its ID is given."""

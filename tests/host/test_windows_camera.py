@@ -1,4 +1,4 @@
-"""PadBridge's cameras on Windows: the pipe, the DLL, its setup, and the search for the app."""
+"""Konkatter's cameras on Windows: the pipe, the DLL, its setup, and the search for the app."""
 
 import contextlib
 import ctypes
@@ -98,7 +98,7 @@ def test_another_program_cannot_take_the_name_of_the_pipe(served):
 
 def test_the_pcs_own_camera_is_not_one_that_a_program_made():
     assert camera.is_own("USB2.0 HD UVC WebCam")
-    assert not camera.is_own("PadBridge Camera (Windows Virtual Camera)")
+    assert not camera.is_own("Konkatter Camera (Windows Virtual Camera)")
     assert not camera.is_own("OBS Virtual Camera")
 
 
@@ -134,12 +134,12 @@ def test_this_process_and_its_parent_are_listed():
 
 def test_users_are_only_those_of_the_switching_camera(monkeypatch):
     def listen(heard):
-        heard({"PadBridge Tablet (Windows Virtual Camera)": {1}, "WebCam": {2},
-               "PadBridge Camera (Windows Virtual Camera)": {3}})  # fmt: skip
+        heard({"Konkatter Tablet (Windows Virtual Camera)": {1}, "WebCam": {2},
+               "Konkatter Camera (Windows Virtual Camera)": {3}})  # fmt: skip
         return object()
 
     monkeypatch.setattr(camera_users, "_listen", listen)
-    assert camera_users.CameraUsers("PadBridge Camera")() == {3}
+    assert camera_users.CameraUsers("Konkatter Camera")() == {3}
 
 
 def test_without_windows_reports_there_is_no_answer(monkeypatch):
@@ -147,7 +147,7 @@ def test_without_windows_reports_there_is_no_answer(monkeypatch):
         raise OSError("no")
 
     monkeypatch.setattr(camera_users, "_listen", refuse)
-    users = camera_users.CameraUsers("PadBridge Camera")
+    users = camera_users.CameraUsers("Konkatter Camera")
     assert users() == users() == set()
 
 
@@ -195,7 +195,7 @@ def test_the_dll_gives_the_pictures_of_the_pipe_to_an_app(monkeypatch):
     try:
         server.start()
     except OSError:
-        pytest.skip("PadBridge runs and has the pipe")
+        pytest.skip("Konkatter runs and has the pipe")
     camera.start_media()
     slot.put(solid(77))
     pointer = ctypes.c_void_p

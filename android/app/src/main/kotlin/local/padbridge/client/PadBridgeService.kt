@@ -40,7 +40,7 @@ import local.padbridge.client.video.VideoDecoder
 import org.json.JSONObject
 
 /**
- * Keeps the connection to the PC alive while PadBridge is not on screen: PC audio keeps
+ * Keeps the connection to the PC alive while Konkatter is not on screen: PC audio keeps
  * playing, and the tablet can mirror its own screen while you use other apps. The activity
  * binds to it for video, state, and input. It runs until "Disconnect" in its notification.
  */
@@ -179,7 +179,7 @@ class PadBridgeService : Service() {
     override fun onBind(intent: Intent): IBinder = binder
 
     override fun onDestroy() {
-        mirror?.stop("PadBridge closed")
+        mirror?.stop("Konkatter closed")
         search.hide()
         connection.stop()
         network.stop()
