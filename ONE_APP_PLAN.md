@@ -164,7 +164,26 @@ with "PadBridge Camera": listed, pictures arrive, and the app that reads it is f
 the window. The Camera app itself works, reported by
 the user.
 
-Open: a bright room, long calls over Wi-Fi, and turning the tablet.
+Open: long calls over Wi-Fi, and turning the tablet.
+
+**Final check before the merge**, Ubuntu, 2027-01-02, by USB and then over Wi-Fi without the cable:
+
+| Check | USB | Wi-Fi |
+|---|---|---|
+| "PadBridge Camera" follows a window to the tablet and back | Within 2 s, live pictures at once | The same |
+| Pictures per second in daylight | About 25 new ones, each exposed for 40 ms | About 25 to 30 |
+| Front, then Back | Back stayed on; about 30 per second reached the PC | Not repeated |
+| A spoken sentence | Typed | Typed |
+| Small keyboard: letters, shift, numbers, backspace, held backspace, Enter, moving | Right | Right |
+| Resizing the keyboard | Not tried | Works, and the size is kept |
+| Opens after a tap | Every time | 31 of 31, also with another window in front. Once before it did not, while the laptop was in use |
+| Wireless debugging (adb) | | Found by PadBridge's own search. It has to be allowed again on each network |
+
+A computer voice was not recognised as speech, as on Windows. The tablet does not let adb turn on
+Wireless debugging. PC and tablet on two Wi-Fi networks that both use 192.168.1.x look like one network
+and never find each other.
+
+The code only for Ubuntu is now in `padbridge/linux/`, next to `padbridge/windows/`.
 
 ### The camera on Windows
 
